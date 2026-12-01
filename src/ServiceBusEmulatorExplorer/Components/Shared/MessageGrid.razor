@@ -35,7 +35,8 @@ else
     }
 
     <div class="grid-scroll">
-        <FluentDataGrid Items="_messages.AsQueryable()" TGridItem="MessageSummary" ShowHover="true"
+        @* The grid appends columns added after its first render, so rebuild it when the select column appears. *@
+        <FluentDataGrid @key="Selectable" Items="_messages.AsQueryable()" TGridItem="MessageSummary" ShowHover="true"
                         GridTemplateColumns="@GridColumns">
             <EmptyContent>@(_peeked ? "No messages." : "")</EmptyContent>
             <ChildContent>

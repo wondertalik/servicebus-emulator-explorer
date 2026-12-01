@@ -73,6 +73,29 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Select_column_comes_first_when_the_entity_settings_arrive_after_the_grid()
+    {
+        TaskCompletionSource<EntityProperties> loading = new();
+        Entities.GetPropertiesAsync(Orders, Arg.Any<CancellationToken>()).Returns(loading.Task);
+        Messages.PeekAsync(Orders, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(3)]);
+        IRenderedComponent<Explorer> page =
+            Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, "orders"));
+
+        await page.InvokeAsync(() => loading.SetResult(new EntityProperties
+        {
+            Kind = EntityKind.Queue, Status = "Active", DefaultMessageTimeToLive = TimeSpan.FromHours(1),
+            RequiresSession = false
+        }));
+
+        page.WaitForAssertion(() =>
+        {
+            AngleSharp.Dom.IElement row = page.Find("input[aria-label='Select message 3']").Closest("tr")!;
+            row.QuerySelector("td")!.QuerySelector("input.select-message").ShouldNotBeNull();
+        });
+    }
+
+    [Fact]
     public void Session_entity_disables_purge_and_resend_and_says_why()
     {
         Entities.GetPropertiesAsync(Orders, Arg.Any<CancellationToken>()).Returns(new EntityProperties
