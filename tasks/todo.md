@@ -161,7 +161,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 
 - [ ] **Task 13: Namespace page, queues**
   - Acceptance:
-    - `IEntityService.GetQueuesAsync` returns name, status, total, active, dead-letter, scheduled, max size and requires-session for every queue.
+    - `IEntityService.GetQueuesAsync` returns name, status, max size and requires-session for every queue; `IMessageService.CountAsync(entity)` returns active, scheduled and dead-letter counts computed by peeking (capped at 1000 per sub-queue, shown as `1000+`), because the emulator's admin counts are 0. The page combines both; total is the sum.
     - `/` shows a Queues tab with the count in its label, a grid with those columns, a case-insensitive name filter, sortable columns and a Refresh button; a row links to `/queues/{queue}`.
     - An emulator error shows a message bar with the reason instead of an empty grid.
   - Verify: `dotnet test --filter "FullyQualifiedName~Queues"` (integration: counts match messages sent by the test; bUnit: filter and error state, records R7 outcome); browser check against the local stack.
@@ -171,7 +171,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 
 - [ ] **Task 14: Namespace page, topics**
   - Acceptance:
-    - `GetTopicsAsync` returns name, status, scheduled, max size and a subscription count computed by listing subscriptions.
+    - `GetTopicsAsync` returns name, status, max size and a subscription count computed by listing subscriptions.
     - The Topics tab shows them with the same filter, sort and refresh; a row links to `/topics/{topic}`.
   - Verify: `dotnet test --filter "FullyQualifiedName~Topics"` (integration asserts the count is 3 for the three-subscription topic, not the emulator's 0).
   - Files: `App/Services/EntityService.cs`, `App/Models/TopicSummary.cs`, `App/Components/Pages/Namespace.razor`, `Integration/Entities/TopicsTests.cs`
@@ -180,7 +180,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 
 - [ ] **Task 15: Topic page**
   - Acceptance:
-    - `/topics/{topic}` lists subscriptions with status, total, active, dead-letter, max delivery count and requires-session.
+    - `/topics/{topic}` lists subscriptions with status, total, active, dead-letter, max delivery count and requires-session; active and dead-letter come from the same peek-based count as queues.
     - Expanding a subscription shows its rules: name, filter type, expression and action, for default, SQL and correlation filters.
     - A row links to `/topics/{topic}/subscriptions/{subscription}`; an unknown topic shows "not found" with a link back.
   - Verify: `dotnet test --filter "FullyQualifiedName~Subscriptions"`; browser check on `events`.

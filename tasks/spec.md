@@ -114,8 +114,13 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
 ### F1 Namespace page (`/`)
 - Tabs: Queues, Topics. Tab counts shown.
 - Queues grid: name, status, total, active, dead-letter, scheduled, max size (MB), requires session.
-- Topics grid: name, status, subscription count, scheduled, max size (MB).
+- Topics grid: name, status, subscription count, max size (MB). No scheduled column: the emulator reports 0 and a topic cannot be peeked.
 - Subscription count is computed by listing subscriptions; the emulator's `SubscriptionCount` field returns 0 and is not used.
+- **Message counts are computed by peeking**, because emulator 2.0.1's admin API returns 0 for queue counts and for a subscription's active and dead-letter counts (verified in task 5):
+  - Active and scheduled: peek through the entity and count messages by their state. Dead-letter: peek through the dead-letter sub-queue. Total is the sum.
+  - Peeking is read-only, works on session-enabled entities, and runs over the explorer's single AMQP connection, one entity at a time.
+  - Counting stops at 1000 messages per sub-queue; beyond that the UI shows `1000+`.
+  - Admin runtime counts are not shown anywhere. The same computed counts are used on the topic page, the explorer tabs and the purge confirmation.
 - Name filter (case-insensitive contains), sortable columns, Refresh button, auto-refresh toggle (off by default, interval from `EXPLORER_REFRESH_SECONDS`).
 - Clicking a queue opens the Explorer; clicking a topic opens the Topic page.
 
@@ -290,7 +295,7 @@ servicebus-emulator-explorer/
 namespace ServiceBusEmulatorExplorer.Services;
 
 /// <summary>
-/// Reads entities and their message counts from the emulator admin API.
+/// Reads entities from the emulator admin API. Sample of style only: real counts come from peeking.
 /// </summary>
 public sealed class EntityService(ServiceBusAdministrationClient admin, ILogger<EntityService> logger) : IEntityService
 {
@@ -363,7 +368,7 @@ Conventions:
 
 1. `docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build` brings up SQL Server, the emulator and the explorer; the explorer container is `healthy` within 30 s. `docker compose up -d` alone brings up the emulator for `dotnet run`.
 2. With `EXPLORER_HOST_PORT=5401` and `EXPLORER_HTTP_PORT=9090` the explorer is reachable on `http://localhost:5401` and stays healthy.
-3. The namespace page lists every entity from `azure-service-bus-emulator-config.json` with counts matching the admin API. A message sent to `orders-expiring` appears on its Dead-letter tab after its TTL.
+3. The namespace page lists every entity from `azure-service-bus-emulator-config.json` with counts matching the messages actually in each entity (computed by peeking). A message sent to `orders-expiring` appears on its Dead-letter tab after its TTL; the emulator sweeps periodically, so allow about 40 seconds.
 4. After sending 3 messages through the UI and dead-lettering 1 with a test client, counts update on Refresh, the message appears on the Dead-letter tab with its reason, and re-send moves it back.
 5. Purge empties a queue and reports the number removed.
 6. With `EXPLORER_READONLY=true`, no send, re-send or purge control is rendered and the corresponding service calls are rejected.
@@ -389,6 +394,7 @@ These cannot be done from the repository and are needed once.
 | Container-health CI job | Yes, in v0.1 |
 | Formatter | ReSharper CLI 2026.3.0.2 with the maintainer's existing `.editorconfig` and `format-csharp.sh` |
 | Solution format | `.slnx` |
+| Message counts | Computed by peeking, capped at 1000 per sub-queue; the emulator's admin counts are 0 and are not used |
 | Read-only mode | Off by default |
 | Local stack | `docker-compose.yaml` (emulator + SQL Server) and `docker-compose.explorer.yaml` overlay (explorer from the local Dockerfile) |
 | Local configuration | dotnet user-secrets; `appsettings.json` documents every key with its default; environment variables in Docker |
