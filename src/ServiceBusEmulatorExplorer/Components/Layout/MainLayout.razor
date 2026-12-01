@@ -1,0 +1,28 @@
+@inherits LayoutComponentBase
+
+<FluentLayout>
+    <FluentLayoutItem Area="LayoutArea.Header">
+        <FluentLayoutHamburger/>
+        <span class="app-title">Service Bus Emulator Explorer</span>
+    </FluentLayoutItem>
+
+    <FluentLayoutItem Area="LayoutArea.Navigation">
+        <FluentNav>
+            <FluentNavItem Href="/" Match="NavLinkMatch.All" IconRest="@(new Icons.Regular.Size20.Home())">
+                Namespace
+            </FluentNavItem>
+        </FluentNav>
+    </FluentLayoutItem>
+
+    <FluentLayoutItem Area="LayoutArea.Content">
+        @Body
+    </FluentLayoutItem>
+</FluentLayout>
+
+<FluentProviders/>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>

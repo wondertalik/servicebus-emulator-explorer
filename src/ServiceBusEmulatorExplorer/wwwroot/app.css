@@ -1,0 +1,22 @@
+h1:focus {
+    outline: none;
+}
+
+.app-title {
+    font-weight: 600;
+    margin-inline-start: 0.5rem;
+}
+
+.blazor-error-boundary {
+    background: #b32121;
+    padding: 1rem;
+    color: white;
+}
+
+    .blazor-error-boundary::after {
+        content: "An error has occurred."
+    }
+
+.fluent-layout-item[area="content"] {
+    padding: 1rem 1.5rem;
+}
