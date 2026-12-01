@@ -31,7 +31,7 @@ public sealed class MessageDetailTests(EmulatorFixture fixture, ITestContextAcce
         await sender.SendMessageAsync(message, cancellationToken);
         await using ServiceBusReceiver receiver = fixture.Client.CreateReceiver("detail-dlq");
         ServiceBusReceivedMessage received =
-            await receiver.ReceiveMessageAsync(TimeSpan.FromSeconds(10), cancellationToken);
+            await receiver.ReceiveMessageAsync(EmulatorFixture.ReceiveWait, cancellationToken);
         await receiver.DeadLetterMessageAsync(received, "validation-failed", "total must be positive",
             cancellationToken);
 

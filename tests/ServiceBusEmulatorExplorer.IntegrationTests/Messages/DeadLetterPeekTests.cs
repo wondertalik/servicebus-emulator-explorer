@@ -22,7 +22,7 @@ public sealed class DeadLetterPeekTests(EmulatorFixture fixture, ITestContextAcc
         await sender.SendMessagesAsync([Message(), Message()], cancellationToken);
         await using ServiceBusReceiver receiver = fixture.Client.CreateReceiver("dlq-peek");
         ServiceBusReceivedMessage received =
-            await receiver.ReceiveMessageAsync(TimeSpan.FromSeconds(10), cancellationToken);
+            await receiver.ReceiveMessageAsync(EmulatorFixture.ReceiveWait, cancellationToken);
         await receiver.DeadLetterMessageAsync(received, "test-reason", cancellationToken: cancellationToken);
 
         IReadOnlyList<MessageSummary> deadLettered = await Messages.PeekAsync(
@@ -46,7 +46,7 @@ public sealed class DeadLetterPeekTests(EmulatorFixture fixture, ITestContextAcc
         await sender.SendMessagesAsync([rejected, kept], cancellationToken);
         await using ServiceBusReceiver receiver = fixture.Client.CreateReceiver("dlq-topic", "dlq-subscription");
         ServiceBusReceivedMessage received =
-            await receiver.ReceiveMessageAsync(TimeSpan.FromSeconds(10), cancellationToken);
+            await receiver.ReceiveMessageAsync(EmulatorFixture.ReceiveWait, cancellationToken);
         received.MessageId.ShouldBe(rejected.MessageId);
         await receiver.DeadLetterMessageAsync(received, "test-reason", cancellationToken: cancellationToken);
         EntityAddress subscription = EntityAddress.ForSubscription("dlq-topic", "dlq-subscription");

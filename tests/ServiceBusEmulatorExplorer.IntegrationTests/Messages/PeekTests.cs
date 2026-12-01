@@ -82,7 +82,7 @@ public sealed class PeekTests(EmulatorFixture fixture, ITestContextAccessor test
         await using (ServiceBusReceiver receiver = fixture.Client.CreateReceiver("peek-state"))
         {
             ServiceBusReceivedMessage locked =
-                await receiver.ReceiveMessageAsync(TimeSpan.FromSeconds(10), cancellationToken);
+                await receiver.ReceiveMessageAsync(EmulatorFixture.ReceiveWait, cancellationToken);
             await receiver.AbandonMessageAsync(locked, cancellationToken: cancellationToken);
         }
 

@@ -44,7 +44,7 @@ public sealed class QueuesTests(EmulatorFixture fixture, ITestContextAccessor te
 
         await using ServiceBusReceiver receiver = fixture.Client.CreateReceiver("queues-counts");
         ServiceBusReceivedMessage received =
-            await receiver.ReceiveMessageAsync(TimeSpan.FromSeconds(10), cancellationToken);
+            await receiver.ReceiveMessageAsync(EmulatorFixture.ReceiveWait, cancellationToken);
         await receiver.DeadLetterMessageAsync(received, "test-reason", cancellationToken: cancellationToken);
 
         MessageCounts counts = await Messages.CountAsync(EntityAddress.ForQueue("queues-counts"), cancellationToken);

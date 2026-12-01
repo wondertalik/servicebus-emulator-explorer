@@ -60,7 +60,7 @@ public sealed class SubscriptionsTests(EmulatorFixture fixture, ITestContextAcce
             cancellationToken);
         await using ServiceBusReceiver receiver = fixture.Client.CreateReceiver("subs-topic", "subs-all");
         ServiceBusReceivedMessage received =
-            await receiver.ReceiveMessageAsync(TimeSpan.FromSeconds(10), cancellationToken);
+            await receiver.ReceiveMessageAsync(EmulatorFixture.ReceiveWait, cancellationToken);
         await receiver.DeadLetterMessageAsync(received, "test-reason", cancellationToken: cancellationToken);
 
         MessageCounts all =
