@@ -101,9 +101,9 @@ The CI workflow with the container job, the guard workflows and Dependabot, then
 The README with screenshots and the two docs pages, then the release.
 
 **Checkpoint G: v0.1.0**
-- [ ] All 10 success criteria in the spec pass
-- [ ] `docker pull ghcr.io/wondertalik/servicebus-emulator-explorer:0.1.0` works without login
-- [ ] The README compose snippet works as written on a machine with nothing but Docker
+- [ ] All 10 success criteria in the spec pass. Done locally (task 26): 1–7 and 10 on the local stack, 8 from a fresh clone with `CI=true`. Waiting: 8 on GitHub (first push) and 9 (first release).
+- [ ] `docker pull ghcr.io/wondertalik/servicebus-emulator-explorer:0.1.0` works without login. Waits for the release and the package being made public.
+- [ ] The README compose snippet works as written on a machine with nothing but Docker. Done locally (task 26): pasted verbatim next to SQL Server and the emulator, with the local image tagged `ghcr.io/wondertalik/servicebus-emulator-explorer:0.1.0`; healthy in 6 s, `/health/ready` Healthy. The real pull waits for the release.
 
 ## Parallelization
 

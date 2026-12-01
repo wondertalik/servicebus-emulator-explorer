@@ -321,7 +321,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 
 ## Phase 7: Documentation and first release
 
-- [ ] **Task 26: README and docs**
+- [x] **Task 26: README and docs**
   - Acceptance:
     - README has: what it is, two screenshots, a compose snippet using the published image next to an existing emulator, the configuration table, health endpoints, read-only mode, an "Emulator limits" section (from the spec), the local stack with the `.env` section, contributing commands, the "not affiliated with Microsoft" note and the licence.
     - The "in development" status line is removed; every command and snippet in the README was run as written.
@@ -340,6 +340,6 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Commit: none (release PR)
 
 ### Checkpoint G: v0.1.0
-- [ ] All 10 spec success criteria pass
-- [ ] Image pulls without login, both platforms
-- [ ] README compose snippet works on a machine with only Docker
+- [ ] All 10 spec success criteria pass (1–8 and 10 verified locally; 8 on GitHub and 9 wait for the first push and release)
+- [ ] Image pulls without login, both platforms (waits for the release)
+- [ ] README compose snippet works on a machine with only Docker (verified with the local image tagged as the published name; the real pull waits for the release)

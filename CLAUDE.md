@@ -22,6 +22,7 @@ dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --filter "FullyQualifiedN
 scripts/format-csharp.sh                                          # format every project
 scripts/format-csharp.sh -p "ServiceBusEmulatorExplorer"          # format the projects you changed
 scripts/format-csharp.sh && git diff --exit-code -- '*.cs' '*.razor'   # format check (CI)
+dotnet build ServiceBusEmulatorExplorer.slnx --configuration Release   # as CI; run from a fresh clone, the working copy may skip analyzer rules
 
 docker compose up -d                     # SQL Server + emulator; needs the hand-made .env (see README)
 dotnet run --project src/ServiceBusEmulatorExplorer
@@ -42,6 +43,14 @@ docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
 - `Directory.Build.props` (net11.0, nullable, warnings as errors, lock files), `Directory.Packages.props` (central versions).
 - `docker-compose.yaml` + `azure-service-bus-emulator-config.json`: local emulator stack.
 - `scripts/format-csharp.sh`, `.editorconfig`: formatting.
+- `docs/`: guard guides (`agent-secret-access.md`, `config-secret-guard.md`) and `images/`
+  (README screenshots: light theme, 1440x900, sample entities and invented data only).
+- `.github/workflows/`: `ci.yml` (`build-test`, `container`), `agent-config-check.yml`,
+  `config-secret-guard.yml`, `release-please.yml` (`release-please`, `image`, `image-dry-run`);
+  `.github/dependabot.yml`. Job names are required checks: do not rename them.
+- `release-please-config.json` lists `README.md` as an extra file: keep
+  `# x-release-please-version` on the README's image line so releases update the tag.
+- `tasks/`: design history (spec, plan, todo), linked from the README.
 
 ## Code style
 

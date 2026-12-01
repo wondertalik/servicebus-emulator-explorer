@@ -60,6 +60,27 @@ public sealed class OptionsBindingTests
     }
 
     [Fact]
+    public void Readme_configuration_table_lists_every_setting_with_its_variable_and_default()
+    {
+        IConfiguration appSettings = new ConfigurationBuilder()
+            .AddJsonFile(ConfigurationTestHost.AppSettingsPath, optional: false)
+            .Build();
+        string[] expected = ExplorerSettings.All
+            .Select(setting => $"{setting.Key} {setting.Variable} {appSettings[setting.Key]?.ToLowerInvariant()}")
+            .ToArray();
+
+        string[] table = File.ReadAllLines(Path.Combine(ConfigurationTestHost.RepositoryRoot, "README.md"))
+            .SkipWhile(line => !line.StartsWith("| Setting (`appsettings.json`)", StringComparison.Ordinal))
+            .Skip(2)
+            .TakeWhile(line => line.StartsWith('|'))
+            .Select(line => line.Split('|', StringSplitOptions.TrimEntries))
+            .Select(cells => $"{cells[1].Trim('`')} {cells[2].Trim('`')} {cells[3].Trim('`')}")
+            .ToArray();
+
+        table.ShouldBe(expected);
+    }
+
+    [Fact]
     public void Flat_variables_override_every_emulator_setting()
     {
         string host = _faker.Internet.DomainWord();

@@ -11,8 +11,10 @@ namespace ServiceBusEmulatorExplorer.UnitTests.Configuration;
 /// </summary>
 internal static class ConfigurationTestHost
 {
+    public static string RepositoryRoot { get; } = FindRepositoryRoot();
+
     public static string AppSettingsPath { get; } = Path.Combine(
-        FindRepositoryRoot(),
+        RepositoryRoot,
         "src",
         "ServiceBusEmulatorExplorer",
         "appsettings.json");
