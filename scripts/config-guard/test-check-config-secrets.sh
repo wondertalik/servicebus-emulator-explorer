@@ -48,6 +48,8 @@ trap 'rm -rf "$repo"' EXIT
 git -C "$repo" init -q
 git -C "$repo" config user.email test@example.com
 git -C "$repo" config user.name test
+# Keep the throwaway repository hermetic: a global signing setup must not prompt or block here.
+git -C "$repo" config commit.gpgsign false
 mkdir -p "$repo/src/Good" "$repo/tests/Bad"
 cp "$fixtures/good/emulator-connection-strings.json" "$repo/src/Good/appsettings.json"
 git -C "$repo" add src/Good/appsettings.json
