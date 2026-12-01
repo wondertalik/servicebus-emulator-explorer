@@ -30,6 +30,7 @@ It is distributed as a Docker image, `ghcr.io/wondertalik/servicebus-emulator-ex
 - As a team sharing an emulator, we set `EXPLORER_READONLY=true` so nobody sends, moves or deletes messages by accident.
 
 ### Out of scope (v0.1)
+- An MCP server for AI agents; planned for 0.2.0, see "Planned for 0.2.0: MCP server".
 
 - Metrics and charts (the emulator produces no Azure Monitor metrics).
 - Creating, editing or deleting entities.
@@ -425,6 +426,40 @@ These cannot be done from the repository and are needed once.
 | Listen address | Localhost only outside a container, every interface inside one (detected with `DOTNET_RUNNING_IN_CONTAINER`) |
 | Entity properties | Read-only, from the admin API only (not the config file), shown on the queue, subscription and topic pages; the UI says it shows what the emulator reports (task 22a) |
 | Test runner | Microsoft.Testing.Platform, set in `global.json` (`"test": { "runner": "Microsoft.Testing.Platform" }`), because xunit.v3 4.x no longer supports VSTest on the .NET 10+ SDK |
+
+## Planned for 0.2.0: MCP server
+
+Not part of v0.1. Recorded so the decisions are not lost; it gets its own plan and tasks after 0.1.0 is released.
+
+**Purpose.** Let an AI coding agent on the developer's machine inspect and replay messages on the local emulator, instead of writing throwaway scripts: see which queue holds a message, read why it was dead-lettered, and send it again after the cause is fixed.
+
+**Decisions.**
+- Transport: an HTTP MCP endpoint (`/mcp`) on the running explorer. It reuses `IEntityService`, `IMessageService`, the write guard and the explorer's single AMQP connection. No stdio mode and no second runtime.
+- Write tools follow read-only mode: with `EXPLORER_READONLY=true` only the read tools exist. One setting controls the UI and the MCP tools.
+- Emulator only, by construction: the app builds its connection strings from host and ports with `UseDevelopmentEmulator=true`; there is no way to pass a connection string.
+
+**Tools.**
+| Tool | Kind | Notes |
+|---|---|---|
+| `list_entities` | read-only | Queues, topics and subscriptions with active and dead-letter counts, computed by peeking and reported as lower bounds (`1000+`) |
+| `peek_messages` | read-only | Entity, sub-queue, max count, optional from-sequence-number. Never locks or removes. Body, ids, times, delivery count, properties, dead-letter reason and description |
+| `resend_dead_letter` | changes state | Selector: message id, sequence number, or a JSON body field equal to a value. Copy first, original completed only after the send succeeded |
+| `send_message` | changes state | Same limits as the UI: 256 KB, time to live at most 1 hour |
+| `purge` | destructive | Entity and sub-queue; returns the number removed |
+
+**Behaviour to keep.**
+- Tools carry MCP annotations: read-only hint on list and peek, destructive hint on purge.
+- Re-send keeps the original message id by default, with an option for a new id, and the result warns when the entity has duplicate detection enabled (a copy with the same id can be dropped silently).
+- Messages that were received but not selected are released before the tool returns.
+- A selector that matches nothing is a clear "not found" with the number of messages scanned. A selector that matches several re-sends none unless an explicit all-matches flag is set.
+- A re-send from a subscription's dead-letter queue goes to the topic and reaches every matching subscription; the tool description says so.
+- Body output: parsed JSON when it is JSON, text otherwise, base64 for binary, with a size limit and a "truncated" marker.
+- Message bodies are returned to the caller and never written to the server's logs.
+
+**To settle in the 0.2.0 plan.**
+- The endpoint changes data without a credential. From source the app listens on localhost only; in a container the published port must not be exposed beyond the developer's machine. Decide between documenting this and an optional token.
+- The MCP package for ASP.NET Core and its .NET 11 support (a new dependency: ask first).
+- Tests against a real emulator container for every tool, including re-send with duplicate detection on, re-send when the send fails, a selector with no match, and read-only mode.
 
 ## Open Questions
 
