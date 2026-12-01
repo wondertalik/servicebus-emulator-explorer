@@ -1,0 +1,125 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+# Read-only by default; no job needs more.
+permissions:
+  contents: read
+
+# A new push to the same branch or pull request cancels the run it supersedes.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
+
+jobs:
+  build-test:
+    name: build-test
+    runs-on: ubuntu-24.04
+    # Integration tests start SQL Server and the emulator once for the assembly (about 2 minutes on a laptop).
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET (SDK from global.json, NuGet cache keyed by the lock files)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: "**/packages.lock.json"
+
+      - name: Restore tools
+        run: dotnet tool restore
+
+      - name: Restore packages (locked)
+        run: dotnet restore ServiceBusEmulatorExplorer.slnx --locked-mode
+
+      - name: Check formatting
+        run: |
+          scripts/format-csharp.sh
+          git diff --exit-code -- '*.cs' '*.razor'
+
+      - name: Build (warnings are errors)
+        run: dotnet build ServiceBusEmulatorExplorer.slnx --configuration Release --no-restore
+
+      - name: Unit tests
+        run: >-
+          dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --configuration Release --no-build
+          --results-directory TestResults/unit --report-xunit-trx
+
+      - name: Integration tests
+        run: >-
+          dotnet test tests/ServiceBusEmulatorExplorer.IntegrationTests --configuration Release --no-build
+          --results-directory TestResults/integration --report-xunit-trx
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: TestResults
+          if-no-files-found: ignore
+          retention-days: 14
+
+  container:
+    name: container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # Non-default explorer ports, so the job proves both settings are honoured.
+      EXPLORER_HTTP_PORT: "9090"
+      EXPLORER_HOST_PORT: "5401"
+      COMPOSE_FILE: docker-compose.yaml:docker-compose.explorer.yaml
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Generate a SQL Server password for this run
+        run: |
+          password="Ci-$(openssl rand -hex 16)-Aa1"
+          echo "::add-mask::$password"
+          echo "MSSQL_SA_PASSWORD=$password" >> "$GITHUB_ENV"
+
+      - name: Start the stack and wait until it is healthy
+        run: docker compose up --detach --build --wait --wait-timeout 300
+
+      - name: Explorer is healthy and ready
+        run: |
+          status=$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps --quiet explorer)")
+          echo "explorer container: $status"
+          test "$status" = healthy
+          curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors \
+            "http://localhost:${EXPLORER_HOST_PORT}/health/ready"
+
+      - name: Collect container logs
+        if: failure()
+        run: |
+          mkdir -p container-logs
+          docker compose ps --all > container-logs/ps.txt 2>&1 || true
+          docker compose logs --no-color > container-logs/compose.log 2>&1 || true
+
+      - name: Upload container logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: container-logs
+          path: container-logs
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down --volumes
