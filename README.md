@@ -79,7 +79,8 @@ docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
 
 Sources, lowest to highest precedence: `appsettings.json`, then `dotnet user-secrets` (Development only), then environment variables. Both the flat names in the table and the standard form (`Emulator__Host`) work; the flat name wins when both are set.
 
-- `Explorer:HttpPort` is the port Kestrel listens on, on all network interfaces. It wins over `ASPNETCORE_URLS` and `ASPNETCORE_HTTP_PORTS`.
+- `Explorer:HttpPort` is the port Kestrel listens on. It wins over `ASPNETCORE_URLS` and `ASPNETCORE_HTTP_PORTS`.
+- Run from source, the explorer listens on localhost only. In a container (the official .NET images set `DOTNET_RUNNING_IN_CONTAINER=true`) it listens on every interface, so the published port works.
 - Settings are checked at startup: the host must not be empty, every port must be in 1–65535 and the refresh interval in 1–3600 seconds. An invalid value stops the explorer with a message naming the setting and its variable, for example `Explorer:HttpPort (EXPLORER_HTTP_PORT) must be between 1 and 65535, got 0`.
 
 For local runs from source, override a setting with `dotnet user-secrets`, for example:

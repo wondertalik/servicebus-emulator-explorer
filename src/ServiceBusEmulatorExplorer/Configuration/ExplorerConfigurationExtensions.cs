@@ -4,10 +4,12 @@ using Microsoft.Extensions.Options;
 namespace ServiceBusEmulatorExplorer.Configuration;
 
 /// <summary>
-/// Configuration layering, options registration and the Kestrel port.
+/// Configuration layering, options registration and the Kestrel endpoint.
 /// </summary>
 public static class ExplorerConfigurationExtensions
 {
+    public const string ContainerVariable = "DOTNET_RUNNING_IN_CONTAINER";
+
     /// <summary>
     /// Adds the flat environment variables, validated options and the Kestrel port to the app builder.
     /// </summary>
@@ -16,13 +18,29 @@ public static class ExplorerConfigurationExtensions
     {
         builder.Configuration.AddFlatEnvironmentVariables(environment);
         builder.Services.AddExplorerOptions(builder.Configuration);
+        bool inContainer = IsRunningInContainer(environment);
         builder.WebHost.ConfigureKestrel((context, kestrel) =>
         {
             ExplorerOptions explorer =
                 kestrel.ApplicationServices.GetRequiredService<IOptions<ExplorerOptions>>().Value;
-            kestrel.ListenAnyIP(explorer.HttpPort);
+            if (inContainer)
+            {
+                kestrel.ListenAnyIP(explorer.HttpPort);
+            }
+            else
+            {
+                kestrel.ListenLocalhost(explorer.HttpPort);
+            }
         });
         return builder;
+    }
+
+    /// <summary>
+    /// True when the official .NET container images set <c>DOTNET_RUNNING_IN_CONTAINER=true</c>.
+    /// </summary>
+    public static bool IsRunningInContainer(IDictionary environment)
+    {
+        return string.Equals(environment[ContainerVariable] as string, "true", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

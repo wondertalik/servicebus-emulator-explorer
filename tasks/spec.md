@@ -75,6 +75,7 @@ Rules:
 
 - Connection strings are built from these values with the emulator's public static key (`SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true`).
 - `Explorer:HttpPort` is applied to Kestrel and wins over `ASPNETCORE_HTTP_PORTS` / `ASPNETCORE_URLS`.
+- Outside a container Kestrel listens on localhost only; in a container (`DOTNET_RUNNING_IN_CONTAINER=true`, set by the official .NET images) it listens on every interface, so the published port works.
 - Options are validated at startup (`ValidateOnStart`): host not empty, every port in 1–65535, refresh interval in 1–3600 seconds. An invalid value stops the app with a message naming the setting and its environment variable.
 - A unit test asserts that `appsettings.json` contains exactly the keys of the options records, so the file cannot drift from the code.
 
@@ -399,6 +400,7 @@ These cannot be done from the repository and are needed once.
 | Local stack | `docker-compose.yaml` (emulator + SQL Server) and `docker-compose.explorer.yaml` overlay (explorer from the local Dockerfile) |
 | Local configuration | dotnet user-secrets; `appsettings.json` documents every key with its default; environment variables in Docker |
 | Image | `ghcr.io/wondertalik/servicebus-emulator-explorer` |
+| Listen address | Localhost only outside a container, every interface inside one (detected with `DOTNET_RUNNING_IN_CONTAINER`) |
 | Test runner | Microsoft.Testing.Platform, set in `global.json` (`"test": { "runner": "Microsoft.Testing.Platform" }`), because xunit.v3 4.x no longer supports VSTest on the .NET 10+ SDK |
 
 ## Open Questions
