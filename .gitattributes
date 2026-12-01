@@ -1,0 +1,17 @@
+* text=auto eol=lf
+
+*.sh text eol=lf
+*.cs text diff=csharp
+*.razor text
+*.csproj text
+*.slnx text
+*.json text
+*.yaml text
+*.yml text
+*.md text diff=markdown
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff binary
+*.woff2 binary

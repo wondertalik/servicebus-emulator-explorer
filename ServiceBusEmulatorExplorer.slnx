@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/Tests/">
+    <Project Path="tests/ServiceBusEmulatorExplorer.UnitTests/ServiceBusEmulatorExplorer.UnitTests.csproj" />
+    <Project Path="tests/ServiceBusEmulatorExplorer.IntegrationTests/ServiceBusEmulatorExplorer.IntegrationTests.csproj" />
+  </Folder>
+  <Project Path="src/ServiceBusEmulatorExplorer/ServiceBusEmulatorExplorer.csproj" />
+</Solution>
