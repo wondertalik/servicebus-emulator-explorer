@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject IEntityService Entities
 @inject IMessageService Messages
+@inject WriteGuard Guard
 @inject ILogger<Topic> Logger
 @inject IOptions<EmulatorOptions> EmulatorSettings
 
@@ -21,6 +22,10 @@ else
     <div class="toolbar">
         <FluentButton Appearance="ButtonAppearance.Primary" OnClick="RefreshAsync" Disabled="_loading">Refresh</FluentButton>
         <AutoRefresh OnRefresh="RefreshAsync"/>
+        @if (!Guard.ReadOnly)
+        {
+            <FluentButton OnClick="@(() => _showSend = true)">Send to topic</FluentButton>
+        }
         @if (_loading)
         {
             <FluentSpinner AriaLabel="Loading"/>
@@ -106,6 +111,16 @@ else
     }
 }
 
+@if (_showSend)
+{
+    <SendDialog Target="SendTarget.Topic(TopicName)" OnClose="@(() => _showSend = false)" OnSent="SentAsync"/>
+}
+
+@if (_sent is not null)
+{
+    <FluentMessageBar Intent="MessageBarIntent.Success" AllowDismiss="false" Class="action-result">@_sent</FluentMessageBar>
+}
+
 @code {
     private readonly CancellationTokenSource _disposed = new();
     private CancellationTokenSource _topicLoad = new();
@@ -116,6 +131,8 @@ else
     private bool _loaded;
     private bool _rendered;
     private string? _loadedTopic;
+    private bool _showSend;
+    private string? _sent;
 
     [Parameter] public required string TopicName { get; set; }
 
@@ -145,6 +162,13 @@ else
         return LoadAsync();
     }
 
+    private async Task SentAsync(string description)
+    {
+        _showSend = false;
+        _sent = description;
+        await RefreshAsync();
+    }
+
     public void Dispose()
     {
         _topicLoad.Cancel();
@@ -159,6 +183,8 @@ else
     private Task StartTopicAsync()
     {
         _loadedTopic = TopicName;
+        _showSend = false;
+        _sent = null;
         _topicLoad.Cancel();
         _topicLoad.Dispose();
         _topicLoad = CancellationTokenSource.CreateLinkedTokenSource(_disposed.Token);

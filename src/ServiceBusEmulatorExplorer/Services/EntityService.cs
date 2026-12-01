@@ -97,6 +97,19 @@ public sealed class EntityService(ServiceBusAdministrationClient admin, ILogger<
         return queue.DefaultMessageTimeToLive;
     }
 
+    public async Task<bool> GetRequiresSessionAsync(EntityAddress entity, CancellationToken cancellationToken)
+    {
+        if (entity.Subscription is { } subscription)
+        {
+            SubscriptionProperties properties =
+                await admin.GetSubscriptionAsync(entity.QueueOrTopic, subscription, cancellationToken);
+            return properties.RequiresSession;
+        }
+
+        QueueProperties queue = await admin.GetQueueAsync(entity.QueueOrTopic, cancellationToken);
+        return queue.RequiresSession;
+    }
+
     private static RuleSummary ToSummary(RuleProperties rule)
     {
         string? action = rule.Action is SqlRuleAction sqlAction ? sqlAction.SqlExpression : null;

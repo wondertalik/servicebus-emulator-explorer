@@ -97,6 +97,15 @@ dotnet user-secrets set "Explorer:HttpPort" "5400" --project src/ServiceBusEmula
 - Message bodies are shown as text: JSON is pretty-printed, other text is shown as it is, and a body that is not valid UTF-8 is shown as hex. The display stops at 64 KB until you choose "Show all".
 - Messages live at most one hour on the emulator, and the emulator moves expired messages to the dead-letter queue in a sweep that runs about every 30 to 40 seconds, so an expired message can take that long to appear there.
 
+## Sending, re-sending and purging
+
+These actions are hidden, and refused by the explorer itself, when `EXPLORER_READONLY=true`.
+
+- **Send** to a queue, or to a topic from the topic page or a subscription. The dialog checks the emulator's limits before sending: at most 256 KB (UTF-8 bytes of the body and properties), a time to live of at most 1 hour, and valid JSON when the content type is JSON. A session-enabled queue needs a session ID.
+- **Re-send** selected messages from the Dead-letter tab. Each copy is sent first and the dead-lettered message is removed only after that, so a failed send keeps it. If the copy went out but the original could not be removed, the result says so: that message is then on the entity and still in the dead-letter queue. The result lists every selected message as re-sent, re-sent with the original kept, failed, not found, or not processed (when the re-send was stopped). For a subscription the copy goes to the topic, so every subscription of that topic whose rules match receives it. Other dead-lettered messages read along the way are released again; Azure Service Bus raises their delivery count by one, the emulator does not.
+- **Purge** a queue, subscription or dead-letter queue: every message that can be received is removed and the number removed is reported. Scheduled and deferred messages stay.
+- Purge and re-send are not available on session-enabled entities, because they need a session-aware receive.
+
 ## Health
 
 | Endpoint | Meaning |

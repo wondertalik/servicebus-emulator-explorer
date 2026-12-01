@@ -25,4 +25,9 @@ public interface IEntityService
     /// Default time to live of a queue or subscription: what applies to a message without its own.
     /// </summary>
     Task<TimeSpan> GetDefaultTimeToLiveAsync(EntityAddress entity, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Whether a queue or subscription only allows session-aware receives.
+    /// </summary>
+    Task<bool> GetRequiresSessionAsync(EntityAddress entity, CancellationToken cancellationToken);
 }

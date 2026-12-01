@@ -1,0 +1,188 @@
+@using System.Globalization
+@inject IMessageService Messages
+@inject IOptions<EmulatorOptions> EmulatorSettings
+@inject ILogger<SendDialog> Logger
+
+<div class="dialog-backdrop">
+    <div class="dialog dialog-wide" role="dialog" aria-modal="true" aria-labelledby="send-dialog-title">
+        <h2 id="send-dialog-title">Send a message to @Target</h2>
+        @if (Target.IsTopic)
+        {
+            <p class="dialog-note">Every subscription of the topic whose rules match receives a copy.</p>
+        }
+
+        <div class="send-form">
+            <FluentTextArea @bind-Value="_body" Label="Body" Height="12rem" Width="100%" Resize="TextAreaResize.Vertical"
+                            Placeholder="Message body, for example {&quot;orderId&quot;: 1}"
+                            Spellcheck="false" Class="send-body"/>
+            <p class="body-meta">@BodySize</p>
+            <div class="send-fields">
+                <FluentTextInput @bind-Value="_contentType" Label="Content type"/>
+                <FluentTextInput @bind-Value="_subject" Label="Subject"/>
+                <FluentTextInput @bind-Value="_messageId" Label="Message ID (optional)"/>
+                <FluentTextInput @bind-Value="_correlationId" Label="Correlation ID"/>
+                @if (RequiresSession)
+                {
+                    <FluentTextInput @bind-Value="_sessionId" Label="Session ID (required)" Required="true"/>
+                }
+                <FluentTextInput @bind-Value="_timeToLive" Label="Time to live (hh:mm:ss, at most 01:00:00)"
+                                 Placeholder="Entity default"/>
+                <label class="native-field">
+                    <span>Scheduled enqueue time (UTC, optional)</span>
+                    <input type="datetime-local" step="1" @bind="_scheduled" @bind:event="oninput"/>
+                </label>
+            </div>
+
+            <h3>Application properties</h3>
+            @foreach (PropertyRow row in _properties)
+            {
+                <div class="property-row">
+                    <FluentTextInput @bind-Value="row.Key" Placeholder="Name" AriaLabel="Property name"/>
+                    <FluentTextInput @bind-Value="row.Value" Placeholder="Value" AriaLabel="Property value"/>
+                    <FluentButton Appearance="ButtonAppearance.Subtle" OnClick="@(() => _properties.Remove(row))"
+                                  Title="Remove this property">
+                        Remove
+                    </FluentButton>
+                </div>
+            }
+            <FluentButton OnClick="@(() => _properties.Add(new PropertyRow()))">Add property</FluentButton>
+        </div>
+
+        @if (_refusal is not null)
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Warning" Title="Not sent" AllowDismiss="false">@_refusal</FluentMessageBar>
+        }
+
+        @if (_error is not null)
+        {
+            <ErrorBar Title="The emulator refused the message" Error="_error"/>
+        }
+
+        <div class="dialog-actions">
+            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="SendAsync" Disabled="_sending">Send</FluentButton>
+            <FluentButton OnClick="OnClose" Disabled="_sending">Cancel</FluentButton>
+            @if (_sending)
+            {
+                <FluentSpinner AriaLabel="Sending"/>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private readonly List<PropertyRow> _properties = [];
+    private string? _body;
+    private string? _contentType = OutgoingMessage.DefaultContentType;
+    private string? _subject;
+    private string? _messageId;
+    private string? _correlationId;
+    private string? _sessionId;
+    private string? _timeToLive;
+    private DateTime? _scheduled;
+    private bool _sending;
+    private string? _refusal;
+    private EmulatorError? _error;
+
+    [Parameter] [EditorRequired] public required SendTarget Target { get; set; }
+
+    /// <summary>
+    /// A session-enabled queue needs a session ID on every message.
+    /// </summary>
+    [Parameter]
+    public bool RequiresSession { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>
+    /// Raised after the message was sent (or scheduled), with a short description for the page.
+    /// </summary>
+    [Parameter]
+    public EventCallback<string> OnSent { get; set; }
+
+    private string BodySize
+    {
+        get
+        {
+            int bytes = WriteGuard.EncodedSize(new OutgoingMessage { Body = _body ?? "", ContentType = null });
+            return $"{bytes:N0} of {WriteGuard.MaxMessageBytes:N0} bytes (256 KB, the emulator's limit)";
+        }
+    }
+
+    private async Task SendAsync()
+    {
+        _refusal = null;
+        _error = null;
+        OutgoingMessage message;
+        try
+        {
+            message = Build();
+            WriteGuard.Validate(message);
+        }
+        catch (Exception exception) when (exception is WriteRefusedException or FormatException)
+        {
+            _refusal = exception.Message;
+            return;
+        }
+
+        _sending = true;
+        try
+        {
+            await Messages.SendAsync(Target, message, CancellationToken.None);
+            await OnSent.InvokeAsync(message.ScheduledEnqueueTime is { } scheduled
+                ? $"Message scheduled on {Target} for {scheduled.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC."
+                : $"Message sent to {Target}.");
+        }
+        catch (WriteRefusedException refused)
+        {
+            _refusal = refused.Message;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Sending to {Target} failed", Target);
+            _error = EmulatorErrorText.Describe(exception, EmulatorSettings.Value.Host, EmulatorSettings.Value.AmqpPort);
+        }
+        finally
+        {
+            _sending = false;
+        }
+    }
+
+    private OutgoingMessage Build()
+    {
+        TimeSpan? timeToLive = null;
+        if (!string.IsNullOrWhiteSpace(_timeToLive))
+        {
+            timeToLive = TimeSpan.TryParse(_timeToLive, CultureInfo.InvariantCulture, out TimeSpan parsed)
+                ? parsed
+                : throw new FormatException("Write the time to live as hh:mm:ss, for example 00:30:00.");
+        }
+
+        List<PropertyRow> named = _properties.Where(row => !string.IsNullOrWhiteSpace(row.Key)).ToList();
+        string? duplicate = named.GroupBy(row => row.Key!.Trim()).FirstOrDefault(group => group.Count() > 1)?.Key;
+        if (duplicate is not null)
+        {
+            throw new FormatException($"The application property \"{duplicate}\" is listed twice.");
+        }
+
+        return new OutgoingMessage
+        {
+            Body = _body ?? "",
+            ContentType = _contentType,
+            Subject = _subject,
+            MessageId = _messageId,
+            CorrelationId = _correlationId,
+            SessionId = _sessionId,
+            TimeToLive = timeToLive,
+            ScheduledEnqueueTime = _scheduled is { } utc ? new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)) : null,
+            ApplicationProperties = named.ToDictionary(row => row.Key!.Trim(), row => row.Value ?? "")
+        };
+    }
+
+    private sealed class PropertyRow
+    {
+        public string? Key { get; set; }
+
+        public string? Value { get; set; }
+    }
+
+}

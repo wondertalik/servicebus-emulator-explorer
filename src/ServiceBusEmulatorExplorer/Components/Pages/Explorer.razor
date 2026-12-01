@@ -2,6 +2,8 @@
 @page "/topics/{TopicName}/subscriptions/{SubscriptionName}"
 @implements IDisposable
 @inject IMessageService Messages
+@inject IEntityService Entities
+@inject WriteGuard Guard
 @inject ILogger<Explorer> Logger
 @inject IOptions<EmulatorOptions> EmulatorSettings
 
@@ -22,25 +24,56 @@
 </p>
 <h1>@(SubscriptionName ?? QueueName)</h1>
 
+@if (!Guard.ReadOnly)
+{
+    <div class="toolbar">
+        <FluentButton OnClick="@(() => _showSend = true)" Disabled="_busy">@SendLabel</FluentButton>
+    </div>
+}
+
 @if (_countError is not null)
 {
     <ErrorBar Title="The emulator could not be read" Error="_countError"/>
+}
+
+@if (_actionInfo is not null)
+{
+    <FluentMessageBar Intent="@(_actionWarning ? MessageBarIntent.Warning : MessageBarIntent.Success)" AllowDismiss="false"
+                      Class="action-result">
+        @_actionInfo
+        @if (_resendOutcomes is { Count: > 0 })
+        {
+            <ul class="resend-outcomes">
+                @foreach (ResendOutcome outcome in _resendOutcomes)
+                {
+                    <li>Message @outcome.SequenceNumber: @Describe(outcome)</li>
+                }
+            </ul>
+        }
+    </FluentMessageBar>
+}
+
+@if (_actionError is not null)
+{
+    <ErrorBar Title="The action failed" Error="_actionError"/>
 }
 
 <div class="explorer-layout @(_selected is null ? "" : "with-detail")">
     <div class="explorer-messages">
         <FluentTabs @bind-ActiveTabId="_activeTab">
             <FluentTab Id="tab-messages" Header="@($"Messages ({Display(_counts is null ? null : MainCount(_counts))})")">
-                <MessageGrid @key="@($"{Entity}-main")" Entity="Entity" SubQueue="SubQueueKind.Main"
+                <MessageGrid @key="@($"{Entity}-main")" @ref="_mainGrid" Entity="Entity" SubQueue="SubQueueKind.Main"
                              Selected="@SelectedIn(SubQueueKind.Main)"
                              OnSelect="@(message => Select(SubQueueKind.Main, message))"
-                             OnPeekedFromStart="CountAsync"/>
+                             OnPeekedFromStart="CountAsync" Actions="@Actions(SubQueueKind.Main)"/>
             </FluentTab>
             <FluentTab Id="tab-dead-letter" Header="@($"Dead-letter ({Display(_counts?.DeadLetter)})")">
-                <MessageGrid @key="@($"{Entity}-dead-letter")" Entity="Entity" SubQueue="SubQueueKind.DeadLetter"
+                <MessageGrid @key="@($"{Entity}-dead-letter")" @ref="_deadLetterGrid" Entity="Entity"
+                             SubQueue="SubQueueKind.DeadLetter"
                              Selected="@SelectedIn(SubQueueKind.DeadLetter)"
                              OnSelect="@(message => Select(SubQueueKind.DeadLetter, message))"
-                             OnPeekedFromStart="CountAsync"/>
+                             OnPeekedFromStart="CountAsync" Actions="@Actions(SubQueueKind.DeadLetter)"
+                             Selectable="@CanReceive" OnCheckedChanged="@(selection => _checked = selection)"/>
             </FluentTab>
         </FluentTabs>
     </div>
@@ -52,6 +85,59 @@
     }
 </div>
 
+@if (_showSend)
+{
+    <SendDialog Target="SendTargetForEntity" RequiresSession="@(TopicName is null && _requiresSession == true)"
+                OnClose="@(() => _showSend = false)" OnSent="SentAsync"/>
+}
+
+@if (_confirmPurge is { } purgeTarget)
+{
+    <ConfirmDialog Title="@($"Purge {PurgeTargetName(purgeTarget)}?")" ConfirmText="Purge" Busy="_busy"
+                   OnConfirm="@(() => PurgeAsync(purgeTarget))" OnCancel="@(() => _confirmPurge = null)">
+        <p>
+            This receives and removes @PurgeCountText(purgeTarget) from <strong>@PurgeTargetName(purgeTarget)</strong>.
+            It cannot be undone.
+        </p>
+        @if (purgeTarget == SubQueueKind.Main)
+        {
+            <p>Scheduled and deferred messages cannot be received this way, so they stay.</p>
+        }
+        else
+        {
+            <p>Messages that are not dead-lettered are not touched.</p>
+        }
+    </ConfirmDialog>
+}
+
+@if (_confirmResend)
+{
+    <ConfirmDialog Title="@($"Re-send {_checked.Count} dead-lettered {(_checked.Count == 1 ? "message" : "messages")}?")"
+                   ConfirmText="Re-send" Busy="_busy" OnConfirm="ResendAsync" OnCancel="@(() => _confirmResend = false)">
+        @if (TopicName is not null)
+        {
+            <p>
+                The copies go to <strong>topic @TopicName</strong>, not only to subscription @SubscriptionName: every
+                subscription of the topic whose rules match receives one.
+            </p>
+        }
+        else
+        {
+            <p>The copies go back to <strong>queue @QueueName</strong>.</p>
+        }
+        <p>
+            Each selected message leaves the dead-letter queue only after its copy was sent; if a send fails, it stays
+            there. If a copy was sent but the original cannot be removed, the result says so: that message is then on
+            the entity and still in the dead-letter queue. A selected message that is no longer in the dead-letter
+            queue is reported as not found and nothing changes for it.
+        </p>
+        <p>
+            Other dead-lettered messages read while searching are released again. Azure Service Bus raises their
+            delivery count by one; emulator 2.0.1 does not count it.
+        </p>
+    </ConfirmDialog>
+}
+
 @code {
     private readonly CancellationTokenSource _disposed = new();
     private CancellationTokenSource _entityWork = new();
@@ -61,6 +147,18 @@
     private bool _counting;
     private string? _activeTab = "tab-messages";
     private (SubQueueKind SubQueue, long SequenceNumber)? _selected;
+    private MessageGrid? _mainGrid;
+    private MessageGrid? _deadLetterGrid;
+    private IReadOnlyCollection<long> _checked = [];
+    private bool? _requiresSession;
+    private bool _showSend;
+    private SubQueueKind? _confirmPurge;
+    private bool _confirmResend;
+    private bool _busy;
+    private string? _actionInfo;
+    private bool _actionWarning;
+    private EmulatorError? _actionError;
+    private IReadOnlyList<ResendOutcome>? _resendOutcomes;
 
     [Parameter] public string? QueueName { get; set; }
 
@@ -72,7 +170,15 @@
         ? EntityAddress.ForSubscription(TopicName, SubscriptionName)
         : EntityAddress.ForQueue(QueueName ?? "");
 
-    protected override void OnParametersSet()
+    private bool CanReceive => !Guard.ReadOnly && _requiresSession == false;
+
+    private string SendLabel => TopicName is not null ? $"Send to topic {TopicName}" : "Send message";
+
+    private SendTarget SendTargetForEntity => TopicName is not null
+        ? SendTarget.Topic(TopicName)
+        : SendTarget.Queue(QueueName ?? "");
+
+    protected override async Task OnParametersSetAsync()
     {
         // Blazor reuses this page when only the entity in the route changes: forget the previous one.
         if (Entity == _shownEntity)
@@ -89,6 +195,194 @@
         _counting = false;
         _selected = null;
         _activeTab = "tab-messages";
+        _checked = [];
+        _requiresSession = null;
+        _showSend = false;
+        _confirmPurge = null;
+        _confirmResend = false;
+        _busy = false;
+        ClearActionResult();
+        await ReadRequiresSessionAsync(Entity, _entityWork.Token);
+    }
+
+    /// <summary>
+    /// Until this is known, purge and re-send stay disabled; a session entity keeps them disabled.
+    /// </summary>
+    private async Task ReadRequiresSessionAsync(EntityAddress entity, CancellationToken cancellationToken)
+    {
+        try
+        {
+            bool requiresSession = await Entities.GetRequiresSessionAsync(entity, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            _requiresSession = requiresSession;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Logger.LogDebug(exception, "Reading whether {Entity} requires sessions failed", entity);
+        }
+    }
+
+    private RenderFragment? Actions(SubQueueKind subQueue)
+    {
+        if (Guard.ReadOnly)
+        {
+            return null;
+        }
+
+        string? sessionReason = _requiresSession == true
+            ? "This entity requires sessions; purge and re-send need a session-aware receive."
+            : null;
+        return @<span class="toolbar-actions">
+                   <span title="@(sessionReason ?? $"Remove every message from {PurgeTargetName(subQueue)}")">
+                       <FluentButton Disabled="@(!CanReceive || _busy)" OnClick="@(() => _confirmPurge = subQueue)">
+                           Purge
+                       </FluentButton>
+                   </span>
+                   @if (subQueue == SubQueueKind.DeadLetter)
+                   {
+                       <span title="@(sessionReason ?? "Send copies of the selected messages back and remove them here")">
+                           <FluentButton Disabled="@(!CanReceive || _busy || _checked.Count == 0)"
+                                         OnClick="@(() => _confirmResend = true)">
+                               Re-send selected (@_checked.Count)
+                           </FluentButton>
+                       </span>
+                   }
+               </span>;
+    }
+
+    private async Task PurgeAsync(SubQueueKind subQueue)
+    {
+        await RunActionAsync(async cancellationToken =>
+        {
+            PurgeResult result = await Messages.PurgeAsync(Entity, subQueue, cancellationToken);
+            _actionInfo = result switch
+            {
+                { Cancelled: true } =>
+                    $"Purge stopped after removing {Plural(result.Removed)} from {PurgeTargetName(subQueue)}. Messages it had received but not yet removed come back once their lock is released or expires.",
+                { Incomplete: true } => $"Removed {Plural(result.Removed)} from {PurgeTargetName(subQueue)}, but the emulator stopped handing out the rest. Purge again.",
+                _ => $"Removed {Plural(result.Removed)} from {PurgeTargetName(subQueue)}."
+            };
+            _actionWarning = result.Cancelled || result.Incomplete;
+        });
+        _confirmPurge = null;
+    }
+
+    private async Task ResendAsync()
+    {
+        long[] selected = [.. _checked];
+        await RunActionAsync(async cancellationToken =>
+        {
+            ResendResult result = await Messages.ResendDeadLettersAsync(Entity, selected, cancellationToken);
+            _resendOutcomes = result.Outcomes;
+            _actionInfo = result.Cancelled
+                ? $"Re-send stopped: {result.Resent} of {Plural(result.Outcomes.Count)} re-sent to {SendTargetForEntity}."
+                : $"Re-sent {result.Resent} of {Plural(result.Outcomes.Count)} to {SendTargetForEntity}.";
+            _actionWarning = result.Cancelled || !result.AllResent;
+        });
+        _confirmResend = false;
+    }
+
+    private async Task SentAsync(string description)
+    {
+        _showSend = false;
+        ClearActionResult();
+        _actionInfo = description;
+        await ReloadAsync();
+    }
+
+    /// <summary>
+    /// Runs a confirmed write, shows its result or error, then reloads both tabs and the counts.
+    /// </summary>
+    private async Task RunActionAsync(Func<CancellationToken, Task> action)
+    {
+        CancellationToken cancellationToken = _entityWork.Token;
+        ClearActionResult();
+        _busy = true;
+        try
+        {
+            await action(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (WriteRefusedException refused)
+        {
+            _actionInfo = refused.Message;
+            _actionWarning = true;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Action on {Entity} failed", Entity);
+            _actionError = EmulatorErrorText.Describe(exception, EmulatorSettings.Value.Host, EmulatorSettings.Value.AmqpPort);
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _checked = [];
+        if (_mainGrid is not null)
+        {
+            await _mainGrid.ReloadAsync();
+        }
+
+        if (_deadLetterGrid is not null)
+        {
+            await _deadLetterGrid.ReloadAsync();
+        }
+
+        await CountAsync();
+    }
+
+    private void ClearActionResult()
+    {
+        _actionInfo = null;
+        _actionWarning = false;
+        _actionError = null;
+        _resendOutcomes = null;
+    }
+
+    private string PurgeCountText(SubQueueKind subQueue)
+    {
+        var count = subQueue == SubQueueKind.Main ? _counts?.Active : _counts?.DeadLetter;
+        return count switch
+        {
+            null => "all messages",
+            { Capped: true } => $"at least {count.Value} messages",
+            _ => Plural(count.Value)
+        };
+    }
+
+    private string PurgeTargetName(SubQueueKind subQueue)
+    {
+        return subQueue == SubQueueKind.Main ? Entity.ToString() : $"the dead-letter queue of {Entity}";
+    }
+
+    private static string Plural(long count)
+    {
+        return count == 1 ? "1 message" : $"{count} messages";
+    }
+
+    private static string Describe(ResendOutcome outcome)
+    {
+        return outcome.Status switch
+        {
+            ResendStatus.Resent => "re-sent",
+            ResendStatus.ResentOriginalKept =>
+                $"re-sent, but the dead-lettered original could not be removed; it is now on the entity and still in the dead-letter queue ({outcome.Error})",
+            ResendStatus.NotFound => "not found in the dead-letter queue; nothing changed",
+            ResendStatus.NotProcessed => "not processed: the re-send was stopped first; it stays dead-lettered",
+            _ => $"failed, it stays dead-lettered ({outcome.Error})"
+        };
     }
 
     public void Dispose()

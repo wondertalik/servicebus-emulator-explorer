@@ -15,6 +15,12 @@ public sealed class EmulatorFixture : IAsyncLifetime
 
     public const int HttpPort = 5300;
 
+    /// <summary>
+    /// Longest wait for a test-side receive. It returns as soon as a message is there; the emulator can take
+    /// about 10 seconds to hand out messages right after heavy work, such as a cancelled purge of 300 messages.
+    /// </summary>
+    public static readonly TimeSpan ReceiveWait = TimeSpan.FromSeconds(60);
+
     private readonly ServiceBusContainer _container = new ServiceBusBuilder(Image)
         .WithAcceptLicenseAgreement(true)
         .WithConfig(Path.Combine(AppContext.BaseDirectory, "emulator-config.json"))
@@ -39,15 +45,25 @@ public sealed class EmulatorFixture : IAsyncLifetime
     {
         await _container.StartAsync();
 
-        _factory = ExplorerFactory.Create(new Dictionary<string, string?>
+        _factory = CreateFactory(new Dictionary<string, string?>());
+        _client = new ServiceBusClient(
+            _container.GetConnectionString(),
+            new ServiceBusClientOptions { TransportType = ServiceBusTransportType.AmqpTcp });
+    }
+
+    /// <summary>
+    /// Another explorer app on the same emulator, with extra settings (for example read-only mode).
+    /// The caller disposes it.
+    /// </summary>
+    public WebApplicationFactory<Program> CreateFactory(IReadOnlyDictionary<string, string?> settings)
+    {
+        Dictionary<string, string?> all = new(settings)
         {
             ["Emulator:Host"] = _container.Hostname,
             ["Emulator:AmqpPort"] = _container.GetMappedPublicPort(AmqpPort).ToString(),
             ["Emulator:HttpPort"] = _container.GetMappedPublicPort(HttpPort).ToString()
-        });
-        _client = new ServiceBusClient(
-            _container.GetConnectionString(),
-            new ServiceBusClientOptions { TransportType = ServiceBusTransportType.AmqpTcp });
+        };
+        return ExplorerFactory.Create(all);
     }
 
     public async ValueTask DisposeAsync()
