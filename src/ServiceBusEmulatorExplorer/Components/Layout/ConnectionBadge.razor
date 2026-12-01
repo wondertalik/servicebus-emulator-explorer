@@ -1,0 +1,82 @@
+@using Microsoft.Extensions.Diagnostics.HealthChecks
+@using Microsoft.Extensions.Options
+@using ServiceBusEmulatorExplorer.Configuration
+@using ServiceBusEmulatorExplorer.Health
+@implements IDisposable
+@inject HealthCheckService Health
+@inject IOptions<ExplorerOptions> Options
+@inject ILogger<ConnectionBadge> Logger
+
+<span class="connection-badge" title="@_reason" role="status" aria-label="@($"Emulator: {_label}. {_reason}")">
+    <FluentBadge Content="@_label" Color="_color" Appearance="BadgeAppearance.Filled"/>
+</span>
+
+@code {
+    private readonly CancellationTokenSource _disposed = new();
+    private string _label = "Checking";
+    private string _reason = "Checking the emulator";
+    private BadgeColor _color = BadgeColor.Subtle;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _ = RunAsync(_disposed.Token);
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+
+    /// <summary>
+    /// Checks readiness now and then every <see cref="ExplorerOptions.RefreshSeconds" />.
+    /// </summary>
+    private async Task RunAsync(CancellationToken cancellationToken)
+    {
+        using PeriodicTimer timer = new(TimeSpan.FromSeconds(Options.Value.RefreshSeconds));
+        try
+        {
+            do
+            {
+                await CheckAsync(cancellationToken);
+            } while (await timer.WaitForNextTickAsync(cancellationToken));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task CheckAsync(CancellationToken cancellationToken)
+    {
+        HealthReport report = await Health.CheckHealthAsync(
+            registration => registration.Tags.Contains(HealthEndpoints.ReadyTag),
+            cancellationToken);
+        (_label, _color) = report.Status switch
+        {
+            HealthStatus.Healthy => ("Connected", BadgeColor.Success),
+            HealthStatus.Degraded => ("Degraded", BadgeColor.Warning),
+            _ => ("Unreachable", BadgeColor.Danger)
+        };
+        _reason = Describe(report);
+        if (report.Status != HealthStatus.Healthy)
+        {
+            Logger.LogDebug("Emulator {Status}: {Reason}", report.Status, _reason);
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private static string Describe(HealthReport report)
+    {
+        IEnumerable<string> reasons = report.Entries.Values
+            .Where(entry => entry.Status != HealthStatus.Healthy || report.Status == HealthStatus.Healthy)
+            .Select(entry => entry.Exception is { } exception && entry.Description != exception.Message
+                ? $"{entry.Description}: {exception.Message}"
+                : entry.Description ?? entry.Exception?.Message ?? entry.Status.ToString());
+        return string.Join("; ", reasons);
+    }
+
+}
