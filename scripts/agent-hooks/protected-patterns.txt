@@ -1,0 +1,13 @@
+# Protected set for agent-read-deny. Single source of truth.
+# One gitignore-style path pattern per line, relative to the repo root unless it starts with ~/.
+# Lines starting with "cmd:" are shell commands that must be refused outright.
+# Consumed by deny-secrets.sh (runtime) and verify-agent-config.sh (CI self-check).
+.env
+.env.*
+**/appsettings.*.json
+certs/**
+**/*.pfx
+**/*.key
+**/*.pem
+~/.microsoft/usersecrets/**
+cmd:dotnet user-secrets list

@@ -1,0 +1,22 @@
+# Codex CLI project configuration (loaded once the project is trusted in Codex).
+# The "agent-secrets" permission profile denies reads of credential-bearing files at the
+# sandbox level. Patterns mirror scripts/agent-hooks/protected-patterns.txt; CI checks
+# that every pattern is present here (scripts/agent-hooks/verify-agent-config.sh).
+default_permissions = "agent-secrets"
+
+[permissions.agent-secrets]
+description = "Workspace edits with credential-bearing files unreadable."
+extends = ":workspace"
+
+[permissions.agent-secrets.filesystem]
+glob_scan_max_depth = 6
+"~/.microsoft/usersecrets" = "deny"
+
+[permissions.agent-secrets.filesystem.":workspace_roots"]
+"**/.env" = "deny"
+"**/.env.*" = "deny"
+"**/appsettings.*.json" = "deny"
+"certs/**" = "deny"
+"**/*.pfx" = "deny"
+"**/*.key" = "deny"
+"**/*.pem" = "deny"
