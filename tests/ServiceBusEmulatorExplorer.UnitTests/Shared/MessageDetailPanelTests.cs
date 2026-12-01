@@ -2,7 +2,6 @@ using Bogus;
 using Bunit;
 using Microsoft.FluentUI.AspNetCore.Components;
 using NSubstitute;
-using NSubstitute.ExceptionExtensions;
 using ServiceBusEmulatorExplorer.Components.Shared;
 using ServiceBusEmulatorExplorer.Models;
 using ServiceBusEmulatorExplorer.Services;

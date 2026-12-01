@@ -1,6 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
 using ServiceBusEmulatorExplorer.IntegrationTests.Fixtures;
-using ServiceBusEmulatorExplorer.Models;
 using ServiceBusEmulatorExplorer.Services;
 
 namespace ServiceBusEmulatorExplorer.IntegrationTests.Entities;
