@@ -1,0 +1,184 @@
+@using System.Globalization
+@implements IDisposable
+@inject IMessageService Messages
+@inject ILogger<MessageGrid> Logger
+@inject IOptions<EmulatorOptions> EmulatorSettings
+
+<div class="toolbar">
+    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="PeekFromStartAsync" Disabled="_loading">
+        Peek from start
+    </FluentButton>
+    <FluentButton OnClick="PeekNextAsync" Disabled="@(_loading || _next is null)">Peek next</FluentButton>
+    <FluentTextInput @bind-Value="_fromSequence" TextInputType="TextInputType.Number" Placeholder="Sequence number"
+                     AriaLabel="Sequence number" Width="11rem"/>
+    <FluentButton OnClick="PeekFromSequenceAsync" Disabled="@(_loading || !TryParseSequence(out _))">
+        Peek from sequence number
+    </FluentButton>
+    <FluentSelect TOption="int" TValue="int" Items="PageSizes" @bind-Value="_pageSize" OptionText="@(size => size.ToString())"
+                  OptionValue="@(size => size)" Label="Page size" LabelPosition="LabelPosition.Before"/>
+    @if (_loading)
+    {
+        <FluentSpinner AriaLabel="Peeking"/>
+    }
+</div>
+
+@if (_error is not null)
+{
+    <ErrorBar Title="Peek failed" Error="_error"/>
+}
+else
+{
+    @if (_info is not null)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">@_info</FluentMessageBar>
+    }
+
+    <div class="grid-scroll">
+        <FluentDataGrid Items="_messages.AsQueryable()" TGridItem="MessageSummary" ShowHover="true"
+                        GridTemplateColumns="9.5rem minmax(8rem, 2fr) 11.5rem 7rem 7.5rem 6rem minmax(7rem, 1.5fr)">
+            <EmptyContent>@(_peeked ? "No messages." : "")</EmptyContent>
+            <ChildContent>
+                <TemplateColumn Title="Sequence number" Align="DataGridCellAlignment.End">
+                    <button type="button" class="link-button @(context.SequenceNumber == Selected ? "selected-message" : null)"
+                            title="@($"Show message {context.SequenceNumber}")" @onclick="@(() => SelectAsync(context))">
+                        @context.SequenceNumber
+                    </button>
+                </TemplateColumn>
+                <PropertyColumn Title="Message ID" Property="@(message => message.MessageId)"/>
+                <TemplateColumn Title="Enqueued">
+                    <span title="@($"{context.EnqueuedTime.UtcDateTime:yyyy-MM-dd HH:mm:ss.fff} UTC")">
+                        @context.EnqueuedTime.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+                    </span>
+                </TemplateColumn>
+                <PropertyColumn Title="Delivery count" Property="@(message => message.DeliveryCount)" Align="DataGridCellAlignment.End"/>
+                <PropertyColumn Title="State" Property="@(message => message.State)"/>
+                <PropertyColumn Title="Body size" Property="@(message => message.BodySize)" Format="N0" Align="DataGridCellAlignment.End"/>
+                <PropertyColumn Title="Subject" Property="@(message => message.Subject)"/>
+            </ChildContent>
+        </FluentDataGrid>
+    </div>
+}
+
+@code {
+    private static readonly int[] PageSizes = [10, 25, 50, 100];
+    private readonly CancellationTokenSource _disposed = new();
+    private IReadOnlyList<MessageSummary> _messages = [];
+    private int _pageSize = 25;
+    private string? _fromSequence;
+    private long? _next;
+    private bool _loading;
+    private bool _peeked;
+    private EmulatorError? _error;
+    private string? _info;
+
+    [Parameter] [EditorRequired] public required EntityAddress Entity { get; set; }
+
+    [Parameter] public SubQueueKind SubQueue { get; set; }
+
+    /// <summary>
+    /// Sequence number of the message shown in the detail panel, if it is in this grid.
+    /// </summary>
+    [Parameter]
+    public long? Selected { get; set; }
+
+    [Parameter] public EventCallback<MessageSummary> OnSelect { get; set; }
+
+    /// <summary>
+    /// Raised after a peek from the start, so the page can refresh its tab counts.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnPeekedFromStart { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadAsync(null, fromStart: true);
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+
+    private Task PeekFromStartAsync()
+    {
+        return LoadAsync(null, fromStart: true);
+    }
+
+    private Task PeekNextAsync()
+    {
+        return LoadAsync(_next, fromStart: false);
+    }
+
+    private Task PeekFromSequenceAsync()
+    {
+        return TryParseSequence(out long sequence) ? LoadAsync(sequence, fromStart: false) : Task.CompletedTask;
+    }
+
+    private async Task LoadAsync(long? fromSequenceNumber, bool fromStart)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        _loading = true;
+        _error = null;
+        _info = null;
+        CancellationToken cancellationToken = _disposed.Token;
+        try
+        {
+            IReadOnlyList<MessageSummary> page =
+                await Messages.PeekAsync(Entity, SubQueue, fromSequenceNumber, _pageSize, cancellationToken);
+            if (page.Count == 0 && !fromStart && _messages.Count > 0 && fromSequenceNumber == _next)
+            {
+                _info = "There are no more messages.";
+            }
+            else
+            {
+                _messages = page;
+                if (page.Count == 0 && !fromStart)
+                {
+                    _info = $"No messages from sequence number {fromSequenceNumber}.";
+                }
+            }
+
+            _next = _messages.Count > 0 ? _messages[^1].SequenceNumber + 1 : null;
+            _peeked = true;
+            if (fromStart)
+            {
+                await OnPeekedFromStart.InvokeAsync();
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Peeking {Entity} {SubQueue} failed", Entity, SubQueue);
+            _error = EmulatorErrorText.Describe(exception, EmulatorSettings.Value.Host, EmulatorSettings.Value.AmqpPort);
+        }
+        finally
+        {
+            _loading = false;
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                StateHasChanged();
+            }
+        }
+    }
+
+    private Task SelectAsync(MessageSummary message)
+    {
+        return OnSelect.InvokeAsync(message);
+    }
+
+    private bool TryParseSequence(out long sequence)
+    {
+        return long.TryParse(_fromSequence, NumberStyles.None, CultureInfo.InvariantCulture, out sequence);
+    }
+
+}

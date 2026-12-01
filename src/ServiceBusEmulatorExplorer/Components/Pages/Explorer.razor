@@ -1,0 +1,165 @@
+@page "/queues/{QueueName}"
+@page "/topics/{TopicName}/subscriptions/{SubscriptionName}"
+@implements IDisposable
+@inject IMessageService Messages
+@inject ILogger<Explorer> Logger
+@inject IOptions<EmulatorOptions> EmulatorSettings
+
+<PageTitle>@Entity</PageTitle>
+
+<p>
+    <a href="">Namespace</a>
+    @if (TopicName is not null)
+    {
+        <span> / </span>
+        <a href="@($"topics/{Uri.EscapeDataString(TopicName)}")">@TopicName</a>
+        <span> / subscriptions</span>
+    }
+    else
+    {
+        <span> / queues</span>
+    }
+</p>
+<h1>@(SubscriptionName ?? QueueName)</h1>
+
+@if (_countError is not null)
+{
+    <ErrorBar Title="The emulator could not be read" Error="_countError"/>
+}
+
+<div class="explorer-layout @(_selected is null ? "" : "with-detail")">
+    <div class="explorer-messages">
+        <FluentTabs @bind-ActiveTabId="_activeTab">
+            <FluentTab Id="tab-messages" Header="@($"Messages ({Display(_counts is null ? null : MainCount(_counts))})")">
+                <MessageGrid @key="@($"{Entity}-main")" Entity="Entity" SubQueue="SubQueueKind.Main"
+                             Selected="@SelectedIn(SubQueueKind.Main)"
+                             OnSelect="@(message => Select(SubQueueKind.Main, message))"
+                             OnPeekedFromStart="CountAsync"/>
+            </FluentTab>
+            <FluentTab Id="tab-dead-letter" Header="@($"Dead-letter ({Display(_counts?.DeadLetter)})")">
+                <MessageGrid @key="@($"{Entity}-dead-letter")" Entity="Entity" SubQueue="SubQueueKind.DeadLetter"
+                             Selected="@SelectedIn(SubQueueKind.DeadLetter)"
+                             OnSelect="@(message => Select(SubQueueKind.DeadLetter, message))"
+                             OnPeekedFromStart="CountAsync"/>
+            </FluentTab>
+        </FluentTabs>
+    </div>
+
+    @if (_selected is { } selected)
+    {
+        <MessageDetailPanel Entity="Entity" SubQueue="selected.SubQueue" SequenceNumber="selected.SequenceNumber"
+                            OnClose="CloseDetail"/>
+    }
+</div>
+
+@code {
+    private readonly CancellationTokenSource _disposed = new();
+    private CancellationTokenSource _entityWork = new();
+    private EntityAddress? _shownEntity;
+    private MessageCounts? _counts;
+    private EmulatorError? _countError;
+    private bool _counting;
+    private string? _activeTab = "tab-messages";
+    private (SubQueueKind SubQueue, long SequenceNumber)? _selected;
+
+    [Parameter] public string? QueueName { get; set; }
+
+    [Parameter] public string? TopicName { get; set; }
+
+    [Parameter] public string? SubscriptionName { get; set; }
+
+    private EntityAddress Entity => TopicName is not null && SubscriptionName is not null
+        ? EntityAddress.ForSubscription(TopicName, SubscriptionName)
+        : EntityAddress.ForQueue(QueueName ?? "");
+
+    protected override void OnParametersSet()
+    {
+        // Blazor reuses this page when only the entity in the route changes: forget the previous one.
+        if (Entity == _shownEntity)
+        {
+            return;
+        }
+
+        _shownEntity = Entity;
+        _entityWork.Cancel();
+        _entityWork.Dispose();
+        _entityWork = CancellationTokenSource.CreateLinkedTokenSource(_disposed.Token);
+        _counts = null;
+        _countError = null;
+        _counting = false;
+        _selected = null;
+        _activeTab = "tab-messages";
+    }
+
+    public void Dispose()
+    {
+        _entityWork.Cancel();
+        _entityWork.Dispose();
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+
+    /// <summary>
+    /// Recounts both tabs; skipped while a count for the same entity is still running.
+    /// </summary>
+    private async Task CountAsync()
+    {
+        if (_counting)
+        {
+            return;
+        }
+
+        _counting = true;
+        var entity = Entity;
+        CancellationToken cancellationToken = _entityWork.Token;
+        try
+        {
+            MessageCounts counts = await Messages.CountAsync(entity, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            _counts = counts;
+            _countError = null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Counting {Entity} failed", entity);
+            _countError = EmulatorErrorText.Describe(exception, EmulatorSettings.Value.Host, EmulatorSettings.Value.AmqpPort);
+        }
+        finally
+        {
+            // A cancelled count belongs to an entity the page has left; the current one owns the flag.
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                _counting = false;
+            }
+        }
+    }
+
+    private void Select(SubQueueKind subQueue, MessageSummary message)
+    {
+        _selected = (subQueue, message.SequenceNumber);
+    }
+
+    private void CloseDetail()
+    {
+        _selected = null;
+    }
+
+    private long? SelectedIn(SubQueueKind subQueue)
+    {
+        return _selected is { } selected && selected.SubQueue == subQueue ? selected.SequenceNumber : null;
+    }
+
+    private static MessageCount MainCount(MessageCounts counts)
+    {
+        return new MessageCount(counts.Active.Value + counts.Scheduled.Value, counts.Active.Capped);
+    }
+
+    private static string Display(MessageCount? count)
+    {
+        return count?.ToString() ?? "…";
+    }
+
+}
