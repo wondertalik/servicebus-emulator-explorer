@@ -78,6 +78,25 @@ public sealed class EntityService(ServiceBusAdministrationClient admin, ILogger<
         return subscriptions;
     }
 
+    public async Task<string> GetNamespaceNameAsync(CancellationToken cancellationToken)
+    {
+        NamespaceProperties properties = await admin.GetNamespacePropertiesAsync(cancellationToken);
+        return properties.Name;
+    }
+
+    public async Task<TimeSpan> GetDefaultTimeToLiveAsync(EntityAddress entity, CancellationToken cancellationToken)
+    {
+        if (entity.Subscription is { } subscription)
+        {
+            SubscriptionProperties properties =
+                await admin.GetSubscriptionAsync(entity.QueueOrTopic, subscription, cancellationToken);
+            return properties.DefaultMessageTimeToLive;
+        }
+
+        QueueProperties queue = await admin.GetQueueAsync(entity.QueueOrTopic, cancellationToken);
+        return queue.DefaultMessageTimeToLive;
+    }
+
     private static RuleSummary ToSummary(RuleProperties rule)
     {
         string? action = rule.Action is SqlRuleAction sqlAction ? sqlAction.SqlExpression : null;

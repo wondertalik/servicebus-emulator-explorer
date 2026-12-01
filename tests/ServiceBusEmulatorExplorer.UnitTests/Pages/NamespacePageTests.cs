@@ -36,6 +36,35 @@ public sealed class NamespacePageTests : ExplorerComponentTest
     }
 
     [Fact]
+    public void Start_page_is_titled_queues_and_topics_with_the_namespace_name_below()
+    {
+        IRenderedComponent<Namespace> page = Render<Namespace>();
+
+        page.WaitForAssertion(() =>
+        {
+            page.Find("h1").TextContent.ShouldBe("Queues and topics");
+            page.Find(".namespace-name").TextContent.ShouldBe("Namespace sbemulatorns");
+        });
+    }
+
+    [Fact]
+    public void Start_page_leaves_out_the_namespace_name_when_it_cannot_be_read()
+    {
+        Entities.GetNamespaceNameAsync(Arg.Any<CancellationToken>())
+            .ThrowsAsync(new HttpRequestException("Connection refused"));
+        Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns([Orders]);
+
+        IRenderedComponent<Namespace> page = Render<Namespace>();
+
+        page.WaitForAssertion(() =>
+        {
+            page.Find("a[href='queues/orders']");
+            page.FindAll(".namespace-name").ShouldBeEmpty();
+            page.FindComponents<FluentMessageBar>().ShouldBeEmpty();
+        });
+    }
+
+    [Fact]
     public void Topics_tab_lists_topics_with_their_subscription_count()
     {
         Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns([]);

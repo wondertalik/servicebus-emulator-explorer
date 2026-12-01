@@ -5,9 +5,13 @@
 @inject ILogger<Namespace> Logger
 @inject IOptions<EmulatorOptions> EmulatorSettings
 
-<PageTitle>Namespace</PageTitle>
+<PageTitle>Queues and topics</PageTitle>
 
-<h1>Namespace</h1>
+<h1>Queues and topics</h1>
+@if (_namespaceName is not null)
+{
+    <p class="namespace-name">Namespace @_namespaceName</p>
+}
 
 <div class="toolbar">
     <FluentTextInput @bind-Value="_filter" Immediate="true" Placeholder="Filter by name" AriaLabel="Filter by name"/>
@@ -27,46 +31,52 @@ else
 {
     <FluentTabs>
         <FluentTab Id="tab-queues" Header="@($"Queues ({_queues.Count})")">
-            <FluentDataGrid Items="FilteredQueues" TGridItem="QueueRow" ShowHover="true">
-                <EmptyContent>@(_loaded ? "No queues match." : "Loading…")</EmptyContent>
-                <ChildContent>
-                    <TemplateColumn Title="Name" SortBy="QueueSorts.Name" IsDefaultSortColumn="true">
-                        <a href="@($"queues/{Uri.EscapeDataString(context.Queue.Name)}")">@context.Queue.Name</a>
-                    </TemplateColumn>
-                    <PropertyColumn Title="Status" Property="@(row => row.Queue.Status)" Sortable="true"/>
-                    <TemplateColumn Title="Total" SortBy="QueueSorts.Total" Align="DataGridCellAlignment.End">
-                        @Display(context.Counts?.Total)
-                    </TemplateColumn>
-                    <TemplateColumn Title="Active" SortBy="QueueSorts.Active" Align="DataGridCellAlignment.End">
-                        @Display(context.Counts?.Active)
-                    </TemplateColumn>
-                    <TemplateColumn Title="Dead-letter" SortBy="QueueSorts.DeadLetter" Align="DataGridCellAlignment.End">
-                        @Display(context.Counts?.DeadLetter)
-                    </TemplateColumn>
-                    <TemplateColumn Title="Scheduled" SortBy="QueueSorts.Scheduled" Align="DataGridCellAlignment.End">
-                        @Display(context.Counts?.Scheduled)
-                    </TemplateColumn>
-                    <PropertyColumn Title="Max size (MB)" Property="@(row => row.Queue.MaxSizeInMegabytes)" Sortable="true"
-                                    Align="DataGridCellAlignment.End"/>
-                    <PropertyColumn Title="Requires session" Property="@(row => row.Queue.RequiresSession ? "Yes" : "No")"
-                                    Sortable="true"/>
-                </ChildContent>
-            </FluentDataGrid>
+            <div class="grid-scroll">
+                <FluentDataGrid Items="FilteredQueues" TGridItem="QueueRow" ShowHover="true"
+                                GridTemplateColumns="minmax(10rem, 1fr) 7rem 6rem 6.5rem 8rem 8rem 9.5rem 10rem">
+                    <EmptyContent>@(_loaded ? "No queues match." : "Loading…")</EmptyContent>
+                    <ChildContent>
+                        <TemplateColumn Title="Name" SortBy="QueueSorts.Name" IsDefaultSortColumn="true" Class="name-cell">
+                            <a href="@($"queues/{Uri.EscapeDataString(context.Queue.Name)}")" title="@context.Queue.Name">@context.Queue.Name</a>
+                        </TemplateColumn>
+                        <PropertyColumn Title="Status" Property="@(row => row.Queue.Status)" Sortable="true"/>
+                        <TemplateColumn Title="Total" SortBy="QueueSorts.Total" Align="DataGridCellAlignment.End">
+                            @Display(context.Counts?.Total)
+                        </TemplateColumn>
+                        <TemplateColumn Title="Active" SortBy="QueueSorts.Active" Align="DataGridCellAlignment.End">
+                            @Display(context.Counts?.Active)
+                        </TemplateColumn>
+                        <TemplateColumn Title="Dead-letter" SortBy="QueueSorts.DeadLetter" Align="DataGridCellAlignment.End">
+                            @Display(context.Counts?.DeadLetter)
+                        </TemplateColumn>
+                        <TemplateColumn Title="Scheduled" SortBy="QueueSorts.Scheduled" Align="DataGridCellAlignment.End">
+                            @Display(context.Counts?.Scheduled)
+                        </TemplateColumn>
+                        <PropertyColumn Title="Max size (MB)" Property="@(row => row.Queue.MaxSizeInMegabytes)" Sortable="true"
+                                        Align="DataGridCellAlignment.End"/>
+                        <PropertyColumn Title="Requires session" Property="@(row => row.Queue.RequiresSession ? "Yes" : "No")"
+                                        Sortable="true"/>
+                    </ChildContent>
+                </FluentDataGrid>
+            </div>
         </FluentTab>
         <FluentTab Id="tab-topics" Header="@($"Topics ({_topics.Count})")">
-            <FluentDataGrid Items="FilteredTopics" TGridItem="TopicSummary" ShowHover="true">
-                <EmptyContent>@(_loaded ? "No topics match." : "Loading…")</EmptyContent>
-                <ChildContent>
-                    <TemplateColumn Title="Name" SortBy="TopicSorts.Name" IsDefaultSortColumn="true">
-                        <a href="@($"topics/{Uri.EscapeDataString(context.Name)}")">@context.Name</a>
-                    </TemplateColumn>
-                    <PropertyColumn Title="Status" Property="@(topic => topic.Status)" Sortable="true"/>
-                    <PropertyColumn Title="Subscriptions" Property="@(topic => topic.SubscriptionCount)" Sortable="true"
-                                    Align="DataGridCellAlignment.End"/>
-                    <PropertyColumn Title="Max size (MB)" Property="@(topic => topic.MaxSizeInMegabytes)" Sortable="true"
-                                    Align="DataGridCellAlignment.End"/>
-                </ChildContent>
-            </FluentDataGrid>
+            <div class="grid-scroll">
+                <FluentDataGrid Items="FilteredTopics" TGridItem="TopicSummary" ShowHover="true"
+                                GridTemplateColumns="minmax(10rem, 1fr) 7rem 9rem 9.5rem">
+                    <EmptyContent>@(_loaded ? "No topics match." : "Loading…")</EmptyContent>
+                    <ChildContent>
+                        <TemplateColumn Title="Name" SortBy="TopicSorts.Name" IsDefaultSortColumn="true" Class="name-cell">
+                            <a href="@($"topics/{Uri.EscapeDataString(context.Name)}")" title="@context.Name">@context.Name</a>
+                        </TemplateColumn>
+                        <PropertyColumn Title="Status" Property="@(topic => topic.Status)" Sortable="true"/>
+                        <PropertyColumn Title="Subscriptions" Property="@(topic => topic.SubscriptionCount)" Sortable="true"
+                                        Align="DataGridCellAlignment.End"/>
+                        <PropertyColumn Title="Max size (MB)" Property="@(topic => topic.MaxSizeInMegabytes)" Sortable="true"
+                                        Align="DataGridCellAlignment.End"/>
+                    </ChildContent>
+                </FluentDataGrid>
+            </div>
         </FluentTab>
     </FluentTabs>
 }
@@ -79,6 +89,7 @@ else
     private EmulatorError? _error;
     private bool _loading;
     private bool _loaded;
+    private string? _namespaceName;
 
     private IQueryable<QueueRow> FilteredQueues => _queues
         .Where(row => Matches(row.Queue.Name))
@@ -92,6 +103,7 @@ else
     {
         if (firstRender)
         {
+            await LoadNamespaceNameAsync();
             await RefreshAsync();
         }
     }
@@ -146,6 +158,21 @@ else
             {
                 StateHasChanged();
             }
+        }
+    }
+
+    /// <summary>
+    /// The namespace name is secondary: when it cannot be read the page simply does not show it.
+    /// </summary>
+    private async Task LoadNamespaceNameAsync()
+    {
+        try
+        {
+            _namespaceName = await Entities.GetNamespaceNameAsync(_disposed.Token);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Logger.LogDebug(exception, "Reading the namespace name failed");
         }
     }
 

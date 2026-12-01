@@ -2,6 +2,7 @@ using Bogus;
 using Bunit;
 using Microsoft.FluentUI.AspNetCore.Components;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using ServiceBusEmulatorExplorer.Components.Shared;
 using ServiceBusEmulatorExplorer.Models;
 using ServiceBusEmulatorExplorer.Services;
@@ -68,6 +69,61 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
         await panel.InvokeAsync(() => showAll.Instance.OnClick.InvokeAsync());
 
         panel.WaitForAssertion(() => panel.Find("pre.message-body").TextContent.Length.ShouldBe(body.Length));
+    }
+
+    [Fact]
+    public void MessageDetail_without_its_own_time_to_live_shows_the_entity_default_and_the_expiry_it_gives()
+    {
+        DetailReturns(Detail(BinaryData.FromString("x")) with
+        {
+            TimeToLive = TimeSpan.MaxValue,
+            ExpiresAt = DateTimeOffset.MaxValue
+        });
+        Entities.GetDefaultTimeToLiveAsync(Queue, Arg.Any<CancellationToken>()).Returns(TimeSpan.FromMinutes(30));
+
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+
+        panel.WaitForAssertion(() =>
+        {
+            Properties(panel).ShouldContain(("Expires", "2026-12-01 10:30:00.000 UTC (entity default)"));
+            Properties(panel)
+                .ShouldContain(("Time to live", "Not set on the message; the entity default 00:30:00 applies"));
+            panel.Markup.ShouldNotContain("Never");
+        });
+    }
+
+    [Fact]
+    public void MessageDetail_without_its_own_time_to_live_names_the_entity_default_when_it_cannot_be_read()
+    {
+        DetailReturns(Detail(BinaryData.FromString("x")) with
+        {
+            TimeToLive = TimeSpan.MaxValue,
+            ExpiresAt = DateTimeOffset.MaxValue
+        });
+        Entities.GetDefaultTimeToLiveAsync(Queue, Arg.Any<CancellationToken>())
+            .ThrowsAsync(new HttpRequestException("Connection refused"));
+
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+
+        panel.WaitForAssertion(() =>
+        {
+            Properties(panel).ShouldContain(("Expires", "By the entity's default time to live"));
+            Properties(panel).ShouldContain(("Time to live", "Not set on the message; the entity's default applies"));
+        });
+    }
+
+    [Fact]
+    public void MessageDetail_with_its_own_time_to_live_shows_it()
+    {
+        DetailReturns(Detail(BinaryData.FromString("x")));
+
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+
+        panel.WaitForAssertion(() =>
+        {
+            Properties(panel).ShouldContain(("Expires", "2026-12-01 11:00:00.000 UTC"));
+            Properties(panel).ShouldContain(("Time to live", "01:00:00"));
+        });
     }
 
     [Fact]

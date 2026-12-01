@@ -112,7 +112,12 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
 
 ## Features and Acceptance Criteria
 
-### F1 Namespace page (`/`)
+### Layout
+- A header with the product name, which links to `/`, and the connection badge. No sidebar; the content uses the full width.
+- In every grid the name column takes the remaining width and wraps a long name; numeric columns have fixed widths. The full name is also in the cell's title.
+
+### F1 Queues and topics page (`/`)
+- Heading and page title "Queues and topics"; the emulator's namespace name (admin API) as small secondary text below it, left out when it cannot be read. Breadcrumbs on the other pages link back as "Queues and topics".
 - Tabs: Queues, Topics. Tab counts shown.
 - Queues grid: name, status, total, active, dead-letter, scheduled, max size (MB), requires session.
 - Topics grid: name, status, subscription count, max size (MB). No scheduled column: the emulator reports 0 and a topic cannot be peeked.
@@ -135,6 +140,7 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
 - Peek from start, Peek next, Peek from sequence number. Page size selectable (10, 25, 50, 100; default 25).
 - Grid: sequence number, message ID, enqueued time (local and UTC on hover), delivery count, state, body size, subject.
 - Detail panel for the selected message: body (pretty-printed when valid JSON, raw text otherwise, hex preview when not valid UTF-8; display truncated at 64 KB with a "show all" toggle), system properties, application properties, dead-letter reason, description and source.
+- A message without its own time to live shows that the entity's default applies, with that default and the expiry it gives (read from the admin API); never "Never" for a message the entity will expire.
 - Peek never changes message state or delivery count.
 
 ### F4 Actions (hidden when `EXPLORER_READONLY=true`)
@@ -249,7 +255,7 @@ servicebus-emulator-explorer/
 │       ├── Services/                      # Admin (entities, counts) and messaging (peek, send, re-send, purge)
 │       ├── Models/                        # View models (records)
 │       ├── Components/
-│       │   ├── Layout/                    # Main layout, nav, connection badge
+│       │   ├── Layout/                    # Main layout (header with title link and connection badge)
 │       │   ├── Pages/                     # Namespace, Topic, Explorer
 │       │   └── Shared/                    # Message grid, detail panel, send dialog, confirm dialog
 │       └── wwwroot/
@@ -369,7 +375,7 @@ Conventions:
 
 1. `docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build` brings up SQL Server, the emulator and the explorer; the explorer container is `healthy` within 30 s. `docker compose up -d` alone brings up the emulator for `dotnet run`.
 2. With `EXPLORER_HOST_PORT=5401` and `EXPLORER_HTTP_PORT=9090` the explorer is reachable on `http://localhost:5401` and stays healthy.
-3. The namespace page lists every entity from `azure-service-bus-emulator-config.json` with counts matching the messages actually in each entity (computed by peeking). A message sent to `orders-expiring` appears on its Dead-letter tab after its TTL; the emulator sweeps periodically, so allow about 40 seconds.
+3. The queues and topics page lists every entity from `azure-service-bus-emulator-config.json` with counts matching the messages actually in each entity (computed by peeking). A message sent to `orders-expiring` appears on its Dead-letter tab after its TTL; the emulator sweeps periodically, so allow about 40 seconds.
 4. After sending 3 messages through the UI and dead-lettering 1 with a test client, counts update on Refresh, the message appears on the Dead-letter tab with its reason, and re-send moves it back.
 5. Purge empties a queue and reports the number removed.
 6. With `EXPLORER_READONLY=true`, no send, re-send or purge control is rendered and the corresponding service calls are rejected.

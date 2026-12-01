@@ -35,7 +35,7 @@ else
 
     <div class="grid-scroll">
         <FluentDataGrid Items="_messages.AsQueryable()" TGridItem="MessageSummary" ShowHover="true"
-                        GridTemplateColumns="9.5rem minmax(8rem, 2fr) 11.5rem 7rem 7.5rem 6rem minmax(7rem, 1.5fr)">
+                        GridTemplateColumns="9.5rem minmax(8rem, 2fr) 11.5rem 7.5rem 7.5rem 7.5rem minmax(7rem, 1.5fr)">
             <EmptyContent>@(_peeked ? "No messages." : "")</EmptyContent>
             <ChildContent>
                 <TemplateColumn Title="Sequence number" Align="DataGridCellAlignment.End">

@@ -37,7 +37,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 
 - [x] **Task 3: Fluent UI shell**
   - Acceptance:
-    - Fluent UI Blazor 5.1.0 is referenced; the main layout has a header with the product name, a nav with "Namespace", and a content area; light and dark follow the system setting.
+    - Fluent UI Blazor 5.1.0 is referenced; the main layout has a header with the product name, a nav with "Namespace", and a content area; light and dark follow the system setting. (The nav was removed later: the header title links to `/`, see spec Layout.)
     - The home page renders a Fluent component interactively (a button click updates the page), proving the server circuit works.
     - Outcome for R2 recorded in `plan.md`.
   - Verify: build; run and click in the browser; no errors in the browser console.
@@ -159,7 +159,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 
 ## Phase 4: Read features
 
-- [x] **Task 13: Namespace page, queues**
+- [x] **Task 13: Queues and topics page, queues**
   - Acceptance:
     - `IEntityService.GetQueuesAsync` returns name, status, max size and requires-session for every queue; `IMessageService.CountAsync(entity)` returns active, scheduled and dead-letter counts computed by peeking (capped at 1000 per sub-queue, shown as `1000+`), because the emulator's admin counts are 0. The page combines both; total is the sum.
     - `/` shows a Queues tab with the count in its label, a grid with those columns, a case-insensitive name filter, sortable columns and a Refresh button; a row links to `/queues/{queue}`.
@@ -169,7 +169,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 11. Size: M
   - Commit: `feat: queue list with message counts`
 
-- [x] **Task 14: Namespace page, topics**
+- [x] **Task 14: Queues and topics page, topics**
   - Acceptance:
     - `GetTopicsAsync` returns name, status, max size and a subscription count computed by listing subscriptions.
     - The Topics tab shows them with the same filter, sort and refresh; a row links to `/topics/{topic}`.
@@ -191,7 +191,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 - [x] **Task 16: Connection badge and auto-refresh**
   - Acceptance:
     - The header shows Connected, Degraded or Unreachable from the readiness check, with the reason on hover, re-evaluated every `RefreshSeconds`.
-    - The namespace and topic pages have an auto-refresh toggle, off by default, that reloads counts every `RefreshSeconds` and stops when the page is left.
+    - The queues and topics page and the topic page have an auto-refresh toggle, off by default, that reloads counts every `RefreshSeconds` and stops when the page is left.
   - Verify: `dotnet test Unit --filter "FullyQualifiedName~ConnectionBadge|FullyQualifiedName~AutoRefresh"`; stop the emulator and watch the badge change within one interval.
   - Files: `App/Components/Layout/ConnectionBadge.razor`, `App/Components/Layout/MainLayout.razor`, `App/Components/Shared/AutoRefresh.razor`, `App/Components/Pages/Namespace.razor`, `Unit/Layout/ConnectionBadgeTests.cs`
   - Depends on: 13. Size: M

@@ -15,4 +15,14 @@ public interface IEntityService
     /// The topic's subscriptions with their rules, or null when the topic does not exist.
     /// </summary>
     Task<IReadOnlyList<SubscriptionSummary>?> GetSubscriptionsAsync(string topic, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Name of the emulator's namespace.
+    /// </summary>
+    Task<string> GetNamespaceNameAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Default time to live of a queue or subscription: what applies to a message without its own.
+    /// </summary>
+    Task<TimeSpan> GetDefaultTimeToLiveAsync(EntityAddress entity, CancellationToken cancellationToken);
 }

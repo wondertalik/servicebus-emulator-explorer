@@ -7,7 +7,7 @@
 
 <PageTitle>@TopicName</PageTitle>
 
-<p><a href="">Namespace</a> / topics</p>
+<p><a href="">Queues and topics</a> / topics</p>
 <h1>@TopicName</h1>
 
 @if (_notFound)
@@ -34,28 +34,31 @@ else
     else
     {
         <h2>Subscriptions (@_subscriptions.Count)</h2>
-        <FluentDataGrid Items="_subscriptions.AsQueryable()" TGridItem="SubscriptionRow" ShowHover="true">
-            <EmptyContent>@(_loaded ? "This topic has no subscriptions." : "Loading…")</EmptyContent>
-            <ChildContent>
-                <TemplateColumn Title="Name" SortBy="SubscriptionSorts.Name" IsDefaultSortColumn="true">
-                    <a href="@ExplorerHref(context.Subscription)">@context.Subscription.Name</a>
-                </TemplateColumn>
-                <PropertyColumn Title="Status" Property="@(row => row.Subscription.Status)" Sortable="true"/>
-                <TemplateColumn Title="Total" SortBy="SubscriptionSorts.Total" Align="DataGridCellAlignment.End">
-                    @Display(context.Counts?.Total)
-                </TemplateColumn>
-                <TemplateColumn Title="Active" SortBy="SubscriptionSorts.Active" Align="DataGridCellAlignment.End">
-                    @Display(context.Counts?.Active)
-                </TemplateColumn>
-                <TemplateColumn Title="Dead-letter" SortBy="SubscriptionSorts.DeadLetter" Align="DataGridCellAlignment.End">
-                    @Display(context.Counts?.DeadLetter)
-                </TemplateColumn>
-                <PropertyColumn Title="Max delivery count" Property="@(row => row.Subscription.MaxDeliveryCount)"
-                                Sortable="true" Align="DataGridCellAlignment.End"/>
-                <PropertyColumn Title="Requires session"
-                                Property="@(row => row.Subscription.RequiresSession ? "Yes" : "No")" Sortable="true"/>
-            </ChildContent>
-        </FluentDataGrid>
+        <div class="grid-scroll">
+            <FluentDataGrid Items="_subscriptions.AsQueryable()" TGridItem="SubscriptionRow" ShowHover="true"
+                            GridTemplateColumns="minmax(10rem, 1fr) 7rem 6rem 6.5rem 8rem 11rem 10rem">
+                <EmptyContent>@(_loaded ? "This topic has no subscriptions." : "Loading…")</EmptyContent>
+                <ChildContent>
+                    <TemplateColumn Title="Name" SortBy="SubscriptionSorts.Name" IsDefaultSortColumn="true" Class="name-cell">
+                        <a href="@ExplorerHref(context.Subscription)" title="@context.Subscription.Name">@context.Subscription.Name</a>
+                    </TemplateColumn>
+                    <PropertyColumn Title="Status" Property="@(row => row.Subscription.Status)" Sortable="true"/>
+                    <TemplateColumn Title="Total" SortBy="SubscriptionSorts.Total" Align="DataGridCellAlignment.End">
+                        @Display(context.Counts?.Total)
+                    </TemplateColumn>
+                    <TemplateColumn Title="Active" SortBy="SubscriptionSorts.Active" Align="DataGridCellAlignment.End">
+                        @Display(context.Counts?.Active)
+                    </TemplateColumn>
+                    <TemplateColumn Title="Dead-letter" SortBy="SubscriptionSorts.DeadLetter" Align="DataGridCellAlignment.End">
+                        @Display(context.Counts?.DeadLetter)
+                    </TemplateColumn>
+                    <PropertyColumn Title="Max delivery count" Property="@(row => row.Subscription.MaxDeliveryCount)"
+                                    Sortable="true" Align="DataGridCellAlignment.End"/>
+                    <PropertyColumn Title="Requires session"
+                                    Property="@(row => row.Subscription.RequiresSession ? "Yes" : "No")" Sortable="true"/>
+                </ChildContent>
+            </FluentDataGrid>
+        </div>
 
         @if (_subscriptions.Count > 0)
         {

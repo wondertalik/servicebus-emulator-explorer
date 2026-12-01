@@ -1,6 +1,7 @@
 @using System.Globalization
 @implements IDisposable
 @inject IMessageService Messages
+@inject IEntityService Entities
 @inject ILogger<MessageDetailPanel> Logger
 @inject IOptions<EmulatorOptions> EmulatorSettings
 
@@ -50,7 +51,7 @@
 
         <h3>System properties</h3>
         <dl class="properties">
-            @foreach ((string name, string? value) in SystemProperties(_detail))
+            @foreach ((string name, string? value) in SystemProperties(_detail, _entityDefaultTimeToLive))
             {
                 <dt>@name</dt>
                 <dd>@(value ?? "—")</dd>
@@ -78,6 +79,7 @@
 @code {
     private CancellationTokenSource _loadCancellation = new();
     private MessageDetail? _detail;
+    private TimeSpan? _entityDefaultTimeToLive;
     private FormattedBody? _body;
     private bool _loading;
     private EmulatorError? _error;
@@ -119,6 +121,9 @@
         {
             _detail = await Messages.GetDetailAsync(Entity, SubQueue, SequenceNumber, cancellationToken);
             _body = _detail is null ? null : BodyFormatter.Format(_detail.Body.ToMemory(), false);
+            _entityDefaultTimeToLive = _detail?.TimeToLive == TimeSpan.MaxValue
+                ? await ReadEntityDefaultTimeToLiveAsync(cancellationToken)
+                : null;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -145,7 +150,23 @@
         _body = BodyFormatter.Format(_detail!.Body.ToMemory(), true);
     }
 
-    private static IEnumerable<(string Name, string? Value)> SystemProperties(MessageDetail detail)
+    /// <summary>
+    /// The entity's default time to live applies to a message without its own; null when it cannot be read.
+    /// </summary>
+    private async Task<TimeSpan?> ReadEntityDefaultTimeToLiveAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await Entities.GetDefaultTimeToLiveAsync(Entity, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Logger.LogDebug(exception, "Reading the default time to live of {Entity} failed", Entity);
+            return null;
+        }
+    }
+
+    private static IEnumerable<(string Name, string? Value)> SystemProperties(MessageDetail detail, TimeSpan? entityDefault)
     {
         yield return ("Message ID", detail.MessageId);
         yield return ("Sequence number", detail.SequenceNumber.ToString(CultureInfo.InvariantCulture));
@@ -153,8 +174,9 @@
         yield return ("Delivery count", detail.DeliveryCount.ToString(CultureInfo.InvariantCulture));
         yield return ("Enqueued", FormatTime(detail.EnqueuedTime));
         yield return ("Scheduled enqueue", detail.ScheduledEnqueueTime == default ? null : FormatTime(detail.ScheduledEnqueueTime));
-        yield return ("Expires", detail.ExpiresAt == DateTimeOffset.MaxValue ? "Never" : FormatTime(detail.ExpiresAt));
-        yield return ("Time to live", detail.TimeToLive == TimeSpan.MaxValue ? "Not set" : detail.TimeToLive.ToString("c", CultureInfo.InvariantCulture));
+        (string expires, string timeToLive) = DescribeExpiry(detail, entityDefault);
+        yield return ("Expires", expires);
+        yield return ("Time to live", timeToLive);
         yield return ("Content type", detail.ContentType);
         yield return ("Correlation ID", detail.CorrelationId);
         yield return ("Session ID", detail.SessionId);
@@ -162,6 +184,35 @@
         yield return ("Subject", detail.Subject);
         yield return ("Reply to", detail.ReplyTo);
         yield return ("To", detail.To);
+    }
+
+    /// <summary>
+    /// A message without its own time to live expires by the entity's default; say so instead of "never".
+    /// </summary>
+    private static (string Expires, string TimeToLive) DescribeExpiry(MessageDetail detail, TimeSpan? entityDefault)
+    {
+        if (detail.TimeToLive != TimeSpan.MaxValue)
+        {
+            return (FormatTime(detail.ExpiresAt), FormatSpan(detail.TimeToLive));
+        }
+
+        if (entityDefault is not { } defaultTimeToLive)
+        {
+            return ("By the entity's default time to live", "Not set on the message; the entity's default applies");
+        }
+
+        if (defaultTimeToLive == TimeSpan.MaxValue || DateTimeOffset.MaxValue - detail.EnqueuedTime <= defaultTimeToLive)
+        {
+            return ("Never: neither the message nor the entity has a time to live", "Not set on the message or the entity");
+        }
+
+        return ($"{FormatTime(detail.EnqueuedTime + defaultTimeToLive)} (entity default)",
+            $"Not set on the message; the entity default {FormatSpan(defaultTimeToLive)} applies");
+    }
+
+    private static string FormatSpan(TimeSpan span)
+    {
+        return span.ToString("c", CultureInfo.InvariantCulture);
     }
 
     private static string FormatTime(DateTimeOffset time)
