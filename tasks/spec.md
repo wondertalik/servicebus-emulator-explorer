@@ -230,6 +230,10 @@ scripts/format-csharp.sh -p "ServiceBusEmulatorExplorer,ServiceBusEmulatorExplor
 # (the script formats .cs and .razor; it does not touch .csproj)
 scripts/format-csharp.sh && git diff --exit-code -- '*.cs' '*.razor'
 
+# Code inspection (CI): ReSharper inspectcode over .cs and .razor, WARNING and above; exit 1 on any finding
+# (needs a restore, not a build; about 12-18 s on the maintainer's machine)
+scripts/inspect-code.sh
+
 # Docker image (build context = repo root)
 docker buildx build --platform linux/amd64,linux/arm64 \
   -t ghcr.io/wondertalik/servicebus-emulator-explorer:local \
@@ -281,6 +285,7 @@ servicebus-emulator-explorer/
 │   └── ServiceBusEmulatorExplorer.IntegrationTests/  # Testcontainers emulator, WebApplicationFactory
 ├── scripts/
 │   ├── format-csharp.sh                   # ReSharper cleanupcode wrapper
+│   ├── inspect-code.sh                    # ReSharper inspectcode check for .cs and .razor (CI)
 │   ├── agent-hooks/                       # deny-secrets.sh, protected-patterns.txt, verify-agent-config.sh, tests
 │   └── config-guard/                      # check-config-secrets.sh, sensitive-leaves.jq, allowed-values.txt, fixtures, tests
 ├── .githooks/pre-commit                   # Runs the config secret guard on staged files
@@ -351,6 +356,7 @@ public sealed record QueueSummary(string Name, long Total, long Active, long Dea
 | Unit | `UnitTests` | Options binding and validation (each setting, defaults, invalid ports), flat environment variable mapping and source precedence, `appsettings.json` keys match the options records, connection string builder, Kestrel port precedence, health JSON writer, message body formatting, view-model mapping | xUnit v3, Shouldly, NSubstitute, Bogus |
 | Component | `UnitTests` | Read-only mode hides actions, confirm dialog gating purge, grid rendering, detail panel | bUnit |
 | Integration | `IntegrationTests` | Real emulator via Testcontainers, one shared connection: entity lists and counts, computed subscription count, peek and paging with real messages, dead-letter reason round-trip, send, re-send (selected messages move, unselected stay with delivery count +1, failed send keeps the message), purge, re-send and purge refused on a session-enabled queue, `/health/live`, `/health/ready` healthy and unhealthy, `--healthcheck` exit codes | `Testcontainers.ServiceBus`, `WebApplicationFactory` |
+| Static | `build-test` CI step | `scripts/inspect-code.sh`: ReSharper inspections of severity WARNING and above in `.cs` and `.razor`, so what the IDE flags but the compiler accepts (Razor markup the IDE cannot parse, ambiguous calls, unused usings) fails CI | `dotnet jb inspectcode` (pinned local tool) |
 | Container | CI job in v0.1 | Image builds for both platforms; the full compose stack starts with non-default `EXPLORER_HTTP_PORT` and host ports; the explorer reaches `healthy` and answers `/health/ready` with 200 | docker compose + `docker inspect` + curl from the runner |
 
 Conventions:
@@ -425,6 +431,7 @@ These cannot be done from the repository and are needed once. Workflows: `ci.yml
 | Auto-refresh interval | `EXPLORER_REFRESH_SECONDS`, default 5 |
 | Container-health CI job | Yes, in v0.1 |
 | Formatter | ReSharper CLI 2026.3.0.2 with the maintainer's existing `.editorconfig` and `format-csharp.sh` |
+| Code inspection | `scripts/inspect-code.sh` in the `build-test` job after the build, severity WARNING and above, `.cs` and `.razor`, no build of its own (`--no-build`; restored references are enough). Findings are fixed at the cause; a suppression comment only for a proven false positive, with the reason next to it. Added after the IDE flagged Razor errors the compiler accepted: a literal `"` before `@Name` in markup text makes ReSharper misparse the element (use `&quot;`), and the formatter then writes `</Tag >` |
 | Solution format | `.slnx` |
 | Message counts | Computed by peeking, capped at 1000 per sub-queue; the emulator's admin counts are 0 and are not used |
 | Read-only mode | Off by default |

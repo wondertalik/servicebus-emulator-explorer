@@ -22,6 +22,7 @@ dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --filter "FullyQualifiedN
 scripts/format-csharp.sh                                          # format every project
 scripts/format-csharp.sh -p "ServiceBusEmulatorExplorer"          # format the projects you changed
 scripts/format-csharp.sh && git diff --exit-code -- '*.cs' '*.razor'   # format check (CI)
+scripts/inspect-code.sh                  # code inspection (CI): .cs and .razor, fails on any warning
 dotnet build ServiceBusEmulatorExplorer.slnx --configuration Release   # as CI; run from a fresh clone, the working copy may skip analyzer rules
 
 docker compose up -d                     # SQL Server + emulator; needs the hand-made .env (see README)
@@ -42,7 +43,8 @@ docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
 - `tests/`: `ServiceBusEmulatorExplorer.UnitTests` and `ServiceBusEmulatorExplorer.IntegrationTests`, in the `Tests` solution folder.
 - `Directory.Build.props` (net11.0, nullable, warnings as errors, lock files), `Directory.Packages.props` (central versions).
 - `docker-compose.yaml` + `azure-service-bus-emulator-config.json`: local emulator stack.
-- `scripts/format-csharp.sh`, `.editorconfig`: formatting.
+- `scripts/format-csharp.sh`, `.editorconfig`: formatting. `scripts/inspect-code.sh`: ReSharper inspections;
+  fix findings at the cause, suppress only a proven false positive with the reason.
 - `docs/`: guard guides (`agent-secret-access.md`, `config-secret-guard.md`) and `images/`
   (README screenshots: light theme, 1440x900, sample entities and invented data only).
 - `.github/workflows/`: `ci.yml` (`build-test`, `container`), `agent-config-check.yml`,

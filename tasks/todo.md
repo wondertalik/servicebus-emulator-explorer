@@ -330,6 +330,15 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 22. Size: S
   - Commit: `docs: readme with usage and screenshots`
 
+- [x] **Task 26a: Razor fixes and code inspection**
+  - Acceptance:
+    - What Rider flagged is fixed at the cause: `Topic.razor` (a literal `"` before `@TopicName` made ReSharper misparse the message bar, and the formatter then wrote `</FluentMessageBar >`; now `&quot;`), `MessageGrid.razor` (the select column inside `@if` had no inferable `TGridItem` for the inspector; now explicit), unused usings, a redundant qualifier, and the `.cs` warnings (unused lambda parameter, nullable `out`, per-call `HttpClient` in the self-probe). One proven false positive is suppressed with its reason (a disposed-closure warning on a callback that runs before disposal).
+    - The not-found link says "Back to queues and topics".
+    - `scripts/inspect-code.sh` runs `dotnet jb inspectcode` over `.cs` and `.razor`, WARNING and above, prints findings and exits 1 on any; it runs in the `build-test` job after the build.
+  - Verify: `scripts/inspect-code.sh` exits 0 from a fresh clone; a planted `"@Name"` makes it exit 1; the formatter leaves the fixes unchanged.
+  - Files: `Components/Pages/Topic.razor`, `Components/Shared/MessageGrid.razor`, `Components/Shared/AutoRefresh.razor`, `Components/Layout/ConnectionBadge.razor`, `Components/Routes.razor`, `Configuration/ExplorerConfigurationExtensions.cs`, `Health/SelfProbe.cs`, `Services/BodyFormatter.cs`, `TopicPageTests.cs`, `ResendFailureTests.cs`, `scripts/inspect-code.sh`, `.github/workflows/ci.yml`, docs
+  - Commits: `fix: razor markup and usings flagged by code inspection`, `ci: code inspection for razor and c#`
+
 - [ ] **Task 27: Release 0.1.0**
   - Acceptance:
     - The release-please PR for 0.1.0 is merged by the maintainer; the image job pushes all three tags; the package is public.

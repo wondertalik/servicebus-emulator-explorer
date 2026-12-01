@@ -53,6 +53,10 @@ jobs:
       - name: Build (warnings are errors)
         run: dotnet build ServiceBusEmulatorExplorer.slnx --configuration Release --no-restore
 
+      # What the IDE flags but the compiler accepts, such as Razor markup it cannot parse.
+      - name: Code inspection (.cs and .razor)
+        run: scripts/inspect-code.sh
+
       - name: Unit tests
         run: >-
           dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --configuration Release --no-build

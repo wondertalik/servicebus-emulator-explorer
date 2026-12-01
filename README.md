@@ -218,10 +218,12 @@ dotnet tool restore
 dotnet restore ServiceBusEmulatorExplorer.slnx --locked-mode
 scripts/format-csharp.sh && git diff --exit-code -- '*.cs' '*.razor'
 dotnet build ServiceBusEmulatorExplorer.slnx --configuration Release --no-restore
+scripts/inspect-code.sh
 dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --configuration Release --no-build
 dotnet test tests/ServiceBusEmulatorExplorer.IntegrationTests --configuration Release --no-build
 ```
 
+- `scripts/inspect-code.sh` runs ReSharper's inspections over `.cs` and `.razor` and fails on any warning, including Razor markup that compiles but that Rider or ReSharper cannot parse.
 - The integration tests start their own emulator with Testcontainers, so they need Docker but not the compose stack.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `deps:`, `ci:` and so on); release-please builds the changelog and the version from them.
 - After changing a package version in `Directory.Packages.props`, run `dotnet restore --force-evaluate` and commit the updated `packages.lock.json` files.
