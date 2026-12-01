@@ -284,7 +284,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 
 ## Phase 6: CI and release
 
-- [ ] **Task 23: CI workflow**
+- [x] **Task 23: CI workflow**
   - Acceptance:
     - `ci.yml` runs on pull requests and pushes to `main`: tool restore, locked restore, format check, build, unit tests, integration tests.
     - A container job builds the image, starts the full compose stack with non-default explorer ports, waits for `healthy`, and requests `/health/ready` from the runner.
@@ -294,7 +294,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 12, 22. Size: S
   - Commit: `ci: build, test and container health`
 
-- [ ] **Task 24: Guard workflows and Dependabot**
+- [x] **Task 24: Guard workflows and Dependabot**
   - Acceptance:
     - `agent-config-check.yml` runs `verify-agent-config.sh` and both hook self-tests; `config-secret-guard.yml` runs the guard and its self-test.
     - `dependabot.yml` covers nuget, docker and github-actions weekly, with `deps` as the commit prefix so updates land in the changelog section.
@@ -303,7 +303,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 7, 8. Size: S
   - Commit: `ci: guard checks and dependabot`
 
-- [ ] **Task 25: Image publishing on release**
+- [x] **Task 25: Image publishing on release**
   - Acceptance:
     - `release-please.yml` exposes `release_created` and the version; a second job, only when a release was created, builds `linux/amd64` and `linux/arm64` and pushes `ghcr.io/wondertalik/servicebus-emulator-explorer` tagged `X.Y.Z`, `X.Y` and `latest`, with OCI labels for source, version and licence.
     - The workflow has `packages: write`; a manual `workflow_dispatch` input builds both platforms without pushing.

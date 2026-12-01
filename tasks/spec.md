@@ -403,11 +403,19 @@ Conventions:
 
 ## Maintainer Setup (manual, on GitHub)
 
-These cannot be done from the repository and are needed once.
+These cannot be done from the repository and are needed once. Workflows: `ci.yml` (jobs `build-test`, `container`), `agent-config-check.yml` (job `agent-config-check`), `config-secret-guard.yml` (job `config-secret-guard`), `release-please.yml` (jobs `release-please`, `image`, `image-dry-run`), and `.github/dependabot.yml`.
 
-1. **Allow release PRs**: Settings → Actions → General → Workflow permissions → enable "Allow GitHub Actions to create and approve pull requests". Without it release-please cannot open its PR.
-2. **Make the image public**: the first GHCR push creates the package as private. Package settings → Change visibility → Public.
-3. **Publish permission**: the image job needs `packages: write` in `release-please.yml`. Added together with the job, listed here so the permission change is expected.
+1. **Create the repository** `wondertalik/servicebus-emulator-explorer` (public) and push `main`.
+2. **Workflow permissions**: Settings → Actions → General → Workflow permissions:
+   - Keep the default token read-only ("Read repository contents and packages permissions"); every workflow declares what it needs per job.
+   - Enable "Allow GitHub Actions to create and approve pull requests". Without it release-please cannot open its PR.
+   - If the repository restricts which actions may run, allow `actions/*`, `docker/*` and `googleapis/release-please-action` (all are pinned to commit SHAs).
+3. **Protect `main`** with a ruleset or branch protection: require pull requests and these status checks, by job name: `build-test`, `container`, `agent-config-check`, `config-secret-guard`. Renaming a job breaks its required check.
+4. **Release PRs and CI**: release-please opens its PR with the workflow's `GITHUB_TOKEN`, and pull requests opened that way do not trigger other workflows, so the required checks never start on it. Close and reopen the release PR (or push an empty commit to its branch) to run them, or merge it through the ruleset's admin bypass; it only changes the changelog, `version.txt` and the manifest.
+5. **Dry-run the image** once before the first release: Actions → release-please → Run workflow on `main` (job `image-dry-run` builds linux/amd64 and linux/arm64 without logging in or pushing).
+6. **Make the image public** after the first release: the first GHCR push creates the package as private. Package settings → Change visibility → Public. The package is linked to the repository through the `org.opencontainers.image.source` label.
+7. **Publish permission**: only the `image` job has `packages: write`, through the workflow's `GITHUB_TOKEN`; no personal token or secret is needed.
+8. **Dependabot**: `.github/dependabot.yml` turns on weekly version updates for NuGet, GitHub Actions and the Dockerfile base images. Dependabot alerts and security updates are separate repository settings (Settings → Code security) and are optional.
 
 ## Decisions
 
