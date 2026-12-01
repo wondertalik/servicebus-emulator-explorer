@@ -1,0 +1,244 @@
+@page "/topics/{TopicName}"
+@implements IDisposable
+@inject IEntityService Entities
+@inject IMessageService Messages
+@inject ILogger<Topic> Logger
+@inject IOptions<EmulatorOptions> EmulatorSettings
+
+<PageTitle>@TopicName</PageTitle>
+
+<p><a href="">Namespace</a> / topics</p>
+<h1>@TopicName</h1>
+
+@if (_notFound)
+{
+    <FluentMessageBar Intent="MessageBarIntent.Warning" Title="Topic not found" AllowDismiss="false">
+    The emulator has no topic named "@TopicName". <a href="">Back to the namespace</a>
+    </FluentMessageBar >
+}
+else
+{
+    <div class="toolbar">
+        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="RefreshAsync" Disabled="_loading">Refresh</FluentButton>
+        <AutoRefresh OnRefresh="RefreshAsync"/>
+        @if (_loading)
+        {
+            <FluentSpinner AriaLabel="Loading"/>
+        }
+    </div>
+
+    @if (_error is not null)
+    {
+        <ErrorBar Title="The emulator could not be read" Error="_error"/>
+    }
+    else
+    {
+        <h2>Subscriptions (@_subscriptions.Count)</h2>
+        <FluentDataGrid Items="_subscriptions.AsQueryable()" TGridItem="SubscriptionRow" ShowHover="true">
+            <EmptyContent>@(_loaded ? "This topic has no subscriptions." : "Loading…")</EmptyContent>
+            <ChildContent>
+                <TemplateColumn Title="Name" SortBy="SubscriptionSorts.Name" IsDefaultSortColumn="true">
+                    <a href="@ExplorerHref(context.Subscription)">@context.Subscription.Name</a>
+                </TemplateColumn>
+                <PropertyColumn Title="Status" Property="@(row => row.Subscription.Status)" Sortable="true"/>
+                <TemplateColumn Title="Total" SortBy="SubscriptionSorts.Total" Align="DataGridCellAlignment.End">
+                    @Display(context.Counts?.Total)
+                </TemplateColumn>
+                <TemplateColumn Title="Active" SortBy="SubscriptionSorts.Active" Align="DataGridCellAlignment.End">
+                    @Display(context.Counts?.Active)
+                </TemplateColumn>
+                <TemplateColumn Title="Dead-letter" SortBy="SubscriptionSorts.DeadLetter" Align="DataGridCellAlignment.End">
+                    @Display(context.Counts?.DeadLetter)
+                </TemplateColumn>
+                <PropertyColumn Title="Max delivery count" Property="@(row => row.Subscription.MaxDeliveryCount)"
+                                Sortable="true" Align="DataGridCellAlignment.End"/>
+                <PropertyColumn Title="Requires session"
+                                Property="@(row => row.Subscription.RequiresSession ? "Yes" : "No")" Sortable="true"/>
+            </ChildContent>
+        </FluentDataGrid>
+
+        @if (_subscriptions.Count > 0)
+        {
+            <h2>Rules</h2>
+            <FluentAccordion>
+                @foreach (SubscriptionRow row in _subscriptions)
+                {
+                    <FluentAccordionItem Header="@($"{row.Subscription.Name} ({row.Subscription.Rules.Count})")">
+                        <table class="rules">
+                            <thead>
+                            <tr>
+                                <th>Rule</th>
+                                <th>Filter type</th>
+                                <th>Expression</th>
+                                <th>Action</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @foreach (RuleSummary rule in row.Subscription.Rules)
+                            {
+                                <tr>
+                                    <td>@rule.Name</td>
+                                    <td>@rule.FilterType</td>
+                                    <td>
+                                        <code>@rule.Expression</code>
+                                    </td>
+                                    <td>
+                                        @if (rule.Action is null)
+                                        {
+                                            <span>None</span>
+                                        }
+                                        else
+                                        {
+                                            <code>@rule.Action</code>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </FluentAccordionItem>
+                }
+            </FluentAccordion>
+        }
+    }
+}
+
+@code {
+    private readonly CancellationTokenSource _disposed = new();
+    private CancellationTokenSource _topicLoad = new();
+    private List<SubscriptionRow> _subscriptions = [];
+    private EmulatorError? _error;
+    private bool _loading;
+    private bool _notFound;
+    private bool _loaded;
+    private bool _rendered;
+    private string? _loadedTopic;
+
+    [Parameter] public required string TopicName { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Blazor reuses this page when only the topic in the route changes.
+        if (_rendered && TopicName != _loadedTopic)
+        {
+            await StartTopicAsync();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _rendered = true;
+            await StartTopicAsync();
+        }
+    }
+
+    /// <summary>
+    /// Reloads subscriptions, then counts one subscription at a time; a refresh still running is not started again.
+    /// </summary>
+    public Task RefreshAsync()
+    {
+        return LoadAsync();
+    }
+
+    public void Dispose()
+    {
+        _topicLoad.Cancel();
+        _topicLoad.Dispose();
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+
+    /// <summary>
+    /// Forgets the previous topic, including a load still running for it, and loads the current one.
+    /// </summary>
+    private Task StartTopicAsync()
+    {
+        _loadedTopic = TopicName;
+        _topicLoad.Cancel();
+        _topicLoad.Dispose();
+        _topicLoad = CancellationTokenSource.CreateLinkedTokenSource(_disposed.Token);
+        _subscriptions = [];
+        _notFound = false;
+        _loaded = false;
+        _error = null;
+        _loading = false;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        _loading = true;
+        _error = null;
+        string topic = TopicName;
+        CancellationToken cancellationToken = _topicLoad.Token;
+        int port = EmulatorSettings.Value.HttpPort;
+        try
+        {
+            IReadOnlyList<SubscriptionSummary>? subscriptions =
+                await Entities.GetSubscriptionsAsync(topic, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            _notFound = subscriptions is null;
+            _loaded = true;
+            _subscriptions = (subscriptions ?? [])
+                .Select(subscription => new SubscriptionRow(
+                    subscription,
+                    _subscriptions.FirstOrDefault(row => row.Subscription.Name == subscription.Name)?.Counts))
+                .ToList();
+            StateHasChanged();
+
+            port = EmulatorSettings.Value.AmqpPort;
+            for (int i = 0; i < _subscriptions.Count; i++)
+            {
+                MessageCounts counts = await Messages.CountAsync(_subscriptions[i].Subscription.Address, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                _subscriptions[i] = _subscriptions[i] with { Counts = counts };
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Loading topic {Topic} failed", topic);
+            _error = EmulatorErrorText.Describe(exception, EmulatorSettings.Value.Host, port);
+        }
+        finally
+        {
+            // A cancelled load belongs to a topic the page has left; the current load owns the flag.
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                _loading = false;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private static string ExplorerHref(SubscriptionSummary subscription)
+    {
+        return $"topics/{Uri.EscapeDataString(subscription.TopicName)}/subscriptions/{Uri.EscapeDataString(subscription.Name)}";
+    }
+
+    private static string Display(MessageCount? count)
+    {
+        return count?.ToString() ?? "…";
+    }
+
+    private sealed record SubscriptionRow(SubscriptionSummary Subscription, MessageCounts? Counts);
+
+    private static class SubscriptionSorts
+    {
+        public static readonly GridSort<SubscriptionRow> Name = GridSort<SubscriptionRow>.ByAscending(row => row.Subscription.Name);
+        public static readonly GridSort<SubscriptionRow> Total = GridSort<SubscriptionRow>.ByAscending(row => row.Counts == null ? -1 : row.Counts.Total.Value);
+        public static readonly GridSort<SubscriptionRow> Active = GridSort<SubscriptionRow>.ByAscending(row => row.Counts == null ? -1 : row.Counts.Active.Value);
+        public static readonly GridSort<SubscriptionRow> DeadLetter = GridSort<SubscriptionRow>.ByAscending(row => row.Counts == null ? -1 : row.Counts.DeadLetter.Value);
+    }
+
+}
