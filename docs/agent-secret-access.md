@@ -3,7 +3,10 @@
 AI coding agents working in this repository must not read files that hold real credentials.
 Every control lives in the repository: a fresh clone is protected with no setup step, and
 nothing depends on a developer's home directory or machine settings. CI verifies that the
-config still carries every protected pattern (the `agent-config-check` workflow).
+config still carries every protected pattern: `.github/workflows/agent-config-check.yml`, job
+`agent-config-check`, runs the verifier and both hook self-tests on every pull request and push to
+`main`, with no path filter. Make the job a required status check on `main` (see the spec's
+Maintainer Setup); the required check is bound to the job name, so do not rename it.
 
 This is a policy layer, not a security boundary. Agents run as the developer's own account.
 See "Known gaps" below.

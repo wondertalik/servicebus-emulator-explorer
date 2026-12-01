@@ -48,8 +48,10 @@ variables or user secrets.
 
 ## Where it runs
 
-- **CI, the gate.** `.github/workflows/config-secret-guard.yml` runs the self-test and the
-  full validator on every pull request.
+- **CI, the gate.** `.github/workflows/config-secret-guard.yml`, job `config-secret-guard`, runs
+  the self-test and the full validator on every pull request and push to `main`, with no path
+  filter. Make the job a required status check on `main` (see the spec's Maintainer Setup); the
+  required check is bound to the job name, so do not rename it.
 - **Locally, the convenience.** `.githooks/pre-commit` validates the staged config files.
   The hooks directory is registered per clone by the `RegisterGitHooks` target in
   `Directory.Build.props`, which runs `git config core.hooksPath .githooks` during

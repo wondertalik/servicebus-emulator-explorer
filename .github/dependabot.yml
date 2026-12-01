@@ -1,0 +1,40 @@
+version: 2
+
+# Weekly; minor and patch updates of each ecosystem come as one grouped pull request.
+# Commit prefixes match the changelog sections in release-please-config.json.
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: deps
+    groups:
+      nuget-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      actions-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: docker
+    directory: /src/ServiceBusEmulatorExplorer
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    groups:
+      docker-minor-and-patch:
+        update-types:
+          - minor
+          - patch
