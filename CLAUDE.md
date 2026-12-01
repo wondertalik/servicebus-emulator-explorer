@@ -26,6 +26,9 @@ scripts/format-csharp.sh && git diff --exit-code -- '*.cs' '*.razor'   # format 
 docker compose up -d                     # SQL Server + emulator; needs the hand-made .env (see README)
 dotnet run --project src/ServiceBusEmulatorExplorer
 docker compose down
+docker build -f src/ServiceBusEmulatorExplorer/Dockerfile -t servicebus-emulator-explorer:local .
+docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build   # + explorer on :5400
+docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
 ```
 
 - Tests run on Microsoft.Testing.Platform (set in `global.json`). A `--filter` that matches nothing exits with code 8.

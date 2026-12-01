@@ -111,7 +111,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 
 ## Phase 3: Configuration, health and container
 
-- [ ] **Task 9: Options and configuration layering**
+- [x] **Task 9: Options and configuration layering**
   - Acceptance:
     - `EmulatorOptions` (`Host`, `AmqpPort`, `HttpPort`) and `ExplorerOptions` (`HttpPort`, `ReadOnly`, `RefreshSeconds`) are records with only `required` members; `appsettings.json` lists exactly these keys with their defaults.
     - Flat variables (`EMULATOR_HOST`, `EMULATOR_AMQP_PORT`, `EMULATOR_HTTP_PORT`, `EXPLORER_HTTP_PORT`, `EXPLORER_READONLY`, `EXPLORER_REFRESH_SECONDS`) override the standard sources; `Explorer:HttpPort` sets the Kestrel port and wins over `ASPNETCORE_URLS`.
@@ -121,7 +121,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 4. Size: M
   - Commit: `feat: configuration from appsettings, user-secrets and environment`
 
-- [ ] **Task 10: Liveness and the self-probe**
+- [x] **Task 10: Liveness and the self-probe**
   - Acceptance:
     - `GET /health/live` returns 200 with JSON (`status`, `checks[]` with name, status, duration, description) and never calls the emulator.
     - `dotnet ServiceBusEmulatorExplorer.dll --healthcheck` reads the configured port, calls `http://127.0.0.1:{port}/health/live`, exits 0 on 200 and 1 otherwise, within 3 seconds, without starting the web host.
@@ -130,7 +130,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 9. Size: M
   - Commit: `feat: liveness endpoint and healthcheck self-probe`
 
-- [ ] **Task 11: Emulator test fixture and readiness**
+- [x] **Task 11: Emulator test fixture and readiness**
   - Acceptance:
     - A collection fixture starts one emulator (image 2.0.1) with `Integration/emulator-config.json` and exposes a `WebApplicationFactory` configured to it, plus one shared test-side `ServiceBusClient`; the config stays under 50 entities. Outcome for R4 recorded in `plan.md`.
     - Singleton `ServiceBusAdministrationClient` and `ServiceBusClient` are registered from `EmulatorOptions`; the client sets `TransportType = AmqpTcp` explicitly, covered by a unit test.
@@ -140,7 +140,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 10. Size: M
   - Commit: `feat: readiness check against the emulator`
 
-- [ ] **Task 12: Docker image and explorer overlay**
+- [x] **Task 12: Docker image and explorer overlay**
   - Acceptance:
     - `App/Dockerfile` is multi-stage, builds from the repository root with locked restore, runs non-root on the chiseled .NET 11 ASP.NET image, and has the `HEALTHCHECK` from the spec. Outcome for R5 recorded.
     - `docker-compose.explorer.yaml` builds the image, waits for `emulator-health: condition: service_healthy` (the busybox sidecar that probes the emulator's `/health`), maps `${EXPLORER_HOST_PORT:-5400}:${EXPLORER_HTTP_PORT:-8080}` and passes every explorer variable.
@@ -151,8 +151,8 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Commit: `build: docker image with healthcheck and compose overlay`
 
 ### Checkpoint C
-- [ ] Full stack up with the explorer healthy, default and custom ports
-- [ ] Emulator down: ready unhealthy, live and container healthy
+- [x] Full stack up with the explorer healthy, default and custom ports
+- [x] Emulator down: ready unhealthy, live and container healthy
 - [ ] Maintainer review
 
 ---
