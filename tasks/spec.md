@@ -118,9 +118,9 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
 - Topics grid: name, status, subscription count, max size (MB). No scheduled column: the emulator reports 0 and a topic cannot be peeked.
 - Subscription count is computed by listing subscriptions; the emulator's `SubscriptionCount` field returns 0 and is not used.
 - **Message counts are computed by peeking**, because emulator 2.0.1's admin API returns 0 for queue counts and for a subscription's active and dead-letter counts (verified in task 5):
-  - Active and scheduled: peek through the entity and count messages by their state. Dead-letter: peek through the dead-letter sub-queue. Total is the sum.
+  - Active and scheduled: peek through the entity and count messages by their state; deferred messages are included in active. Dead-letter: peek through the dead-letter sub-queue. Total is the sum.
   - Peeking is read-only, works on session-enabled entities, and runs over the explorer's single AMQP connection, one entity at a time.
-  - Counting stops at 1000 messages per sub-queue; beyond that the UI shows `1000+`.
+  - Counting stops at 1000 messages per sub-queue; beyond that the UI shows `1000+`. When the main sub-queue is capped, active, scheduled and total are lower bounds and show a `+` (for example `990+`, `10+`, total `1005+`).
   - Admin runtime counts are not shown anywhere. The same computed counts are used on the topic page, the explorer tabs and the purge confirmation.
 - Name filter (case-insensitive contains), sortable columns, Refresh button, auto-refresh toggle (off by default, interval from `EXPLORER_REFRESH_SECONDS`).
 - Clicking a queue opens the Explorer; clicking a topic opens the Topic page.

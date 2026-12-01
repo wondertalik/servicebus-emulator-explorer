@@ -159,7 +159,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 
 ## Phase 4: Read features
 
-- [ ] **Task 13: Namespace page, queues**
+- [x] **Task 13: Namespace page, queues**
   - Acceptance:
     - `IEntityService.GetQueuesAsync` returns name, status, max size and requires-session for every queue; `IMessageService.CountAsync(entity)` returns active, scheduled and dead-letter counts computed by peeking (capped at 1000 per sub-queue, shown as `1000+`), because the emulator's admin counts are 0. The page combines both; total is the sum.
     - `/` shows a Queues tab with the count in its label, a grid with those columns, a case-insensitive name filter, sortable columns and a Refresh button; a row links to `/queues/{queue}`.
@@ -169,7 +169,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 11. Size: M
   - Commit: `feat: queue list with message counts`
 
-- [ ] **Task 14: Namespace page, topics**
+- [x] **Task 14: Namespace page, topics**
   - Acceptance:
     - `GetTopicsAsync` returns name, status, max size and a subscription count computed by listing subscriptions.
     - The Topics tab shows them with the same filter, sort and refresh; a row links to `/topics/{topic}`.
@@ -178,7 +178,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 13. Size: S
   - Commit: `feat: topic list with computed subscription count`
 
-- [ ] **Task 15: Topic page**
+- [x] **Task 15: Topic page**
   - Acceptance:
     - `/topics/{topic}` lists subscriptions with status, total, active, dead-letter, max delivery count and requires-session; active and dead-letter come from the same peek-based count as queues.
     - Expanding a subscription shows its rules: name, filter type, expression and action, for default, SQL and correlation filters.
@@ -188,7 +188,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 14. Size: M
   - Commit: `feat: topic page with subscriptions and rules`
 
-- [ ] **Task 16: Connection badge and auto-refresh**
+- [x] **Task 16: Connection badge and auto-refresh**
   - Acceptance:
     - The header shows Connected, Degraded or Unreachable from the readiness check, with the reason on hover, re-evaluated every `RefreshSeconds`.
     - The namespace and topic pages have an auto-refresh toggle, off by default, that reloads counts every `RefreshSeconds` and stops when the page is left.
@@ -197,7 +197,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 13. Size: M
   - Commit: `feat: connection badge and auto-refresh`
 
-- [ ] **Task 17: Explorer, peek a queue**
+- [x] **Task 17: Explorer, peek a queue**
   - Acceptance:
     - `IMessageService.PeekAsync(entity, subQueue, fromSequenceNumber, count)` returns sequence number, message ID, enqueued time, delivery count, state, body size and subject, and changes nothing on the broker.
     - `/queues/{queue}` has a Messages tab with its count, "Peek from start", "Peek next", "Peek from sequence number" and a page size of 10, 25, 50 or 100 (default 25).
@@ -207,7 +207,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 13. Size: M
   - Commit: `feat: peek messages on a queue`
 
-- [ ] **Task 18: Dead-letter tab and subscriptions in the explorer**
+- [x] **Task 18: Dead-letter tab and subscriptions in the explorer**
   - Acceptance:
     - The explorer has a Dead-letter tab with its count that peeks the dead-letter sub-queue with the same controls.
     - `/topics/{topic}/subscriptions/{subscription}` opens the same explorer for a subscription, both tabs.
@@ -216,7 +216,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 15, 17. Size: S
   - Commit: `feat: dead-letter tab and subscription explorer`
 
-- [ ] **Task 19: Message detail panel**
+- [x] **Task 19: Message detail panel**
   - Acceptance:
     - Selecting a row opens a panel with the body (pretty-printed when valid JSON, raw text otherwise, hex preview when not valid UTF-8), truncated at 64 KB with a "show all" toggle.
     - It shows system properties (IDs, times, TTL, content type, correlation ID, session ID, partition key), application properties, and for dead-lettered messages the reason, description and source.
@@ -226,9 +226,9 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Commit: `feat: message detail panel`
 
 ### Checkpoint D
-- [ ] Every sample entity listed with correct counts
-- [ ] Peek, paging, dead-letter tab and details work in the browser
-- [ ] Peek leaves delivery counts unchanged
+- [x] Every sample entity listed with correct counts
+- [x] Peek, paging, dead-letter tab and details work in the browser
+- [x] Peek leaves delivery counts unchanged
 - [ ] Maintainer review of the UI
 
 ---

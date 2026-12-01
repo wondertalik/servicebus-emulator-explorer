@@ -1,0 +1,179 @@
+@using System.Globalization
+@implements IDisposable
+@inject IMessageService Messages
+@inject ILogger<MessageDetailPanel> Logger
+@inject IOptions<EmulatorOptions> EmulatorSettings
+
+<section class="message-detail" aria-label="Message details">
+    <div class="message-detail-header">
+        <h2>Message @SequenceNumber</h2>
+        <FluentButton Appearance="ButtonAppearance.Subtle" OnClick="OnClose" Title="Close the details">Close</FluentButton>
+    </div>
+
+    @if (_error is not null)
+    {
+        <ErrorBar Title="The message could not be read" Error="_error"/>
+    }
+    else if (_loading)
+    {
+        <FluentSpinner AriaLabel="Loading the message"/>
+    }
+    else if (_detail is null)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+            The message is no longer there. It may have been received, moved or expired.
+        </FluentMessageBar>
+    }
+    else
+    {
+        @if (_detail.DeadLetterReason is not null || _detail.DeadLetterErrorDescription is not null)
+        {
+            <h3>Dead-letter</h3>
+            <dl class="properties">
+                <dt>Reason</dt>
+                <dd>@_detail.DeadLetterReason</dd>
+                <dt>Description</dt>
+                <dd>@_detail.DeadLetterErrorDescription</dd>
+                <dt>Source</dt>
+                <dd>@(_detail.DeadLetterSource ?? "This entity")</dd>
+            </dl>
+        }
+
+        <h3>Body</h3>
+        <p class="body-meta">@BodyDescription</p>
+        @* Rendered as a text node only: the body is never interpreted as markup. *@
+        <pre class="message-body" data-kind="@_body!.Kind">@_body.Text</pre>
+        @if (_body.Truncated)
+        {
+            <FluentButton OnClick="ShowAll">Show all @FormatSize(_detail.Body.ToMemory().Length)</FluentButton>
+        }
+
+        <h3>System properties</h3>
+        <dl class="properties">
+            @foreach ((string name, string? value) in SystemProperties(_detail))
+            {
+                <dt>@name</dt>
+                <dd>@(value ?? "—")</dd>
+            }
+        </dl>
+
+        <h3>Application properties</h3>
+        @if (_detail.ApplicationProperties.Count == 0)
+        {
+            <p>None.</p>
+        }
+        else
+        {
+            <dl class="properties">
+                @foreach ((string name, string value) in _detail.ApplicationProperties.OrderBy(property => property.Key, StringComparer.Ordinal))
+                {
+                    <dt>@name</dt>
+                    <dd>@value</dd>
+                }
+            </dl>
+        }
+    }
+</section>
+
+@code {
+    private CancellationTokenSource _loadCancellation = new();
+    private MessageDetail? _detail;
+    private FormattedBody? _body;
+    private bool _loading;
+    private EmulatorError? _error;
+    private (EntityAddress, SubQueueKind, long)? _loaded;
+
+    [Parameter] [EditorRequired] public required EntityAddress Entity { get; set; }
+
+    [Parameter] public SubQueueKind SubQueue { get; set; }
+
+    [Parameter] public long SequenceNumber { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string BodyDescription => _body!.Kind switch
+    {
+        BodyKind.Empty => "Empty body.",
+        BodyKind.Json => $"JSON, {FormatSize(_detail!.Body.ToMemory().Length)}",
+        BodyKind.Text => $"Text, {FormatSize(_detail!.Body.ToMemory().Length)}",
+        _ => $"Not valid UTF-8, shown as hex, {FormatSize(_detail!.Body.ToMemory().Length)}"
+    } + (_body.Truncated ? $" Showing the first {BodyFormatter.DisplayLimit / 1024} KB of the display." : "");
+
+    protected override async Task OnParametersSetAsync()
+    {
+        (EntityAddress, SubQueueKind, long) key = (Entity, SubQueue, SequenceNumber);
+        if (_loaded == key)
+        {
+            return;
+        }
+
+        _loaded = key;
+        await _loadCancellation.CancelAsync();
+        _loadCancellation.Dispose();
+        _loadCancellation = new CancellationTokenSource();
+        CancellationToken cancellationToken = _loadCancellation.Token;
+
+        _loading = true;
+        _error = null;
+        try
+        {
+            _detail = await Messages.GetDetailAsync(Entity, SubQueue, SequenceNumber, cancellationToken);
+            _body = _detail is null ? null : BodyFormatter.Format(_detail.Body.ToMemory(), false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Reading message {SequenceNumber} of {Entity} failed", SequenceNumber, Entity);
+            _error = EmulatorErrorText.Describe(exception, EmulatorSettings.Value.Host, EmulatorSettings.Value.AmqpPort);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _loadCancellation.Cancel();
+        _loadCancellation.Dispose();
+    }
+
+    private void ShowAll()
+    {
+        _body = BodyFormatter.Format(_detail!.Body.ToMemory(), true);
+    }
+
+    private static IEnumerable<(string Name, string? Value)> SystemProperties(MessageDetail detail)
+    {
+        yield return ("Message ID", detail.MessageId);
+        yield return ("Sequence number", detail.SequenceNumber.ToString(CultureInfo.InvariantCulture));
+        yield return ("State", detail.State);
+        yield return ("Delivery count", detail.DeliveryCount.ToString(CultureInfo.InvariantCulture));
+        yield return ("Enqueued", FormatTime(detail.EnqueuedTime));
+        yield return ("Scheduled enqueue", detail.ScheduledEnqueueTime == default ? null : FormatTime(detail.ScheduledEnqueueTime));
+        yield return ("Expires", detail.ExpiresAt == DateTimeOffset.MaxValue ? "Never" : FormatTime(detail.ExpiresAt));
+        yield return ("Time to live", detail.TimeToLive == TimeSpan.MaxValue ? "Not set" : detail.TimeToLive.ToString("c", CultureInfo.InvariantCulture));
+        yield return ("Content type", detail.ContentType);
+        yield return ("Correlation ID", detail.CorrelationId);
+        yield return ("Session ID", detail.SessionId);
+        yield return ("Partition key", detail.PartitionKey);
+        yield return ("Subject", detail.Subject);
+        yield return ("Reply to", detail.ReplyTo);
+        yield return ("To", detail.To);
+    }
+
+    private static string FormatTime(DateTimeOffset time)
+    {
+        return time.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff 'UTC'", CultureInfo.InvariantCulture);
+    }
+
+    private static string FormatSize(int bytes)
+    {
+        return bytes < 1024
+            ? $"{bytes} bytes"
+            : $"{(bytes / 1024.0).ToString("0.#", CultureInfo.InvariantCulture)} KB";
+    }
+
+}

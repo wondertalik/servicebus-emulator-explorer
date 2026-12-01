@@ -89,6 +89,14 @@ For local runs from source, override a setting with `dotnet user-secrets`, for e
 dotnet user-secrets set "Explorer:HttpPort" "5400" --project src/ServiceBusEmulatorExplorer
 ```
 
+## Message counts and peeking
+
+- Counts are computed by peeking, because the emulator's admin API reports 0 for them. Active and scheduled come from the entity (deferred messages are counted as active), dead-letter from its dead-letter sub-queue; total is the sum.
+- Counting stops at 1000 messages per sub-queue. A count with a `+`, such as `1000+` or `990+`, means there are at least that many. The explorer counts one entity at a time over its single AMQP connection, so a namespace with full queues takes a moment to fill in.
+- Peeking never locks, receives or moves a message, and never raises its delivery count. It also works on session-enabled entities, without a session.
+- Message bodies are shown as text: JSON is pretty-printed, other text is shown as it is, and a body that is not valid UTF-8 is shown as hex. The display stops at 64 KB until you choose "Show all".
+- Messages live at most one hour on the emulator, and the emulator moves expired messages to the dead-letter queue in a sweep that runs about every 30 to 40 seconds, so an expired message can take that long to appear there.
+
 ## Health
 
 | Endpoint | Meaning |
