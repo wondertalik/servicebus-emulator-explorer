@@ -36,6 +36,9 @@ EMULATOR_AMQP_HOST_PORT=5672
 EMULATOR_HTTP_HOST_PORT=5300
 EXPLORER_HOST_PORT=5400
 
+# Emulator HTTP port inside the compose network; the emulator and the explorer both read it
+EMULATOR_HTTP_PORT=5300
+
 # Explorer settings (docker-compose.explorer.yaml only)
 EXPLORER_HTTP_PORT=8080
 EXPLORER_READONLY=false
@@ -51,12 +54,13 @@ BUSYBOX_IMAGE_TAG=1.37.0
 ### Start
 
 ```bash
-# Emulator and SQL Server only, then run the explorer from source
+# Emulator and SQL Server only, then run the explorer from source (http://localhost:8080)
 docker compose up -d
 dotnet run --project src/ServiceBusEmulatorExplorer
 
-# Everything, with the explorer built from the local Dockerfile
+# Everything, with the explorer built from the local Dockerfile (http://localhost:5400)
 docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build
+docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml ps   # explorer shows "healthy"
 
 # Stop and remove
 docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
@@ -73,10 +77,34 @@ docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
 | `Explorer:ReadOnly` | `EXPLORER_READONLY` | `false` | Hides send, re-send and purge |
 | `Explorer:RefreshSeconds` | `EXPLORER_REFRESH_SECONDS` | `5` | Auto-refresh interval for message counts |
 
+Sources, lowest to highest precedence: `appsettings.json`, then `dotnet user-secrets` (Development only), then environment variables. Both the flat names in the table and the standard form (`Emulator__Host`) work; the flat name wins when both are set.
+
+- `Explorer:HttpPort` is the port Kestrel listens on, on all network interfaces. It wins over `ASPNETCORE_URLS` and `ASPNETCORE_HTTP_PORTS`.
+- Settings are checked at startup: the host must not be empty, every port must be in 1–65535 and the refresh interval in 1–3600 seconds. An invalid value stops the explorer with a message naming the setting and its variable, for example `Explorer:HttpPort (EXPLORER_HTTP_PORT) must be between 1 and 65535, got 0`.
+
 For local runs from source, override a setting with `dotnet user-secrets`, for example:
 
 ```bash
 dotnet user-secrets set "Explorer:HttpPort" "5400" --project src/ServiceBusEmulatorExplorer
+```
+
+## Health
+
+| Endpoint | Meaning |
+|---|---|
+| `GET /health/live` | The explorer process is up. It never calls the emulator. |
+| `GET /health/ready` | The emulator answers on `http://{EMULATOR_HOST}:{EMULATOR_HTTP_PORT}/health` and its admin API lists queues. Returns 503 with the failing check and its error otherwise. |
+
+Both return JSON: the overall status and one entry per check with its status, duration and description.
+
+The image's Docker `HEALTHCHECK` runs `dotnet ServiceBusEmulatorExplorer.dll --healthcheck`, which calls `/health/live` on `EXPLORER_HTTP_PORT` and exits 0 or 1. The container stays healthy while the emulator is down; `/health/ready` reports that.
+
+## Docker image
+
+The image runs as a non-root user on the chiseled .NET 11 ASP.NET runtime and listens on `EXPLORER_HTTP_PORT` (default 8080). Build it from the repository root:
+
+```bash
+docker build -f src/ServiceBusEmulatorExplorer/Dockerfile -t servicebus-emulator-explorer:local .
 ```
 
 ## License

@@ -1,24 +1,36 @@
 using Microsoft.FluentUI.AspNetCore.Components;
 using ServiceBusEmulatorExplorer.Components;
+using ServiceBusEmulatorExplorer.Configuration;
+using ServiceBusEmulatorExplorer.Health;
 
-var builder = WebApplication.CreateBuilder(args);
+if (SelfProbe.IsRequested(args))
+{
+    int port = ExplorerConfigurationExtensions.ReadExplorerHttpPort(AppContext.BaseDirectory,
+        Environment.GetEnvironmentVariables());
+    return await SelfProbe.RunAsync(port, CancellationToken.None);
+}
 
-// Add services to the container.
+WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+builder.AddExplorerConfiguration(Environment.GetEnvironmentVariables());
+
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 builder.Services.AddFluentUIComponents();
+builder.Services.AddEmulatorClients();
+builder.Services.AddExplorerHealthChecks();
 
-var app = builder.Build();
+WebApplication app = builder.Build();
 
-// Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
 }
 
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+app.MapExplorerHealthEndpoints();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
-app.Run();
+await app.RunAsync();
+return 0;
