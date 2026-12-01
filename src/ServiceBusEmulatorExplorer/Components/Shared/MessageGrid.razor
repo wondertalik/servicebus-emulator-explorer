@@ -42,7 +42,7 @@ else
             <ChildContent>
                 @if (Selectable)
                 {
-                    <TemplateColumn Title="Select">
+                    <TemplateColumn TGridItem="MessageSummary" Title="Select">
                         <input type="checkbox" class="select-message" checked="@_checked.Contains(context.SequenceNumber)"
                                aria-label="@($"Select message {context.SequenceNumber}")"
                                @onchange="@(args => ToggleAsync(context.SequenceNumber, args.Value is true))"/>

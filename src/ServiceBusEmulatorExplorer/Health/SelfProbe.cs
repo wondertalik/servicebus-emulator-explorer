@@ -9,6 +9,9 @@ public static class SelfProbe
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(2);
 
+    // One probe per process: the healthcheck exits right after it.
+    private static readonly HttpClient Client = new() { Timeout = Timeout };
+
     public static bool IsRequested(string[] args)
     {
         return args.Contains(Argument, StringComparer.Ordinal);
@@ -19,10 +22,9 @@ public static class SelfProbe
     /// </summary>
     public static async Task<int> RunAsync(int port, CancellationToken cancellationToken)
     {
-        using HttpClient client = new() { Timeout = Timeout };
         try
         {
-            using HttpResponseMessage response = await client.GetAsync(
+            using HttpResponseMessage response = await Client.GetAsync(
                 $"http://127.0.0.1:{port}{HealthEndpoints.LivePath}",
                 cancellationToken);
             return response.IsSuccessStatusCode ? 0 : 1;

@@ -59,7 +59,7 @@ public static class BodyFormatter
             return Hex(body.Span, showAll);
         }
 
-        if (TryPrettyJson(body, out string? json))
+        if (TryPrettyJson(body, out string json))
         {
             return Limit(BodyKind.Json, json, showAll);
         }

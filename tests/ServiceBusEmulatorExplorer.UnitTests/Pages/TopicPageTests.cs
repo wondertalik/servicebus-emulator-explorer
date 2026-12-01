@@ -127,7 +127,7 @@ public sealed class TopicPageTests : ExplorerComponentTest
         {
             IRenderedComponent<FluentMessageBar> bar = page.FindComponent<FluentMessageBar>();
             bar.Instance.Title.ShouldBe("Topic not found");
-            bar.Find("a[href='']").TextContent.ShouldBe("Back to the namespace");
+            bar.Find("a[href='']").TextContent.ShouldBe("Back to queues and topics");
         });
     }
 }

@@ -120,6 +120,8 @@ public sealed class ResendFailureTests
         ReceiveReturns([first, other, second, third]);
         _sender.SendMessageAsync(Arg.Is<ServiceBusMessage>(m => m.MessageId == "order-1"), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask)
+            // The callback only runs inside the awaited re-send below, before `leaving` is disposed.
+            // ReSharper disable once AccessToDisposedClosure
             .AndDoes(_ => leaving.Cancel());
 
         ResendResult result =

@@ -19,7 +19,7 @@ public static class ExplorerConfigurationExtensions
         builder.Configuration.AddFlatEnvironmentVariables(environment);
         builder.Services.AddExplorerOptions(builder.Configuration);
         bool inContainer = IsRunningInContainer(environment);
-        builder.WebHost.ConfigureKestrel((context, kestrel) =>
+        builder.WebHost.ConfigureKestrel((_, kestrel) =>
         {
             ExplorerOptions explorer =
                 kestrel.ApplicationServices.GetRequiredService<IOptions<ExplorerOptions>>().Value;
