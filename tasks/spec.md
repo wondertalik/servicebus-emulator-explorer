@@ -1,0 +1,400 @@
+# Spec: servicebus-emulator-explorer
+
+## Assumptions
+
+1. Local development only. The explorer talks to the Azure Service Bus emulator, never to a real Azure namespace.
+2. No authentication. The UI is reached on localhost or inside a docker-compose network.
+3. One emulator namespace per explorer instance (the emulator exposes exactly one, `sbemulatorns`).
+4. Evergreen desktop browsers only. Phone layouts are usable but not optimised.
+5. Formatting uses the ReSharper CLI (free JetBrains tool) with the maintainer's existing `.editorconfig` rules and `format-csharp.sh` script. The tool is pinned as a local dotnet tool, so `dotnet tool restore` is the only setup step.
+6. Entities are defined in the emulator's `Config.json`. The explorer never creates, updates or deletes queues, topics, subscriptions or rules.
+
+## Objective
+
+An open-source (MIT) web UI for the [Azure Service Bus emulator](https://github.com/Azure/azure-service-bus-emulator-installer), which ships without any UI. It gives developers the parts of the Azure portal's Service Bus Explorer they need while debugging locally: entity lists with message counts, message peeking, dead-letter inspection, sending and re-sending.
+
+It is distributed as a Docker image, `ghcr.io/wondertalik/servicebus-emulator-explorer`, and added to a docker-compose file next to the emulator, the same way the emulator itself is consumed.
+
+**Users:** developers running the emulator in docker-compose who need to see what is in their queues and dead-letter queues without writing code.
+
+### User stories
+
+- As a developer, I open the explorer and see every queue and topic with active, dead-letter, scheduled and total counts, so I can spot where messages pile up.
+- As a developer, I open a topic and see its subscriptions, their counts and their rules.
+- As a developer, I peek messages on a queue or subscription, and on its dead-letter queue, and page through them without consuming them.
+- As a developer, I select a message and read its body (JSON pretty-printed), system properties, application properties and dead-letter reason and description.
+- As a developer, I send a test message to a queue or topic.
+- As a developer, I re-send selected dead-lettered messages back to their entity after fixing a bug.
+- As a developer, I purge a queue or its dead-letter queue to get back to a clean state.
+- As a developer, I add the image to my compose file, set a few environment variables and it works; compose shows the container healthy.
+- As a team sharing an emulator, we set `EXPLORER_READONLY=true` so nobody sends, moves or deletes messages by accident.
+
+### Out of scope (v0.1)
+
+- Metrics and charts (the emulator produces no Azure Monitor metrics).
+- Creating, editing or deleting entities.
+- Real Azure namespaces, Entra ID or any authentication.
+- Sessions-aware receive, scheduled-message cancellation, deferred-message retrieval.
+- Export of messages to files.
+
+## Tech Stack
+
+| Area | Choice |
+|---|---|
+| Runtime | .NET 11, SDK pinned in `global.json` to `11.0.100` (`rollForward: latestFeature`) |
+| UI | Blazor Web App, interactive server render mode |
+| Components | `Microsoft.FluentUI.AspNetCore.Components` 5.1.0 + `.Icons` 5.1.0 |
+| Service Bus | `Azure.Messaging.ServiceBus` 7.21.0: `ServiceBusAdministrationClient` on the emulator HTTP port, `ServiceBusClient` on AMQP |
+| Health | ASP.NET Core health checks (`Microsoft.Extensions.Diagnostics.HealthChecks`) |
+| Tests | xUnit v3 4.0.3 (latest stable) on Microsoft.Testing.Platform; no `xunit.runner.visualstudio` or `Microsoft.NET.Test.Sdk`, Shouldly 4.3.0, NSubstitute 6.2.0, Bogus 35.6.5, bUnit 2.15.2, `Microsoft.AspNetCore.Mvc.Testing` 11.0.0, `Testcontainers.ServiceBus` 4.17.0 |
+| Formatting | `JetBrains.ReSharper.GlobalTools` 2026.3.0.2 as a local tool in `.config/dotnet-tools.json`; the maintainer's existing `.editorconfig` rules; `scripts/format-csharp.sh` with generic examples. Verified in task 2: it formats `net11.0` projects, both `.cs` and `.razor` (markup and `@code`); it does not touch `.csproj`. The CI check covers `.cs` and `.razor`. |
+| Packages | Central Package Management (`Directory.Packages.props`), `packages.lock.json` per project, locked restore in CI |
+| Container | Multi-stage `Dockerfile`, runtime on `mcr.microsoft.com/dotnet/aspnet:11.0` chiseled (exact tag picked in task 2), non-root, linux/amd64 + linux/arm64 |
+| CI/CD | GitHub Actions; release-please (manifest starts at `0.0.0`) creates the release, and a job in the same workflow, gated on `release_created`, builds and pushes the image to GHCR. A separate tag-triggered workflow would not run because tags created with `GITHUB_TOKEN` do not trigger workflows. Dependabot for nuget, docker and github-actions |
+
+## Configuration
+
+Nothing is hardcoded. Every setting has a key in `appsettings.json`, and can be overridden per environment.
+
+| Setting (`appsettings.json`) | Environment variable | Default | Purpose |
+|---|---|---|---|
+| `Emulator:Host` | `EMULATOR_HOST` | `localhost` | Emulator hostname (`servicebus-emulator` inside compose) |
+| `Emulator:AmqpPort` | `EMULATOR_AMQP_PORT` | `5672` | Data plane: peek, send, receive |
+| `Emulator:HttpPort` | `EMULATOR_HTTP_PORT` | `5300` | Admin API and the emulator's `/health`. Same variable name the emulator uses for this port. |
+| `Explorer:HttpPort` | `EXPLORER_HTTP_PORT` | `8080` | Port the explorer listens on |
+| `Explorer:ReadOnly` | `EXPLORER_READONLY` | `false` | Hides send, re-send and purge |
+| `Explorer:RefreshSeconds` | `EXPLORER_REFRESH_SECONDS` | `5` | Auto-refresh interval for counts (when auto-refresh is switched on in the UI) |
+
+Sources, lowest to highest precedence:
+
+1. **`appsettings.json`**: the documentation of the configuration. It lists every key with its default and nothing else. It is the only appsettings file; no `appsettings.Development.json` or other per-environment file exists (the agent deny rules block reading them). It is plain JSON without comments, because the config secret guard parses it with `jq`; the meaning of each key is documented in the README table.
+2. **dotnet user-secrets** (Development only): how a developer overrides values on their machine, for example a different emulator host or port. The project has a `UserSecretsId`; nothing local is committed. Setting them is a manual step for the developer; agents never run `dotnet user-secrets`.
+3. **Environment variables**: how the Docker image is configured. The flat names in the table are mapped onto the settings; the standard `Emulator__Host` form also works.
+
+Rules:
+
+- Connection strings are built from these values with the emulator's public static key (`SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true`).
+- `Explorer:HttpPort` is applied to Kestrel and wins over `ASPNETCORE_HTTP_PORTS` / `ASPNETCORE_URLS`.
+- Options are validated at startup (`ValidateOnStart`): host not empty, every port in 1–65535, refresh interval in 1–3600 seconds. An invalid value stops the app with a message naming the setting and its environment variable.
+- A unit test asserts that `appsettings.json` contains exactly the keys of the options records, so the file cannot drift from the code.
+
+## Emulator Limits
+
+From the [emulator documentation](https://learn.microsoft.com/en-us/azure/service-bus-messaging/overview-emulator) (page dated 2026-09-18). The explorer is built around them and the README repeats the ones a user will notice.
+
+| Emulator limit | Effect on the explorer |
+|---|---|
+| 10 concurrent connections to the namespace (configurable in the emulator config), shared by everything that connects | The explorer holds exactly one AMQP connection for the whole process. README says it uses one of the ten. |
+| AMQP over TCP only; no AMQP Web Sockets, no JMS | `ServiceBusClient` is created with `TransportType = AmqpTcp` set explicitly, not left to the SDK default, and a unit test asserts it. No transport setting is offered. The explorer must reach the emulator's AMQP port directly over TCP; an HTTP-only proxy between them will not work. This is also why the UI is server-side: a browser cannot open that connection itself. The WebSocket between the browser and the explorer (Blazor Server) is unrelated to this limit. |
+| Message size 256 KB, not configurable; no large-message support | Send refuses a larger message before calling the broker and says why. |
+| Message time to live at most 1 hour | Messages disappear, or move to the dead-letter queue when the entity dead-letters on expiration, within an hour. README says so, so an emptied queue is not read as a bug. |
+| Data and entities do not persist after a container restart | README says counts and messages reset when the emulator restarts. |
+| 1 namespace; 50 queues and topics; 50 subscriptions per topic | Lists are small: loaded in full, filtered and sorted in memory, no server paging. |
+| Queue or topic size 100 MB | Max size column shows the value the admin API reports. |
+| Partitioned entities are not supported | No partitioning column. |
+| Entities can be created with the administration client, but the config file overrides them at every start | The explorer does not manage entities (assumption 6). |
+| Intended for sequential testing; no SLA | Integration tests share one connection and fall back to sequential collections if they interfere. |
+| No UI portal, no visual metrics; not compatible with the community Service Bus Explorer | The reason this project exists; charts stay out of scope. |
+
+## Health Checks
+
+| Endpoint | Meaning | Checks |
+|---|---|---|
+| `GET /health/live` | Process is up | Nothing external |
+| `GET /health/ready` | Explorer can reach the emulator | Emulator `http://{EMULATOR_HOST}:{EMULATOR_HTTP_PORT}/health`, then first page of queues via the admin client |
+
+- Both return JSON: overall status plus one entry per check with status, duration and error description.
+- Docker `HEALTHCHECK` uses liveness via a self-probe, because the chiseled image has no curl or wget:
+  `HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 CMD ["dotnet", "ServiceBusEmulatorExplorer.dll", "--healthcheck"]`
+- `--healthcheck` reads the same `EXPLORER_HTTP_PORT` the app listens on, calls `http://localhost:{port}/health/live`, exits 0 on 200, otherwise 1. It does not start the web host.
+- The UI header shows a connection badge driven by readiness (Connected / Degraded / Unreachable with the reason on hover).
+
+## Features and Acceptance Criteria
+
+### F1 Namespace page (`/`)
+- Tabs: Queues, Topics. Tab counts shown.
+- Queues grid: name, status, total, active, dead-letter, scheduled, max size (MB), requires session.
+- Topics grid: name, status, subscription count, scheduled, max size (MB).
+- Subscription count is computed by listing subscriptions; the emulator's `SubscriptionCount` field returns 0 and is not used.
+- Name filter (case-insensitive contains), sortable columns, Refresh button, auto-refresh toggle (off by default, interval from `EXPLORER_REFRESH_SECONDS`).
+- Clicking a queue opens the Explorer; clicking a topic opens the Topic page.
+
+### F2 Topic page (`/topics/{topic}`)
+- Subscriptions grid: name, status, total, active, dead-letter, max delivery count, requires session.
+- Expanding a subscription shows its rules: name, filter type and expression, action.
+- Clicking a subscription opens the Explorer.
+
+### F3 Explorer (`/queues/{queue}`, `/topics/{topic}/subscriptions/{subscription}`)
+- Tabs: Messages (count), Dead-letter (count).
+- Peek from start, Peek next, Peek from sequence number. Page size selectable (10, 25, 50, 100; default 25).
+- Grid: sequence number, message ID, enqueued time (local and UTC on hover), delivery count, state, body size, subject.
+- Detail panel for the selected message: body (pretty-printed when valid JSON, raw text otherwise, hex preview when not valid UTF-8; display truncated at 64 KB with a "show all" toggle), system properties, application properties, dead-letter reason, description and source.
+- Peek never changes message state or delivery count.
+
+### F4 Actions (hidden when `EXPLORER_READONLY=true`)
+- **Send**: target queue or topic; body, content type (default `application/json`), subject, message ID (optional), correlation ID, application properties as key/value rows. A message over 256 KB is refused before sending.
+- **Re-send from dead-letter**: for selected dead-lettered messages, clone body and properties to the entity, then complete the dead-lettered copy. Reports per-message success or failure.
+  - Service Bus cannot receive a non-deferred message by sequence number. The explorer lock-receives from the dead-letter queue in batches, sends and completes the selected messages, and abandons the others.
+  - Side effect: abandoned dead-lettered messages get their delivery count raised by one. The confirmation dialog says so.
+  - A message is completed only after its copy was sent; a failed send leaves it in the dead-letter queue.
+  - The scan stops when every selected message was handled or the dead-letter queue has been read once.
+- **Purge**: queue or dead-letter queue. Confirmation dialog naming the entity and the message count. Receives and completes in batches until empty; shows the number removed.
+- **Session-enabled entities**: re-send and purge need a receive, which requires a session there. Both are disabled with a tooltip explaining why. Peek and send still work.
+
+### F5 Container
+- Image runs as non-root and exposes `Explorer:HttpPort` (default 8080).
+- `docker inspect` reports `healthy` within 30 s of start next to a running emulator.
+
+### F6 Local stack (docker-compose)
+The repository carries its own stack so the project can be checked without any other project running.
+
+- **`docker-compose.yaml`**: SQL Server and the Service Bus emulator only. Used with `dotnet run` or the IDE.
+  - The emulator cannot run without SQL Server, so the file always contains both. The emulator gets `SQL_SERVER` (the SQL Server service name) and the same `MSSQL_SA_PASSWORD`.
+  - Start order: SQL Server has a healthcheck, and the emulator starts only when it is healthy (`depends_on: condition: service_healthy`). The emulator image 2.0.1 has no shell, curl or wget, so its health is probed by the `emulator-health` busybox sidecar (`wget -q --spider http://servicebus-emulator:${EMULATOR_HTTP_PORT:-5300}/health`, image tag `BUSYBOX_IMAGE_TAG`, default `1.37.0`); the emulator itself has no healthcheck. The explorer in the overlay waits for `emulator-health: condition: service_healthy`.
+- **`docker-compose.explorer.yaml`**: overlay that adds the explorer, built from the local `Dockerfile`. Used to check the image, its `HEALTHCHECK` and the environment variables.
+- Own compose project name (`servicebus-emulator-explorer`) and no fixed `container_name`, so it never collides with another stack's containers.
+- Every host port is a variable with a default: `EMULATOR_AMQP_HOST_PORT` (5672), `EMULATOR_HTTP_HOST_PORT` (5300), `EXPLORER_HOST_PORT` (5400). Another emulator already bound to 5672/5300 on the machine is handled by changing these, not by editing the file.
+- Image tags are variables with pinned defaults: `EMULATOR_IMAGE_TAG` (`2.0.1`), `MSSQL_IMAGE_TAG` (`2022-latest`).
+- `MSSQL_SA_PASSWORD` has no default: compose refuses to start with a message naming the missing variable. `ACCEPT_EULA` is set to `"Y"` in the compose file for SQL Server and the emulator, so starting the stack accepts both licences; the README says so. The maintainer creates a gitignored `.env` by hand; the README section "The `.env` file" lists every required and optional variable with its meaning and default, and is updated whenever a compose variable is added. Agents never read or write `.env`.
+- **`azure-service-bus-emulator-config.json`** defines entities that exercise every feature:
+
+| Entity | Purpose |
+|---|---|
+| `orders` queue | Plain queue: peek, send, purge |
+| `orders-expiring` queue | TTL of 10 s with dead-lettering on expiration: sent messages land in the dead-letter queue on their own, for the Dead-letter tab and re-send |
+| `orders-sessions` queue | Requires sessions: re-send and purge shown disabled |
+| `events` topic | Subscriptions `all` (default rule), `high-priority` (SQL filter), `by-subject` (correlation filter): topic page, rules, send to topic |
+
+## Commands
+
+All commands run from the repository root.
+
+```bash
+# Restore tools (ReSharper CLI) and packages (locked, as CI does)
+dotnet tool restore
+dotnet restore --locked-mode
+
+# Regenerate lock files after a package change
+dotnet restore --force-evaluate
+
+# Build
+dotnet build ServiceBusEmulatorExplorer.slnx -c Release
+
+# Start the emulator and SQL Server, then run the explorer from source
+docker compose up -d
+dotnet run --project src/ServiceBusEmulatorExplorer
+
+# Unit tests
+dotnet test tests/ServiceBusEmulatorExplorer.UnitTests
+
+# Integration tests (Docker required; Testcontainers starts the emulator)
+dotnet test tests/ServiceBusEmulatorExplorer.IntegrationTests
+
+# All tests
+dotnet test ServiceBusEmulatorExplorer.slnx
+
+# Format all projects, or only the ones you changed
+scripts/format-csharp.sh
+scripts/format-csharp.sh -p "ServiceBusEmulatorExplorer,ServiceBusEmulatorExplorer.UnitTests"
+
+# Verify formatting (CI): format, then fail on any diff
+# (the script formats .cs and .razor; it does not touch .csproj)
+scripts/format-csharp.sh && git diff --exit-code -- '*.cs' '*.razor'
+
+# Docker image (build context = repo root)
+docker buildx build --platform linux/amd64,linux/arm64 \
+  -t ghcr.io/wondertalik/servicebus-emulator-explorer:local \
+  -f src/ServiceBusEmulatorExplorer/Dockerfile .
+
+# Full stack with the explorer built from the local Dockerfile
+docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build
+docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml ps   # explorer shows "healthy"
+
+# Stop and remove
+docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
+
+# Agent hook and config guard self-tests
+scripts/agent-hooks/test-deny-secrets.sh
+scripts/agent-hooks/test-verify-agent-config.sh
+scripts/config-guard/test-check-config-secrets.sh
+```
+
+## Project Structure
+
+```
+servicebus-emulator-explorer/
+├── ServiceBusEmulatorExplorer.slnx        # Root solution; src/ is a directory on disk only (its project sits at the solution root, no solution folder); the test projects are in a solution folder named `Tests` (directory on disk stays `tests/`)
+├── global.json                            # SDK 11.0.100
+├── Directory.Build.props                  # net11.0, nullable, warnings as errors, lock files, git hooks registration
+├── Directory.Packages.props               # Central package versions, grouped by area
+├── .editorconfig                          # Formatting rules
+├── .config/dotnet-tools.json              # ReSharper CLI pinned as a local tool
+├── .gitattributes  .gitignore  .dockerignore
+├── docker-compose.yaml                    # SQL Server + Service Bus emulator
+├── docker-compose.explorer.yaml           # Overlay: explorer built from the local Dockerfile
+├── azure-service-bus-emulator-config.json # Entities that exercise every feature
+├── src/
+│   └── ServiceBusEmulatorExplorer/
+│       ├── Dockerfile
+│       ├── Program.cs                     # Host setup, --healthcheck branch
+│       ├── appsettings.json               # Every setting with its default; the only appsettings file
+│       ├── Configuration/                 # Options records, validation, connection string builder
+│       ├── Health/                        # Health checks, JSON writer, self-probe
+│       ├── Services/                      # Admin (entities, counts) and messaging (peek, send, re-send, purge)
+│       ├── Models/                        # View models (records)
+│       ├── Components/
+│       │   ├── Layout/                    # Main layout, nav, connection badge
+│       │   ├── Pages/                     # Namespace, Topic, Explorer
+│       │   └── Shared/                    # Message grid, detail panel, send dialog, confirm dialog
+│       └── wwwroot/
+├── tests/
+│   ├── ServiceBusEmulatorExplorer.UnitTests/         # Options, builders, mappers, health JSON, bUnit components
+│   └── ServiceBusEmulatorExplorer.IntegrationTests/  # Testcontainers emulator, WebApplicationFactory
+├── scripts/
+│   ├── format-csharp.sh                   # ReSharper cleanupcode wrapper
+│   ├── agent-hooks/                       # deny-secrets.sh, protected-patterns.txt, verify-agent-config.sh, tests
+│   └── config-guard/                      # check-config-secrets.sh, sensitive-leaves.jq, allowed-values.txt, fixtures, tests
+├── .githooks/pre-commit                   # Runs the config secret guard on staged files
+├── .claude/settings.json                  # Read deny rules + Bash PreToolUse hook
+├── .codex/config.toml                     # Sandbox deny profile
+├── .github/
+│   ├── hooks/deny-secrets.json            # Copilot preToolUse hook
+│   ├── workflows/ci.yml                   # Format check, build, unit + integration tests, container health job
+│   ├── workflows/release-please.yml       # Release PR, tag, then image build + push to GHCR
+│   ├── workflows/agent-config-check.yml
+│   ├── workflows/config-secret-guard.yml
+│   └── dependabot.yml
+├── release-please-config.json  .release-please-manifest.json  version.txt  CHANGELOG.md
+├── docs/
+│   ├── agent-secret-access.md
+│   └── config-secret-guard.md
+├── tasks/                                 # spec.md, plan.md, todo.md
+├── CLAUDE.md
+├── LICENSE                                # MIT
+└── README.md                              # Usage, compose snippet, config table, "not affiliated with Microsoft"
+```
+
+## Code Style
+
+- File-scoped namespaces; primary constructors when parameters become fields; `record` for options, models and DTOs.
+- Explicit built-in types (`int`, `string`, `bool`); `var` only when the type is obvious from the right-hand side.
+- Collection expressions (`[]`, `[..other]`).
+- Private fields `_camelCase`.
+- Log messages are short fragments without a trailing period, with structured placeholders.
+- XML doc comments always multi-line; tags on their own lines; never `/// <summary>…</summary>` on one line.
+- Comments and XML docs one or two lines; no rationale essays or spec references in code.
+- Async methods take a `CancellationToken` and pass it through.
+- Options: every member `required`; no optional members.
+
+```csharp
+namespace ServiceBusEmulatorExplorer.Services;
+
+/// <summary>
+/// Reads entities and their message counts from the emulator admin API.
+/// </summary>
+public sealed class EntityService(ServiceBusAdministrationClient admin, ILogger<EntityService> logger) : IEntityService
+{
+    public async Task<IReadOnlyList<QueueSummary>> GetQueuesAsync(CancellationToken cancellationToken)
+    {
+        List<QueueSummary> queues = [];
+        await foreach (QueueRuntimeProperties queue in admin.GetQueuesRuntimePropertiesAsync(cancellationToken))
+        {
+            queues.Add(new QueueSummary(
+                queue.Name,
+                queue.TotalMessageCount,
+                queue.ActiveMessageCount,
+                queue.DeadLetterMessageCount,
+                queue.ScheduledMessageCount));
+        }
+
+        logger.LogDebug("Loaded {QueueCount} queues", queues.Count);
+        return queues;
+    }
+}
+
+public sealed record QueueSummary(string Name, long Total, long Active, long DeadLetter, long Scheduled);
+```
+
+## Testing Strategy
+
+| Level | Project | Covers | Tools |
+|---|---|---|---|
+| Unit | `UnitTests` | Options binding and validation (each setting, defaults, invalid ports), flat environment variable mapping and source precedence, `appsettings.json` keys match the options records, connection string builder, Kestrel port precedence, health JSON writer, message body formatting, view-model mapping | xUnit v3, Shouldly, NSubstitute, Bogus |
+| Component | `UnitTests` | Read-only mode hides actions, confirm dialog gating purge, grid rendering, detail panel | bUnit |
+| Integration | `IntegrationTests` | Real emulator via Testcontainers, one shared connection: entity lists and counts, computed subscription count, peek and paging with real messages, dead-letter reason round-trip, send, re-send (selected messages move, unselected stay with delivery count +1, failed send keeps the message), purge, re-send and purge refused on a session-enabled queue, `/health/live`, `/health/ready` healthy and unhealthy, `--healthcheck` exit codes | `Testcontainers.ServiceBus`, `WebApplicationFactory` |
+| Container | CI job in v0.1 | Image builds for both platforms; the full compose stack starts with non-default `EXPLORER_HTTP_PORT` and host ports; the explorer reaches `healthy` and answers `/health/ready` with 200 | docker compose + `docker inspect` + curl from the runner |
+
+Conventions:
+
+- Assertions with Shouldly only; mocks with NSubstitute; test data (message bodies, properties, entity names) generated with Bogus, with a fixed seed where a test asserts on the generated values.
+- Test names are declarative facts with underscores: `Peek_does_not_change_delivery_count`, `Port_outside_range_fails_startup`.
+- Cancellation via injected `ITestContextAccessor` (`_testContextAccessor.Current.CancellationToken`), never the static `TestContext.Current`.
+- Integration tests seed their own messages into dedicated entities so tests can run in parallel; one emulator container per test assembly via a collection fixture.
+- No coverage percentage gate in v0.1; every acceptance criterion above has at least one test.
+
+## Boundaries
+
+**Always**
+- Run `scripts/format-csharp.sh -p "<changed projects>"`, build and the affected tests before saying a task is done.
+- Restore with `--locked-mode`; regenerate lock files with `--force-evaluate` after package changes.
+- Keep every port and host configurable; a new setting gets an `appsettings.json` key with its default, a flat environment variable and a README row.
+- Keep the explorer read-only towards entity definitions.
+- Keep the explorer at one AMQP connection to the emulator.
+- Scrub anything copied from other repositories for company names, internal hostnames, tenant IDs and emails before it lands here.
+- Update this spec first when a decision changes.
+
+**Ask first**
+- Adding or upgrading a package, or changing the base image.
+- Changing CI, release or Dependabot workflows.
+- Changing the protected-pattern list, deny rules or the config guard.
+- Adding a feature not listed here, or any action that changes data in the emulator.
+- Creating the GitHub repository.
+
+**Never**
+- Push or tag; the maintainer does that. Commits are made on a feature branch, one per task, only after the task is reviewed; never on `main`.
+- Modify `global.json` without approval.
+- Add secrets or real connection strings to any committed file (the emulator's public `SAS_KEY_VALUE` is the only allowed key value).
+- Run `dotnet user-secrets`, or create or edit `.env`; both are the maintainer's manual steps.
+- Read credential-bearing files (`.env*`, `appsettings.*.json`, `certs/`, `*.pfx`, `*.key`, `*.pem`, the user-secrets store).
+- Use "Azure" or Microsoft branding in the project or image name, or imply Microsoft affiliation.
+- Remove or skip a failing test without approval.
+
+## Success Criteria
+
+1. `docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build` brings up SQL Server, the emulator and the explorer; the explorer container is `healthy` within 30 s. `docker compose up -d` alone brings up the emulator for `dotnet run`.
+2. With `EXPLORER_HOST_PORT=5401` and `EXPLORER_HTTP_PORT=9090` the explorer is reachable on `http://localhost:5401` and stays healthy.
+3. The namespace page lists every entity from `azure-service-bus-emulator-config.json` with counts matching the admin API. A message sent to `orders-expiring` appears on its Dead-letter tab after its TTL.
+4. After sending 3 messages through the UI and dead-lettering 1 with a test client, counts update on Refresh, the message appears on the Dead-letter tab with its reason, and re-send moves it back.
+5. Purge empties a queue and reports the number removed.
+6. With `EXPLORER_READONLY=true`, no send, re-send or purge control is rendered and the corresponding service calls are rejected.
+7. Stopping the emulator turns `/health/ready` and the UI badge unhealthy within one refresh, while `/health/live` and the container health stay healthy.
+8. CI passes on a clean clone: format check, build, unit, integration and container health job.
+9. A release-please release publishes `ghcr.io/wondertalik/servicebus-emulator-explorer:{X.Y.Z,X.Y,latest}` for linux/amd64 and linux/arm64.
+10. The agent hooks, config guard and their self-tests pass, and no copied file contains company-specific data.
+
+## Maintainer Setup (manual, on GitHub)
+
+These cannot be done from the repository and are needed once.
+
+1. **Allow release PRs**: Settings → Actions → General → Workflow permissions → enable "Allow GitHub Actions to create and approve pull requests". Without it release-please cannot open its PR.
+2. **Make the image public**: the first GHCR push creates the package as private. Package settings → Change visibility → Public.
+3. **Publish permission**: the image job needs `packages: write` in `release-please.yml`. Added together with the job, listed here so the permission change is expected.
+
+## Decisions
+
+| Question | Decision |
+|---|---|
+| Docker `HEALTHCHECK` endpoint | Liveness |
+| Auto-refresh interval | `EXPLORER_REFRESH_SECONDS`, default 5 |
+| Container-health CI job | Yes, in v0.1 |
+| Formatter | ReSharper CLI 2026.3.0.2 with the maintainer's existing `.editorconfig` and `format-csharp.sh` |
+| Solution format | `.slnx` |
+| Read-only mode | Off by default |
+| Local stack | `docker-compose.yaml` (emulator + SQL Server) and `docker-compose.explorer.yaml` overlay (explorer from the local Dockerfile) |
+| Local configuration | dotnet user-secrets; `appsettings.json` documents every key with its default; environment variables in Docker |
+| Image | `ghcr.io/wondertalik/servicebus-emulator-explorer` |
+| Test runner | Microsoft.Testing.Platform, set in `global.json` (`"test": { "runner": "Microsoft.Testing.Platform" }`), because xunit.v3 4.x no longer supports VSTest on the .NET 10+ SDK |
+
+## Open Questions
+
+None.
