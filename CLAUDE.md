@@ -39,11 +39,7 @@ docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
 ## Structure
 
 - `src/ServiceBusEmulatorExplorer/`: the only app project (listed at the solution root, no `src` solution folder).
-  `Configuration/`, `Health/`, `Services/`, `Models/`, `Components/{Layout,Pages,Shared}/`, `wwwroot/`.
-- `tests/`: `ServiceBusEmulatorExplorer.UnitTests` and `ServiceBusEmulatorExplorer.IntegrationTests`, in the `Tests` solution folder.
-- `Directory.Build.props` (net11.0, nullable, warnings as errors, lock files), `Directory.Packages.props` (central versions).
-- `docker-compose.yaml` + `azure-service-bus-emulator-config.json`: local emulator stack.
-- `scripts/format-csharp.sh`, `.editorconfig`: formatting. `scripts/inspect-code.sh`: ReSharper inspections;
+- `scripts/inspect-code.sh`: ReSharper inspections;
   fix findings at the cause, suppress only a proven false positive with the reason.
 - `docs/`: guard guides (`agent-secret-access.md`, `config-secret-guard.md`) and `images/`
   (README screenshots: light theme, 1440x900, sample entities and invented data only).
@@ -52,7 +48,6 @@ docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
   `.github/dependabot.yml`. Job names are required checks: do not rename them.
 - `release-please-config.json` lists `README.md` as an extra file: keep
   `# x-release-please-version` on the README's image line so releases update the tag.
-- `tasks/`: design history (spec, plan, todo), linked from the README.
 
 ## Code style
 
