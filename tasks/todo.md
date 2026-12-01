@@ -235,7 +235,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 
 ## Phase 5: Actions
 
-- [ ] **Task 20: Send, with the write guard**
+- [x] **Task 20: Send, with the write guard**
   - Acceptance:
     - `IMessageService.SendAsync` sends body, content type (default `application/json`), subject, optional message ID, correlation ID and application properties to a queue or topic.
     - Every write method first passes a guard that throws a typed error when `ReadOnly` is true; the Send button on the explorer and topic pages is not rendered in read-only mode.
@@ -245,7 +245,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 19. Size: M
   - Commit: `feat: send messages and read-only mode`
 
-- [ ] **Task 21: Purge**
+- [x] **Task 21: Purge**
   - Acceptance:
     - `PurgeAsync(entity, subQueue)` receives and completes in batches until empty and returns the number removed.
     - The button opens a confirmation naming the entity, the sub-queue and the current count; nothing happens without confirming; the result shows the number removed and counts refresh.
@@ -255,7 +255,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 20. Size: M
   - Commit: `feat: purge queue and dead-letter queue`
 
-- [ ] **Task 22: Re-send from dead-letter**
+- [x] **Task 22: Re-send from dead-letter**
   - Acceptance:
     - `ResendDeadLettersAsync(entity, sequenceNumbers)` lock-receives the dead-letter queue in batches, sends a clone of each selected message to the entity (the topic, for a subscription), completes it only after the send succeeded, abandons the others, and stops after one pass or when all selected are handled.
     - The result lists each selected message as re-sent, failed with the reason, or not found.
@@ -265,9 +265,19 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 21. Size: M
   - Commit: `feat: re-send dead-lettered messages`
 
+- [ ] **Task 22a: Entity properties section**
+  - Acceptance:
+    - The queue explorer, the subscription explorer and the topic page show a read-only Properties section from the admin API: queue and subscription: status, lock duration, max delivery count, default message time to live, dead-lettering on message expiration, requires session, forward to, forward dead-lettered messages to; queue and topic: max size (MB), requires duplicate detection, duplicate detection history window.
+    - Durations use the same format as the message detail panel (`00:01:00`); empty forward targets show as a dash; the section states that it shows what the emulator reports, which can differ from its config file.
+    - An unknown entity is handled as today (topic: "not found"; queue or subscription: the error bar); no property can be edited.
+  - Verify: `dotnet test --filter "FullyQualifiedName~EntityProperties"` (integration: one queue, one topic and one subscription from the tests' `emulator-config.json`, asserting the configured values, and the duplicate detection window as the emulator reports it; bUnit: the section renders each field, dashes for empty forwards); browser check on `orders`, `events` and `events/all`.
+  - Files: `App/Models/EntityProperties.cs`, `App/Services/IEntityService.cs`, `App/Services/EntityService.cs`, `App/Components/Shared/EntityPropertiesSection.razor`, `App/Components/Pages/Explorer.razor`, `App/Components/Pages/Topic.razor`, `Integration/Entities/EntityPropertiesTests.cs`, `Unit/Shared/EntityPropertiesSectionTests.cs`
+  - Depends on: 22. Size: S–M
+  - Commit: `feat: entity properties section`
+
 ### Checkpoint E
-- [ ] Spec success criteria 4, 5 and 6 pass by hand on the local stack
-- [ ] Read-only mode: no action control rendered, service calls refused
+- [x] Spec success criteria 4, 5 and 6 pass by hand on the local stack
+- [x] Read-only mode: no action control rendered, service calls refused
 - [ ] Maintainer review
 
 ---

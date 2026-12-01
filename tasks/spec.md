@@ -144,14 +144,30 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
 - Peek never changes message state or delivery count.
 
 ### F4 Actions (hidden when `EXPLORER_READONLY=true`)
-- **Send**: target queue or topic; body, content type (default `application/json`), subject, message ID (optional), correlation ID, application properties as key/value rows. A message over 256 KB is refused before sending.
-- **Re-send from dead-letter**: for selected dead-lettered messages, clone body and properties to the entity, then complete the dead-lettered copy. Reports per-message success or failure.
-  - Service Bus cannot receive a non-deferred message by sequence number. The explorer lock-receives from the dead-letter queue in batches, sends and completes the selected messages, and abandons the others.
-  - Side effect: abandoned dead-lettered messages get their delivery count raised by one. The confirmation dialog says so.
-  - A message is completed only after its copy was sent; a failed send leaves it in the dead-letter queue.
-  - The scan stops when every selected message was handled or the dead-letter queue has been read once.
-- **Purge**: queue or dead-letter queue. Confirmation dialog naming the entity and the message count. Receives and completes in batches until empty; shows the number removed.
-- **Session-enabled entities**: re-send and purge need a receive, which requires a session there. Both are disabled with a tooltip explaining why. Peek and send still work.
+- **Write guard**: every write method in `IMessageService` passes one guard first. It refuses with a typed `WriteRefusedException` (reason `ReadOnly`, `SessionEntity`, `SessionIdRequired`, `TooLarge`, `InvalidTimeToLive` or `InvalidJson`) before the broker is called. The UI hides the controls in read-only mode and disables them on session entities, but the service refusal is what tests prove.
+- **Send**: target queue or topic (from a subscription's explorer: its topic); body, content type (default `application/json`), subject, message ID (optional), correlation ID, session ID (required on a session-enabled queue), application properties as key/value rows, optional time to live and optional scheduled enqueue time (UTC).
+  - Refused before sending: more than 256 KB, counted as UTF-8 bytes of the body and the properties; a time to live of 0 or more than 1 hour (the emulator's maximum); a body that is not valid JSON when the content type is JSON (`application/json` or `+json`). A refusal by the broker is shown with its text.
+  - A message sent to a topic reaches every subscription whose rules match; the dialog says so.
+- **Re-send from dead-letter**: for selected dead-lettered messages, send a copy (body and properties, without the dead-letter reason and description) to the entity, then complete the dead-lettered message. For a subscription the copy goes to its topic, so every matching subscription receives it; the confirmation says so.
+  - Service Bus cannot receive a non-deferred message by sequence number. The explorer lock-receives from the dead-letter queue in batches, sends and completes the selected messages, and abandons the others when the pass ends.
+  - A message is completed only after its copy was sent; a failed send abandons it and it stays in the dead-letter queue. Nothing is lost.
+  - If the copy was sent but completing the original fails (lock lost, connection drop), that message is reported as re-sent with the original kept: it is now on the entity and still in the dead-letter queue. The pass goes on with the next message.
+  - Once a message's copy is being sent, its send and completion finish on their own timeout, not the caller's cancellation, so leaving the page cannot leave a duplicate. Cancellation is honoured between messages: the result keeps what already happened and reports the remaining selected messages as not processed (they stay dead-lettered).
+  - The pass stops when every selected message was handled, the dead-letter queue was read to the end, or a message comes round again.
+  - A selected sequence number that is not in the dead-letter queue is reported as not found; nothing changes for it.
+  - Side effect: abandoned messages get their delivery count raised by one on Azure Service Bus. Emulator 2.0.1 does not count abandons in the dead-letter sub-queue (verified in task 22). The confirmation says both.
+  - The result lists each selected message as re-sent, re-sent with the original kept (with the reason), failed with the reason, not found, or not processed.
+- **Purge**: queue or dead-letter queue. Confirmation naming the entity, the sub-queue and the current peek-based count (with its `+` when capped). Receives and completes in batches of 100, with a 2-second receive wait, until a receive comes back empty; shows the number removed and recounts. Scheduled and deferred messages cannot be received this way and stay. A cancellation (leaving the page) stops it, closes the receiver and reports what was removed so far; messages received but not completed come back when their lock is released.
+- **Session-enabled entities**: re-send and purge need a receive, which requires a session there. Both are disabled with a tooltip explaining why, and the service refuses them. Peek works; send works with a session ID.
+- All senders and receivers are created per operation over the single `ServiceBusClient` and disposed afterwards.
+
+### F7 Entity properties (task 22a)
+- A read-only Properties section on the queue explorer page, the subscription explorer page and the topic page, showing what the admin API reports for that entity:
+  - Queue and subscription: status, lock duration, max delivery count, default message time to live, dead-lettering on message expiration, requires session, forward to, forward dead-lettered messages to.
+  - Queue and topic: max size (MB), requires duplicate detection, duplicate detection history window.
+- Values come from the SDK admin client only, never from the emulator's JSON config file. The section says that it shows what the emulator reports, which can differ from the config file (the duplicate detection window is one known case: configured PT20S, reported PT10M).
+- Durations are shown the same way as in the message detail panel (`00:01:00`); empty forward targets show as a dash.
+- No editing: the explorer never changes entities.
 
 ### F5 Container
 - Image runs as non-root and exposes `Explorer:HttpPort` (default 8080).
@@ -407,6 +423,7 @@ These cannot be done from the repository and are needed once.
 | Local configuration | dotnet user-secrets; `appsettings.json` documents every key with its default; environment variables in Docker |
 | Image | `ghcr.io/wondertalik/servicebus-emulator-explorer` |
 | Listen address | Localhost only outside a container, every interface inside one (detected with `DOTNET_RUNNING_IN_CONTAINER`) |
+| Entity properties | Read-only, from the admin API only (not the config file), shown on the queue, subscription and topic pages; the UI says it shows what the emulator reports (task 22a) |
 | Test runner | Microsoft.Testing.Platform, set in `global.json` (`"test": { "runner": "Microsoft.Testing.Platform" }`), because xunit.v3 4.x no longer supports VSTest on the .NET 10+ SDK |
 
 ## Open Questions

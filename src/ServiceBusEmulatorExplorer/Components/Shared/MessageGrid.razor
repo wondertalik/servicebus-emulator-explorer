@@ -20,6 +20,7 @@
     {
         <FluentSpinner AriaLabel="Peeking"/>
     }
+    @Actions
 </div>
 
 @if (_error is not null)
@@ -35,9 +36,17 @@ else
 
     <div class="grid-scroll">
         <FluentDataGrid Items="_messages.AsQueryable()" TGridItem="MessageSummary" ShowHover="true"
-                        GridTemplateColumns="9.5rem minmax(8rem, 2fr) 11.5rem 7.5rem 7.5rem 7.5rem minmax(7rem, 1.5fr)">
+                        GridTemplateColumns="@GridColumns">
             <EmptyContent>@(_peeked ? "No messages." : "")</EmptyContent>
             <ChildContent>
+                @if (Selectable)
+                {
+                    <TemplateColumn Title="Select">
+                        <input type="checkbox" class="select-message" checked="@_checked.Contains(context.SequenceNumber)"
+                               aria-label="@($"Select message {context.SequenceNumber}")"
+                               @onchange="@(args => ToggleAsync(context.SequenceNumber, args.Value is true))"/>
+                    </TemplateColumn>
+                }
                 <TemplateColumn Title="Sequence number" Align="DataGridCellAlignment.End">
                     <button type="button" class="link-button @(context.SequenceNumber == Selected ? "selected-message" : null)"
                             title="@($"Show message {context.SequenceNumber}")" @onclick="@(() => SelectAsync(context))">
@@ -61,6 +70,7 @@ else
 
 @code {
     private static readonly int[] PageSizes = [10, 25, 50, 100];
+    private readonly HashSet<long> _checked = [];
     private readonly CancellationTokenSource _disposed = new();
     private IReadOnlyList<MessageSummary> _messages = [];
     private int _pageSize = 25;
@@ -89,6 +99,37 @@ else
     [Parameter]
     public EventCallback OnPeekedFromStart { get; set; }
 
+    /// <summary>
+    /// Shows a checkbox per message, for actions on selected messages.
+    /// </summary>
+    [Parameter]
+    public bool Selectable { get; set; }
+
+    /// <summary>
+    /// Raised with the sequence numbers checked so far; the selection survives paging.
+    /// </summary>
+    [Parameter]
+    public EventCallback<IReadOnlyCollection<long>> OnCheckedChanged { get; set; }
+
+    /// <summary>
+    /// Action buttons shown at the end of the toolbar.
+    /// </summary>
+    [Parameter]
+    public RenderFragment? Actions { get; set; }
+
+    private string GridColumns => (Selectable ? "4.5rem " : "")
+                                  + "9.5rem minmax(8rem, 2fr) 11.5rem 7.5rem 7.5rem 7.5rem minmax(7rem, 1.5fr)";
+
+    /// <summary>
+    /// Clears the selection and peeks from the start again, after an action changed the sub-queue.
+    /// </summary>
+    public async Task ReloadAsync()
+    {
+        _checked.Clear();
+        await OnCheckedChanged.InvokeAsync(_checked.ToArray());
+        await LoadAsync(null, true);
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
@@ -101,6 +142,20 @@ else
     {
         _disposed.Cancel();
         _disposed.Dispose();
+    }
+
+    private Task ToggleAsync(long sequenceNumber, bool isChecked)
+    {
+        if (isChecked)
+        {
+            _checked.Add(sequenceNumber);
+        }
+        else
+        {
+            _checked.Remove(sequenceNumber);
+        }
+
+        return OnCheckedChanged.InvokeAsync(_checked.ToArray());
     }
 
     private Task PeekFromStartAsync()

@@ -81,12 +81,12 @@ Queues, topics, the topic page, the connection badge and auto-refresh, then peek
 - [x] Peek leaves delivery counts unchanged (integration test)
 - [ ] Maintainer review of the UI in the browser
 
-### Phase 5: Actions (tasks 20–22)
-Send with the write guard, purge, then re-send from dead-letter.
+### Phase 5: Actions (tasks 20–22, then 22a)
+Send with the write guard, purge, then re-send from dead-letter. Task 22a (read-only entity properties section, spec F7) was added after the phase was planned; it is built after Checkpoint E is committed, and Checkpoint E does not wait for it.
 
 **Checkpoint E**
-- [ ] Spec success criteria 4, 5 and 6 pass by hand against the local stack
-- [ ] With `EXPLORER_READONLY=true` no action control is rendered and service calls are refused
+- [x] Spec success criteria 4, 5 and 6 pass by hand against the local stack
+- [x] With `EXPLORER_READONLY=true` no action control is rendered and service calls are refused
 - [ ] Maintainer review
 
 ### Phase 6: CI and release (tasks 23–25)
@@ -129,7 +129,7 @@ The plan is written for one session at a time. If split:
 | R9 | Copied guard scripts carry paths or values from the source repository | High (public repo) | Task 7 and 8 rewrite paths, start `allowed-values.txt` from empty, and checkpoint B greps the tree. Nothing copied is committed before the maintainer has read it. | Checkpoint B | Retired: scrub verified by grep and review; maintainer accepted the copied files: paths rewritten to `src/`/`tests/`, Codex profile renamed `agent-secrets`, fixtures re-made with invented values, `allowed-values.txt` holds only `SAS_KEY_VALUE`; company grep and source-pattern grep over the new files return nothing. |
 | R10 | Pull requests opened by release-please do not trigger CI | Low | Documented in the maintainer setup; closing and reopening the PR triggers it. | Task 25 |  |
 | R12 | The emulator is documented for sequential testing and allows 10 connections; parallel integration tests may be flaky | Medium | One app connection and one test connection per assembly. If tests still interfere, the integration assembly runs its collections sequentially. | Task 11 | Retired (task 11): the app holds one AMQP connection (singleton `ServiceBusClient`, readiness uses HTTP only) and the fixture one test-side client, 2 of 10. All emulator tests share one collection fixture, so they run one after another; no interference seen. |
-| R11 | Peek and re-send behave differently on the emulator once queues hold real messages (the probe only saw empty queues) | Medium | Task 17 and 22 are test-first against the emulator fixture. | Tasks 17, 22 | Peek part retired (task 17, test-first against the emulator: tests failed on a stub, then passed): 30 messages page as 25 + 5 + 0; after 5 peeks and counts the delivery counts stay `[0, 0, 1]` and counts are unchanged; peek works on a session queue without a session. Browser check: 36 messages kept delivery count 0 and state after a full UI walk. Re-send part stays open for task 22. |
+| R11 | Peek and re-send behave differently on the emulator once queues hold real messages (the probe only saw empty queues) | Medium | Task 17 and 22 are test-first against the emulator fixture. | Tasks 17, 22 | Peek part retired (task 17, test-first against the emulator: tests failed on a stub, then passed): 30 messages page as 25 + 5 + 0; after 5 peeks and counts the delivery counts stay `[0, 0, 1]` and counts are unchanged; peek works on a session queue without a session. Browser check: 36 messages kept delivery count 0 and state after a full UI walk. Re-send part retired (task 22, test-first: 4 tests failed on a stub, then passed): 2 of 5 selected move back intact (body, subject, content type, correlation ID, properties; dead-letter reason removed), the other 3 stay; an unknown sequence number is reported not found and changes nothing; a subscription re-send goes to the topic and reaches both subscriptions; a failed send completes nothing (unit test with a substituted client). Finding: emulator 2.0.1 does not raise the delivery count of an abandoned dead-lettered message (peek keeps 0, each receive reports 1); the confirmation states Azure behaviour and the emulator difference. |
 | R13 | Emulator 2.0.1 admin API does not report message counts: queue runtime properties return 0 for active, dead-letter, scheduled and total (the raw `MessageCount` is 0 too) while peek finds messages; subscriptions return the right `TotalMessageCount` but 0 for active and dead-letter; topic `SubscriptionCount` is 0 | High (F1, F2, success criteria 3 and 4 rely on admin counts) | Decided: counts are computed by peeking (active and scheduled by message state, dead-letter from the sub-queue), capped at 1000 per sub-queue; admin counts are not used. See spec F1. | Task 13 | Decided; implemented in task 13 |
 
 ## Outside This Plan
