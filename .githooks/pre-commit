@@ -1,0 +1,26 @@
+#!/bin/sh
+# Pre-commit hook registered per clone by Directory.Build.props
+# (git config core.hooksPath .githooks). CI runs the same check on every PR.
+# Skip once with SKIP_GIT_HOOKS=1.
+set -eu
+
+[ "${SKIP_GIT_HOOKS:-0}" = "1" ] && exit 0
+
+# GUI git clients often start with a minimal PATH; make Homebrew and /usr/local visible.
+PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+export PATH
+
+root=$(git rev-parse --show-toplevel)
+
+# A developer's own hook in the default hooks directory still runs.
+own_hook="$(git rev-parse --git-common-dir)/hooks/pre-commit"
+if [ -x "$own_hook" ]; then
+  "$own_hook" "$@"
+fi
+
+if ! command -v jq >/dev/null 2>&1; then
+  echo "config-secret-guard skipped locally: jq not installed, CI will enforce; install with brew install jq / apt install jq" >&2
+  exit 0
+fi
+
+exec "$root/scripts/config-guard/check-config-secrets.sh" --staged

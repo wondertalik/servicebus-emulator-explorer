@@ -17,4 +17,26 @@
     <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
   </PropertyGroup>
 
+  <!-- Register the repo's git hooks directory once per clone; no-op in CI, Docker and with SKIP_GIT_HOOKS=1.
+       Projects restore in parallel, so read first and write only when the value differs; the write ignores
+       the git config.lock collision that parallel first-time writes cause, as one of them always wins. -->
+  <Target Name="RegisterGitHooks" BeforeTargets="Restore;CollectPackageReferences"
+          Condition="'$(SKIP_GIT_HOOKS)' != '1' AND '$(CI)' != 'true' AND Exists('$(MSBuildThisFileDirectory).git')">
+    <Exec Command="git config --get core.hooksPath"
+          WorkingDirectory="$(MSBuildThisFileDirectory)"
+          ConsoleToMSBuild="true"
+          IgnoreExitCode="true"
+          StandardOutputImportance="low"
+          StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_GitHooksPath" />
+    </Exec>
+    <Exec Command="git config core.hooksPath .githooks"
+          Condition="'$(_GitHooksPath)' != '.githooks'"
+          WorkingDirectory="$(MSBuildThisFileDirectory)"
+          IgnoreExitCode="true"
+          IgnoreStandardErrorWarningFormat="true"
+          StandardOutputImportance="low"
+          StandardErrorImportance="low" />
+  </Target>
+
 </Project>

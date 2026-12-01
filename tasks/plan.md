@@ -59,9 +59,9 @@ Root build files and an empty app, the formatter, the Fluent UI shell, the test 
 Agent deny rules and hooks, the config secret guard and the pre-commit hook, each with its self-tests.
 
 **Checkpoint B**
-- [ ] All three self-test scripts pass
-- [ ] `grep -ri` for the company name, internal hosts and emails over the repository returns nothing
-- [ ] Maintainer review of every copied file before it is committed
+- [x] All three self-test scripts pass
+- [x] `grep -ri` for the company name, internal hosts and emails over the repository returns nothing
+- [x] Maintainer review of every copied file before it is committed
 
 ### Phase 3: Configuration, health and container (tasks 9–12)
 Options and configuration layering, liveness and the self-probe, the emulator test fixture with readiness, then the Dockerfile and the explorer compose overlay.
@@ -126,7 +126,7 @@ The plan is written for one session at a time. If split:
 | R6 | Emulator features the sample config relies on are missing: dead-lettering on expiration, session queues, SQL and correlation rules | Medium | Task 5 starts the emulator with the full config and checks each entity. An unsupported entity is replaced and the spec table updated. | Task 5 | Retired (task 5), with findings: every entity exists with the configured settings (`orders`; `orders-expiring` TTL 10 s with dead-lettering on expiration; `orders-sessions` RequiresSession; topic `events` with `all` ($Default TrueFilter), `high-priority` SqlFilter `priority = 'high'`, `by-subject` CorrelationFilter Label `order-created`). Routing checked by peek: all=3, high-priority=1, by-subject=1. A non-session receive on `orders-sessions` is refused; peek works. Expired messages reach the dead-letter queue with reason `TTLExpiredException` after 35–40 s, not at 10 s (the emulator sweeps periodically). See R13 for admin counts. |
 | R7 | bUnit cannot render Fluent UI v5 components without extra JS interop setup | Low | First component test is in task 13. Fallback: component tests assert on the service calls and view models, rendering is covered by the manual checkpoint. | Task 13 |  |
 | R8 | Emulator plus SQL Server is heavy for GitHub runners | Low | One fixture for the whole integration assembly; the container job reuses the same compose files. | Task 23 |  |
-| R9 | Copied guard scripts carry paths or values from the source repository | High (public repo) | Task 7 and 8 rewrite paths, start `allowed-values.txt` from empty, and checkpoint B greps the tree. Nothing copied is committed before the maintainer has read it. | Checkpoint B |  |
+| R9 | Copied guard scripts carry paths or values from the source repository | High (public repo) | Task 7 and 8 rewrite paths, start `allowed-values.txt` from empty, and checkpoint B greps the tree. Nothing copied is committed before the maintainer has read it. | Checkpoint B | Retired: scrub verified by grep and review; maintainer accepted the copied files: paths rewritten to `src/`/`tests/`, Codex profile renamed `agent-secrets`, fixtures re-made with invented values, `allowed-values.txt` holds only `SAS_KEY_VALUE`; company grep and source-pattern grep over the new files return nothing. |
 | R10 | Pull requests opened by release-please do not trigger CI | Low | Documented in the maintainer setup; closing and reopening the PR triggers it. | Task 25 |  |
 | R12 | The emulator is documented for sequential testing and allows 10 connections; parallel integration tests may be flaky | Medium | One app connection and one test connection per assembly. If tests still interfere, the integration assembly runs its collections sequentially. | Task 11 |  |
 | R11 | Peek and re-send behave differently on the emulator once queues hold real messages (the probe only saw empty queues) | Medium | Task 17 and 22 are test-first against the emulator fixture. | Tasks 17, 22 |  |

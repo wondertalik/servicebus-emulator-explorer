@@ -1,0 +1,9 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "LocalEmulatorShorthand=true",
+    "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
+    "Sample:ApiKey": "",
+    "ServiceBus:ConnectionString": "<SET VIA ENV>"
+  }
+}

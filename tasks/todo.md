@@ -82,7 +82,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 
 ## Phase 2: Guardrails
 
-- [ ] **Task 7: Agent deny rules and hooks**
+- [x] **Task 7: Agent deny rules and hooks**
   - Acceptance:
     - `scripts/agent-hooks/` has `deny-secrets.sh`, `protected-patterns.txt`, `verify-agent-config.sh` and both test scripts, with paths adapted to this repository layout.
     - `.claude/settings.json` (Read deny rules, `dotnet user-secrets` rules, Bash `PreToolUse` hook), `.github/hooks/deny-secrets.json` and `.codex/config.toml` carry every protected pattern; no plugin or marketplace entries from the source repository.
@@ -92,7 +92,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: none. Size: M (copy and adapt)
   - Commit: `agents: secret read guards for coding agents`
 
-- [ ] **Task 8: Config secret guard and pre-commit hook**
+- [x] **Task 8: Config secret guard and pre-commit hook**
   - Acceptance:
     - `scripts/config-guard/` has the check script, `sensitive-leaves.jq`, fixtures and the test script; `allowed-values.txt` contains only the emulator's public `SAS_KEY_VALUE` and neutral placeholders.
     - `.githooks/pre-commit` runs the guard on staged files; `Directory.Build.props` registers `core.hooksPath` on restore outside CI, skippable with `SKIP_GIT_HOOKS=1`.
@@ -103,8 +103,8 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Commit: `build: config secret guard and pre-commit hook`
 
 ### Checkpoint B
-- [ ] All three self-test scripts pass
-- [ ] `grep -ri` over the tree for the company name, internal hosts and emails returns nothing
+- [x] All three self-test scripts pass
+- [x] `grep -ri` over the tree for the company name, internal hosts and emails returns nothing
 - [ ] Maintainer has read every copied file
 
 ---

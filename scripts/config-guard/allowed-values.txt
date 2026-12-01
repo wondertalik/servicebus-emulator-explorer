@@ -1,0 +1,7 @@
+# Allowlist for config-secret-guard (scripts/config-guard/check-config-secrets.sh).
+# One value per line, trailing "# reason" comment. Only emulator keys, documented
+# placeholders and confirmed-fake test values belong here. Never a real credential.
+# Everything from the first '#' on a line is a comment, so a value containing '#' cannot be listed.
+
+# Local emulators (well-known public values from the emulator documentation)
+SAS_KEY_VALUE  # Service Bus emulator shared access key
