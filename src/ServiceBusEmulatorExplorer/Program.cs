@@ -2,6 +2,7 @@ using Microsoft.FluentUI.AspNetCore.Components;
 using ServiceBusEmulatorExplorer.Components;
 using ServiceBusEmulatorExplorer.Configuration;
 using ServiceBusEmulatorExplorer.Health;
+using ServiceBusEmulatorExplorer.Services;
 
 if (SelfProbe.IsRequested(args))
 {
@@ -17,6 +18,8 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 builder.Services.AddFluentUIComponents();
 builder.Services.AddEmulatorClients();
+builder.Services.AddSingleton<IEntityService, EntityService>();
+builder.Services.AddSingleton<IMessageService, MessageService>();
 builder.Services.AddExplorerHealthChecks();
 
 WebApplication app = builder.Build();

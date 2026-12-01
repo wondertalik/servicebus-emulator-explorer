@@ -1,0 +1,43 @@
+using Bunit;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
+using Microsoft.FluentUI.AspNetCore.Components;
+using NSubstitute;
+using ServiceBusEmulatorExplorer.Configuration;
+using ServiceBusEmulatorExplorer.Models;
+using ServiceBusEmulatorExplorer.Services;
+
+namespace ServiceBusEmulatorExplorer.UnitTests;
+
+/// <summary>
+/// bUnit context with Fluent UI and substituted explorer services.
+/// </summary>
+public abstract class ExplorerComponentTest : BunitContext
+{
+    protected ExplorerComponentTest()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        Services.AddFluentUIComponents();
+        Services.AddSingleton(Entities);
+        Services.AddSingleton(Messages);
+        Services.AddSingleton(Health);
+        Services.AddSingleton(Options.Create(new ExplorerOptions
+            { HttpPort = 8080, ReadOnly = false, RefreshSeconds = 1 }));
+        Services.AddSingleton(Options.Create(new EmulatorOptions
+            { Host = "localhost", AmqpPort = 5672, HttpPort = 5300 }));
+        Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns([]);
+        Entities.GetTopicsAsync(Arg.Any<CancellationToken>()).Returns([]);
+        Messages.CountAsync(Arg.Any<EntityAddress>(), Arg.Any<CancellationToken>())
+            .Returns(new MessageCounts(MessageCount.Zero, MessageCount.Zero, MessageCount.Zero));
+        Messages.PeekAsync(Arg.Any<EntityAddress>(), Arg.Any<SubQueueKind>(), Arg.Any<long?>(), Arg.Any<int>(),
+                Arg.Any<CancellationToken>())
+            .Returns([]);
+    }
+
+    protected IEntityService Entities { get; } = Substitute.For<IEntityService>();
+
+    protected IMessageService Messages { get; } = Substitute.For<IMessageService>();
+
+    protected HealthCheckService Health { get; } = Substitute.For<HealthCheckService>();
+}

@@ -1,0 +1,184 @@
+@page "/"
+@implements IDisposable
+@inject IEntityService Entities
+@inject IMessageService Messages
+@inject ILogger<Namespace> Logger
+@inject IOptions<EmulatorOptions> EmulatorSettings
+
+<PageTitle>Namespace</PageTitle>
+
+<h1>Namespace</h1>
+
+<div class="toolbar">
+    <FluentTextInput @bind-Value="_filter" Immediate="true" Placeholder="Filter by name" AriaLabel="Filter by name"/>
+    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="RefreshAsync" Disabled="_loading">Refresh</FluentButton>
+    <AutoRefresh OnRefresh="RefreshAsync"/>
+    @if (_loading)
+    {
+        <FluentSpinner AriaLabel="Loading"/>
+    }
+</div>
+
+@if (_error is not null)
+{
+    <ErrorBar Title="The emulator could not be read" Error="_error"/>
+}
+else
+{
+    <FluentTabs>
+        <FluentTab Id="tab-queues" Header="@($"Queues ({_queues.Count})")">
+            <FluentDataGrid Items="FilteredQueues" TGridItem="QueueRow" ShowHover="true">
+                <EmptyContent>@(_loaded ? "No queues match." : "Loading…")</EmptyContent>
+                <ChildContent>
+                    <TemplateColumn Title="Name" SortBy="QueueSorts.Name" IsDefaultSortColumn="true">
+                        <a href="@($"queues/{Uri.EscapeDataString(context.Queue.Name)}")">@context.Queue.Name</a>
+                    </TemplateColumn>
+                    <PropertyColumn Title="Status" Property="@(row => row.Queue.Status)" Sortable="true"/>
+                    <TemplateColumn Title="Total" SortBy="QueueSorts.Total" Align="DataGridCellAlignment.End">
+                        @Display(context.Counts?.Total)
+                    </TemplateColumn>
+                    <TemplateColumn Title="Active" SortBy="QueueSorts.Active" Align="DataGridCellAlignment.End">
+                        @Display(context.Counts?.Active)
+                    </TemplateColumn>
+                    <TemplateColumn Title="Dead-letter" SortBy="QueueSorts.DeadLetter" Align="DataGridCellAlignment.End">
+                        @Display(context.Counts?.DeadLetter)
+                    </TemplateColumn>
+                    <TemplateColumn Title="Scheduled" SortBy="QueueSorts.Scheduled" Align="DataGridCellAlignment.End">
+                        @Display(context.Counts?.Scheduled)
+                    </TemplateColumn>
+                    <PropertyColumn Title="Max size (MB)" Property="@(row => row.Queue.MaxSizeInMegabytes)" Sortable="true"
+                                    Align="DataGridCellAlignment.End"/>
+                    <PropertyColumn Title="Requires session" Property="@(row => row.Queue.RequiresSession ? "Yes" : "No")"
+                                    Sortable="true"/>
+                </ChildContent>
+            </FluentDataGrid>
+        </FluentTab>
+        <FluentTab Id="tab-topics" Header="@($"Topics ({_topics.Count})")">
+            <FluentDataGrid Items="FilteredTopics" TGridItem="TopicSummary" ShowHover="true">
+                <EmptyContent>@(_loaded ? "No topics match." : "Loading…")</EmptyContent>
+                <ChildContent>
+                    <TemplateColumn Title="Name" SortBy="TopicSorts.Name" IsDefaultSortColumn="true">
+                        <a href="@($"topics/{Uri.EscapeDataString(context.Name)}")">@context.Name</a>
+                    </TemplateColumn>
+                    <PropertyColumn Title="Status" Property="@(topic => topic.Status)" Sortable="true"/>
+                    <PropertyColumn Title="Subscriptions" Property="@(topic => topic.SubscriptionCount)" Sortable="true"
+                                    Align="DataGridCellAlignment.End"/>
+                    <PropertyColumn Title="Max size (MB)" Property="@(topic => topic.MaxSizeInMegabytes)" Sortable="true"
+                                    Align="DataGridCellAlignment.End"/>
+                </ChildContent>
+            </FluentDataGrid>
+        </FluentTab>
+    </FluentTabs>
+}
+
+@code {
+    private readonly CancellationTokenSource _disposed = new();
+    private List<QueueRow> _queues = [];
+    private IReadOnlyList<TopicSummary> _topics = [];
+    private string? _filter;
+    private EmulatorError? _error;
+    private bool _loading;
+    private bool _loaded;
+
+    private IQueryable<QueueRow> FilteredQueues => _queues
+        .Where(row => Matches(row.Queue.Name))
+        .AsQueryable();
+
+    private IQueryable<TopicSummary> FilteredTopics => _topics
+        .Where(topic => Matches(topic.Name))
+        .AsQueryable();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await RefreshAsync();
+        }
+    }
+
+    /// <summary>
+    /// Reloads entities, then counts one entity at a time; a refresh still running is not started again.
+    /// </summary>
+    public Task RefreshAsync()
+    {
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        _loading = true;
+        _error = null;
+        CancellationToken cancellationToken = _disposed.Token;
+        int port = EmulatorSettings.Value.HttpPort;
+        try
+        {
+            IReadOnlyList<QueueSummary> queues = await Entities.GetQueuesAsync(cancellationToken);
+            _queues = queues.Select(queue => new QueueRow(queue, _queues.FirstOrDefault(row => row.Queue.Name == queue.Name)?.Counts)).ToList();
+            _topics = await Entities.GetTopicsAsync(cancellationToken);
+            _loaded = true;
+            StateHasChanged();
+
+            port = EmulatorSettings.Value.AmqpPort;
+            for (int i = 0; i < _queues.Count; i++)
+            {
+                MessageCounts counts = await Messages.CountAsync(EntityAddress.ForQueue(_queues[i].Queue.Name), cancellationToken);
+                _queues[i] = _queues[i] with { Counts = counts };
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Loading the namespace failed");
+            _error = EmulatorErrorText.Describe(exception, EmulatorSettings.Value.Host, port);
+        }
+        finally
+        {
+            _loading = false;
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                StateHasChanged();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+
+    private bool Matches(string name)
+    {
+        return string.IsNullOrWhiteSpace(_filter) || name.Contains(_filter.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string Display(MessageCount? count)
+    {
+        return count?.ToString() ?? "…";
+    }
+
+    private sealed record QueueRow(QueueSummary Queue, MessageCounts? Counts);
+
+    private static class TopicSorts
+    {
+        public static readonly GridSort<TopicSummary> Name = GridSort<TopicSummary>.ByAscending(topic => topic.Name);
+    }
+
+    private static class QueueSorts
+    {
+        public static readonly GridSort<QueueRow> Name = GridSort<QueueRow>.ByAscending(row => row.Queue.Name);
+        public static readonly GridSort<QueueRow> Total = GridSort<QueueRow>.ByAscending(row => row.Counts == null ? -1 : row.Counts.Total.Value);
+        public static readonly GridSort<QueueRow> Active = GridSort<QueueRow>.ByAscending(row => row.Counts == null ? -1 : row.Counts.Active.Value);
+        public static readonly GridSort<QueueRow> DeadLetter = GridSort<QueueRow>.ByAscending(row => row.Counts == null ? -1 : row.Counts.DeadLetter.Value);
+        public static readonly GridSort<QueueRow> Scheduled = GridSort<QueueRow>.ByAscending(row => row.Counts == null ? -1 : row.Counts.Scheduled.Value);
+    }
+
+}

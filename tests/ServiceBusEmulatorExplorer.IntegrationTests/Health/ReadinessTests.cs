@@ -69,7 +69,7 @@ public sealed class ReadinessTests(EmulatorFixture fixture, ITestContextAccessor
             queues.Add(queue.Name);
         }
 
-        queues.ShouldBe(["fixture-queue"]);
+        queues.Order().ShouldBe(EmulatorConfig.QueueNames.Order());
         (await admin.SubscriptionExistsAsync("fixture-topic", "fixture-subscription", cancellationToken)).Value
             .ShouldBeTrue();
     }

@@ -9,19 +9,31 @@ namespace ServiceBusEmulatorExplorer.Configuration;
 /// </summary>
 public static class ServiceBusClientExtensions
 {
+    // A local emulator answers fast or not at all: fail within seconds instead of the SDK's minute-long default.
+    private const int MaxRetries = 1;
+
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+
     public static IServiceCollection AddEmulatorClients(this IServiceCollection services)
     {
         services.AddSingleton(provider =>
         {
             EmulatorOptions emulator = provider.GetRequiredService<IOptions<EmulatorOptions>>().Value;
-            return new ServiceBusAdministrationClient(EmulatorConnectionStrings.Admin(emulator));
+            ServiceBusAdministrationClientOptions adminOptions = new();
+            adminOptions.Retry.MaxRetries = MaxRetries;
+            adminOptions.Retry.NetworkTimeout = Timeout;
+            return new ServiceBusAdministrationClient(EmulatorConnectionStrings.Admin(emulator), adminOptions);
         });
         services.AddSingleton(provider =>
         {
             EmulatorOptions emulator = provider.GetRequiredService<IOptions<EmulatorOptions>>().Value;
             return new ServiceBusClient(
                 EmulatorConnectionStrings.Amqp(emulator),
-                new ServiceBusClientOptions { TransportType = ServiceBusTransportType.AmqpTcp });
+                new ServiceBusClientOptions
+                {
+                    TransportType = ServiceBusTransportType.AmqpTcp,
+                    RetryOptions = new ServiceBusRetryOptions { MaxRetries = MaxRetries, TryTimeout = Timeout }
+                });
         });
         return services;
     }

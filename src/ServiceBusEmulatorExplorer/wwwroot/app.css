@@ -20,3 +20,128 @@ h1:focus {
 .fluent-layout-item[area="content"] {
     padding: 1rem 1.5rem;
 }
+
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-block: 0.5rem 1rem;
+}
+
+.rules {
+    border-collapse: collapse;
+    width: 100%;
+}
+
+.rules th,
+.rules td {
+    text-align: start;
+    padding: 0.25rem 0.75rem 0.25rem 0;
+    vertical-align: top;
+}
+
+.header-spacer {
+    flex: 1;
+}
+
+.connection-badge {
+    margin-inline-end: 1rem;
+    cursor: help;
+}
+
+.explorer-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+}
+
+@media (min-width: 1100px) {
+    .explorer-layout.with-detail {
+        grid-template-columns: minmax(0, 3fr) minmax(22rem, 2fr);
+    }
+}
+
+.explorer-messages {
+    min-width: 0;
+}
+
+.grid-scroll {
+    overflow-x: auto;
+}
+
+.link-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--colorBrandForegroundLink, #115ea3);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+h2 {
+    margin-block-start: 1.5rem;
+}
+
+.message-detail {
+    min-width: 0;
+}
+
+.message-detail h2 {
+    font-size: 1.25rem;
+    margin: 0;
+}
+
+.message-detail h3 {
+    font-size: 1rem;
+    margin-block: 1.25rem 0.5rem;
+}
+
+.message-detail-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.message-body {
+    max-height: 32rem;
+    overflow: auto;
+    padding: 0.75rem;
+    border: 1px solid var(--colorNeutralStroke1, #d1d1d1);
+    border-radius: 4px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 0.85rem;
+}
+
+.message-body[data-kind="Binary"] {
+    white-space: pre;
+}
+
+.body-meta {
+    margin-block: 0 0.5rem;
+    color: var(--colorNeutralForeground3, #616161);
+}
+
+.properties {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.25rem 1rem;
+    margin: 0;
+}
+
+.properties dt {
+    font-weight: 600;
+}
+
+.properties dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.selected-message {
+    font-weight: 700;
+    text-decoration: underline;
+}
