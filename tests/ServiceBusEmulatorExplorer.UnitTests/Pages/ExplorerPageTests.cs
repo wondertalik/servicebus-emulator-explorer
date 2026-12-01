@@ -1,6 +1,7 @@
 using Bunit;
 using Microsoft.FluentUI.AspNetCore.Components;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using ServiceBusEmulatorExplorer.Components.Pages;
 using ServiceBusEmulatorExplorer.Components.Shared;
 using ServiceBusEmulatorExplorer.Models;
@@ -89,6 +90,75 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
             page.FindComponents<MessageDetailPanel>().ShouldBeEmpty();
             SequenceNumbers(page.FindComponents<MessageGrid>()[0]).ShouldBe(["40"]);
         });
+    }
+
+    [Fact]
+    public void Changing_the_queue_in_the_route_loads_the_new_queue_properties()
+    {
+        EntityAddress invoices = EntityAddress.ForQueue("invoices");
+        Entities.GetPropertiesAsync(Queue, Arg.Any<CancellationToken>()).Returns(Properties(TimeSpan.FromSeconds(30)));
+        Entities.GetPropertiesAsync(invoices, Arg.Any<CancellationToken>())
+            .Returns(Properties(TimeSpan.FromMinutes(5)));
+        IRenderedComponent<Explorer> page =
+            Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, "orders"));
+        page.WaitForAssertion(() => LockDuration(page).ShouldBe("00:00:30"));
+
+        page.Render(parameters => parameters.Add(explorer => explorer.QueueName, "invoices"));
+
+        page.WaitForAssertion(() => LockDuration(page).ShouldBe("00:05:00"));
+        Entities.Received(1).GetPropertiesAsync(invoices, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void Properties_that_cannot_be_read_leave_the_messages_grid_working()
+    {
+        Entities.GetPropertiesAsync(Queue, Arg.Any<CancellationToken>())
+            .ThrowsAsync(new HttpRequestException("Connection refused"));
+        Messages.PeekAsync(Queue, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()).Returns([Summary(7)]);
+
+        IRenderedComponent<Explorer> page =
+            Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, "orders"));
+
+        page.WaitForAssertion(() =>
+        {
+            page.FindComponent<EntityPropertiesSection>().FindComponent<ErrorBar>().Instance.Error.Summary
+                .ShouldBe("The emulator did not answer at localhost:5300.");
+            SequenceNumbers(page.FindComponents<MessageGrid>()[0]).ShouldBe(["7"]);
+        });
+    }
+
+    [Fact]
+    public async Task Explorer_reads_the_entity_once_and_gives_its_default_time_to_live_to_the_detail_panel()
+    {
+        Entities.GetPropertiesAsync(Queue, Arg.Any<CancellationToken>()).Returns(Properties(TimeSpan.FromMinutes(1)));
+        Messages.PeekAsync(Queue, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(7), Summary(8)]);
+        IRenderedComponent<Explorer> page =
+            Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, "orders"));
+        page.WaitForAssertion(() => SequenceNumbers(page.FindComponents<MessageGrid>()[0]).ShouldBe(["7", "8"]));
+
+        await page.InvokeAsync(() => page.Find("button[title='Show message 7']").Click());
+        await page.InvokeAsync(() => page.Find("button[title='Show message 8']").Click());
+
+        page.WaitForAssertion(() =>
+            page.FindComponent<MessageDetailPanel>().Instance.EntityDefaultTimeToLive.ShouldBe(TimeSpan.FromHours(1)));
+        await Entities.Received(1).GetPropertiesAsync(Queue, Arg.Any<CancellationToken>());
+    }
+
+    private static EntityProperties Properties(TimeSpan lockDuration)
+    {
+        return new EntityProperties
+        {
+            Kind = EntityKind.Queue, Status = "Active", LockDuration = lockDuration, MaxDeliveryCount = 10,
+            DefaultMessageTimeToLive = TimeSpan.FromHours(1), DeadLetteringOnMessageExpiration = false,
+            RequiresSession = false
+        };
+    }
+
+    private static string LockDuration(IRenderedComponent<Explorer> page)
+    {
+        return page.FindAll(".entity-properties dl.properties dt").Single(term => term.TextContent == "Lock duration")
+            .NextElementSibling!.TextContent;
     }
 
     [Fact]

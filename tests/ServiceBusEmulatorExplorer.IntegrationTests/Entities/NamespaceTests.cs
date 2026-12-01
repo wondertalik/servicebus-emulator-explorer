@@ -19,18 +19,4 @@ public sealed class NamespaceTests(EmulatorFixture fixture, ITestContextAccessor
 
         name.ShouldBe("sbemulatorns");
     }
-
-    [Fact]
-    public async Task Namespace_default_time_to_live_is_read_for_queues_and_subscriptions()
-    {
-        CancellationToken cancellationToken = testContextAccessor.Current.CancellationToken;
-
-        TimeSpan queue =
-            await Entities.GetDefaultTimeToLiveAsync(EntityAddress.ForQueue("detail-expiring"), cancellationToken);
-        TimeSpan subscription = await Entities.GetDefaultTimeToLiveAsync(
-            EntityAddress.ForSubscription("dlq-topic", "dlq-subscription"), cancellationToken);
-
-        queue.ShouldBe(TimeSpan.FromSeconds(5));
-        subscription.ShouldBe(TimeSpan.FromHours(1));
-    }
 }

@@ -1,3 +1,4 @@
+using Azure.Messaging.ServiceBus;
 using Azure.Messaging.ServiceBus.Administration;
 using ServiceBusEmulatorExplorer.Models;
 
@@ -84,17 +85,65 @@ public sealed class EntityService(ServiceBusAdministrationClient admin, ILogger<
         return properties.Name;
     }
 
-    public async Task<TimeSpan> GetDefaultTimeToLiveAsync(EntityAddress entity, CancellationToken cancellationToken)
+    public async Task<EntityProperties> GetPropertiesAsync(EntityAddress entity, CancellationToken cancellationToken)
     {
         if (entity.Subscription is { } subscription)
         {
             SubscriptionProperties properties =
                 await admin.GetSubscriptionAsync(entity.QueueOrTopic, subscription, cancellationToken);
-            return properties.DefaultMessageTimeToLive;
+            return new EntityProperties
+            {
+                Kind = EntityKind.Subscription,
+                Status = properties.Status.ToString(),
+                LockDuration = properties.LockDuration,
+                MaxDeliveryCount = properties.MaxDeliveryCount,
+                DefaultMessageTimeToLive = properties.DefaultMessageTimeToLive,
+                DeadLetteringOnMessageExpiration = properties.DeadLetteringOnMessageExpiration,
+                RequiresSession = properties.RequiresSession,
+                ForwardTo = NullIfEmpty(properties.ForwardTo),
+                ForwardDeadLetteredMessagesTo = NullIfEmpty(properties.ForwardDeadLetteredMessagesTo)
+            };
         }
 
         QueueProperties queue = await admin.GetQueueAsync(entity.QueueOrTopic, cancellationToken);
-        return queue.DefaultMessageTimeToLive;
+        return new EntityProperties
+        {
+            Kind = EntityKind.Queue,
+            Status = queue.Status.ToString(),
+            LockDuration = queue.LockDuration,
+            MaxDeliveryCount = queue.MaxDeliveryCount,
+            DefaultMessageTimeToLive = queue.DefaultMessageTimeToLive,
+            DeadLetteringOnMessageExpiration = queue.DeadLetteringOnMessageExpiration,
+            RequiresSession = queue.RequiresSession,
+            ForwardTo = NullIfEmpty(queue.ForwardTo),
+            ForwardDeadLetteredMessagesTo = NullIfEmpty(queue.ForwardDeadLetteredMessagesTo),
+            MaxSizeInMegabytes = queue.MaxSizeInMegabytes,
+            RequiresDuplicateDetection = queue.RequiresDuplicateDetection,
+            DuplicateDetectionHistoryTimeWindow = queue.DuplicateDetectionHistoryTimeWindow
+        };
+    }
+
+    public async Task<EntityProperties?> GetTopicPropertiesAsync(string topic, CancellationToken cancellationToken)
+    {
+        TopicProperties properties;
+        try
+        {
+            properties = await admin.GetTopicAsync(topic, cancellationToken);
+        }
+        catch (ServiceBusException exception) when (exception.Reason == ServiceBusFailureReason.MessagingEntityNotFound)
+        {
+            return null;
+        }
+
+        return new EntityProperties
+        {
+            Kind = EntityKind.Topic,
+            Status = properties.Status.ToString(),
+            DefaultMessageTimeToLive = properties.DefaultMessageTimeToLive,
+            MaxSizeInMegabytes = properties.MaxSizeInMegabytes,
+            RequiresDuplicateDetection = properties.RequiresDuplicateDetection,
+            DuplicateDetectionHistoryTimeWindow = properties.DuplicateDetectionHistoryTimeWindow
+        };
     }
 
     public async Task<bool> GetRequiresSessionAsync(EntityAddress entity, CancellationToken cancellationToken)
@@ -108,6 +157,11 @@ public sealed class EntityService(ServiceBusAdministrationClient admin, ILogger<
 
         QueueProperties queue = await admin.GetQueueAsync(entity.QueueOrTopic, cancellationToken);
         return queue.RequiresSession;
+    }
+
+    private static string? NullIfEmpty(string? value)
+    {
+        return string.IsNullOrEmpty(value) ? null : value;
     }
 
     private static RuleSummary ToSummary(RuleProperties rule)

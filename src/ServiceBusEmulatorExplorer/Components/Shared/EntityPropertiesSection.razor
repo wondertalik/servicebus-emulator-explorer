@@ -1,0 +1,101 @@
+@using System.Globalization
+
+<FluentAccordion Class="entity-properties">
+    <FluentAccordionItem Header="@Header">
+        <p class="properties-note">
+            What the emulator reports through its admin API. This can differ from the emulator's config file: for
+            example, it reports the duplicate detection window as 00:10:00 whatever the file says.
+        </p>
+        @if (Error is not null)
+        {
+            <ErrorBar Title="The properties could not be read" Error="Error"/>
+        }
+        else if (Properties is null)
+        {
+            <FluentSpinner AriaLabel="Loading the properties"/>
+        }
+        else
+        {
+            <dl class="properties">
+                @foreach ((string name, string value) in Rows(Properties))
+                {
+                    <dt>@name</dt>
+                    <dd>@value</dd>
+                }
+            </dl>
+        }
+    </FluentAccordionItem>
+</FluentAccordion>
+
+@code {
+
+    /// <summary>
+    /// The entity's settings; null while they load.
+    /// </summary>
+    [Parameter]
+    public EntityProperties? Properties { get; set; }
+
+    /// <summary>
+    /// Set when reading them failed; the rest of the page keeps working.
+    /// </summary>
+    [Parameter]
+    public EmulatorError? Error { get; set; }
+
+    private string Header => Error is not null
+        ? "Properties (could not be read)"
+        : Properties is null
+            ? "Properties (loading…)"
+            : "Properties";
+
+    /// <summary>
+    /// The fields of the entity's kind, in a fixed order; empty forward targets show as a dash.
+    /// </summary>
+    public static IReadOnlyList<(string Name, string Value)> Rows(EntityProperties properties)
+    {
+        List<(string, string)> rows = [("Status", properties.Status)];
+        if (properties.Kind != EntityKind.Topic)
+        {
+            rows.Add(("Lock duration", Span(properties.LockDuration)));
+            rows.Add(("Max delivery count", properties.MaxDeliveryCount?.ToString(CultureInfo.InvariantCulture) ?? "—"));
+        }
+
+        rows.Add(("Default message time to live", Span(properties.DefaultMessageTimeToLive)));
+        if (properties.Kind != EntityKind.Topic)
+        {
+            rows.Add(("Dead-lettering on message expiration", YesNo(properties.DeadLetteringOnMessageExpiration)));
+            rows.Add(("Requires session", YesNo(properties.RequiresSession)));
+            rows.Add(("Forward to", properties.ForwardTo ?? "—"));
+            rows.Add(("Forward dead-lettered messages to", properties.ForwardDeadLetteredMessagesTo ?? "—"));
+        }
+
+        if (properties.Kind != EntityKind.Subscription)
+        {
+            rows.Add(("Max size (MB)", properties.MaxSizeInMegabytes?.ToString(CultureInfo.InvariantCulture) ?? "—"));
+            rows.Add(("Requires duplicate detection", YesNo(properties.RequiresDuplicateDetection)));
+            rows.Add(("Duplicate detection history window", Span(properties.DuplicateDetectionHistoryTimeWindow)));
+        }
+
+        return rows;
+    }
+
+    private static string Span(TimeSpan? span)
+    {
+        return span switch
+        {
+            null => "—",
+            { } value when value == TimeSpan.MaxValue => "Not set",
+            { } value => value.ToString("c", CultureInfo.InvariantCulture)
+        };
+    }
+
+    private static string YesNo(bool? value)
+    {
+        return value switch
+        {
+            true => "Yes",
+            false => "No",
+            null => "—"
+        };
+    }
+
+}

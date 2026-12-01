@@ -19,6 +19,8 @@
 }
 else
 {
+    <EntityPropertiesSection Properties="_properties" Error="_propertiesError"/>
+
     <div class="toolbar">
         <FluentButton Appearance="ButtonAppearance.Primary" OnClick="RefreshAsync" Disabled="_loading">Refresh</FluentButton>
         <AutoRefresh OnRefresh="RefreshAsync"/>
@@ -131,6 +133,8 @@ else
     private bool _loaded;
     private bool _rendered;
     private string? _loadedTopic;
+    private EntityProperties? _properties;
+    private EmulatorError? _propertiesError;
     private bool _showSend;
     private string? _sent;
 
@@ -180,9 +184,11 @@ else
     /// <summary>
     /// Forgets the previous topic, including a load still running for it, and loads the current one.
     /// </summary>
-    private Task StartTopicAsync()
+    private async Task StartTopicAsync()
     {
         _loadedTopic = TopicName;
+        _properties = null;
+        _propertiesError = null;
         _showSend = false;
         _sent = null;
         _topicLoad.Cancel();
@@ -193,7 +199,36 @@ else
         _loaded = false;
         _error = null;
         _loading = false;
-        return LoadAsync();
+        Task properties = LoadPropertiesAsync(TopicName, _topicLoad.Token);
+        await LoadAsync();
+        await properties;
+    }
+
+    /// <summary>
+    /// Runs alongside the subscriptions; a failure shows in the Properties section only.
+    /// </summary>
+    private async Task LoadPropertiesAsync(string topic, CancellationToken cancellationToken)
+    {
+        try
+        {
+            EntityProperties? properties = await Entities.GetTopicPropertiesAsync(topic, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            _properties = properties;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Reading the properties of topic {Topic} failed", topic);
+            _propertiesError =
+                EmulatorErrorText.Describe(exception, EmulatorSettings.Value.Host, EmulatorSettings.Value.HttpPort);
+        }
+
+        if (!cancellationToken.IsCancellationRequested)
+        {
+            StateHasChanged();
+        }
     }
 
     private async Task LoadAsync()

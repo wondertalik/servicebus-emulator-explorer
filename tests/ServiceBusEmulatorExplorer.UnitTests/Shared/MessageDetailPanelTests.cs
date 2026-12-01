@@ -79,9 +79,7 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
             TimeToLive = TimeSpan.MaxValue,
             ExpiresAt = DateTimeOffset.MaxValue
         });
-        Entities.GetDefaultTimeToLiveAsync(Queue, Arg.Any<CancellationToken>()).Returns(TimeSpan.FromMinutes(30));
-
-        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel(entityDefault: TimeSpan.FromMinutes(30));
 
         panel.WaitForAssertion(() =>
         {
@@ -93,17 +91,14 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
     }
 
     [Fact]
-    public void MessageDetail_without_its_own_time_to_live_names_the_entity_default_when_it_cannot_be_read()
+    public void MessageDetail_without_its_own_time_to_live_names_the_entity_default_when_it_is_not_known()
     {
         DetailReturns(Detail(BinaryData.FromString("x")) with
         {
             TimeToLive = TimeSpan.MaxValue,
             ExpiresAt = DateTimeOffset.MaxValue
         });
-        Entities.GetDefaultTimeToLiveAsync(Queue, Arg.Any<CancellationToken>())
-            .ThrowsAsync(new HttpRequestException("Connection refused"));
-
-        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel(entityDefault: null);
 
         panel.WaitForAssertion(() =>
         {
@@ -137,12 +132,15 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
         panel.WaitForAssertion(() => panel.Markup.ShouldContain("The message is no longer there"));
     }
 
-    private IRenderedComponent<MessageDetailPanel> RenderPanel(SubQueueKind subQueue = SubQueueKind.Main)
+    private IRenderedComponent<MessageDetailPanel> RenderPanel(
+        SubQueueKind subQueue = SubQueueKind.Main,
+        TimeSpan? entityDefault = null)
     {
         return Render<MessageDetailPanel>(parameters => parameters
             .Add(component => component.Entity, Queue)
             .Add(component => component.SubQueue, subQueue)
-            .Add(component => component.SequenceNumber, 42L));
+            .Add(component => component.SequenceNumber, 42L)
+            .Add(component => component.EntityDefaultTimeToLive, entityDefault));
     }
 
     private void DetailReturns(MessageDetail detail)

@@ -1,7 +1,6 @@
 @using System.Globalization
 @implements IDisposable
 @inject IMessageService Messages
-@inject IEntityService Entities
 @inject ILogger<MessageDetailPanel> Logger
 @inject IOptions<EmulatorOptions> EmulatorSettings
 
@@ -51,7 +50,7 @@
 
         <h3>System properties</h3>
         <dl class="properties">
-            @foreach ((string name, string? value) in SystemProperties(_detail, _entityDefaultTimeToLive))
+            @foreach ((string name, string? value) in SystemProperties(_detail, EntityDefaultTimeToLive))
             {
                 <dt>@name</dt>
                 <dd>@(value ?? "—")</dd>
@@ -79,7 +78,6 @@
 @code {
     private CancellationTokenSource _loadCancellation = new();
     private MessageDetail? _detail;
-    private TimeSpan? _entityDefaultTimeToLive;
     private FormattedBody? _body;
     private bool _loading;
     private EmulatorError? _error;
@@ -92,6 +90,12 @@
     [Parameter] public long SequenceNumber { get; set; }
 
     [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>
+    /// The entity's default time to live, which applies to a message without its own; null when not known.
+    /// </summary>
+    [Parameter]
+    public TimeSpan? EntityDefaultTimeToLive { get; set; }
 
     private string BodyDescription => _body!.Kind switch
     {
@@ -121,9 +125,6 @@
         {
             _detail = await Messages.GetDetailAsync(Entity, SubQueue, SequenceNumber, cancellationToken);
             _body = _detail is null ? null : BodyFormatter.Format(_detail.Body.ToMemory(), false);
-            _entityDefaultTimeToLive = _detail?.TimeToLive == TimeSpan.MaxValue
-                ? await ReadEntityDefaultTimeToLiveAsync(cancellationToken)
-                : null;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -148,22 +149,6 @@
     private void ShowAll()
     {
         _body = BodyFormatter.Format(_detail!.Body.ToMemory(), true);
-    }
-
-    /// <summary>
-    /// The entity's default time to live applies to a message without its own; null when it cannot be read.
-    /// </summary>
-    private async Task<TimeSpan?> ReadEntityDefaultTimeToLiveAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await Entities.GetDefaultTimeToLiveAsync(Entity, cancellationToken);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            Logger.LogDebug(exception, "Reading the default time to live of {Entity} failed", Entity);
-            return null;
-        }
     }
 
     private static IEnumerable<(string Name, string? Value)> SystemProperties(MessageDetail detail, TimeSpan? entityDefault)

@@ -22,9 +22,14 @@ public interface IEntityService
     Task<string> GetNamespaceNameAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Default time to live of a queue or subscription: what applies to a message without its own.
+    /// A queue's or subscription's settings, from one admin call.
     /// </summary>
-    Task<TimeSpan> GetDefaultTimeToLiveAsync(EntityAddress entity, CancellationToken cancellationToken);
+    Task<EntityProperties> GetPropertiesAsync(EntityAddress entity, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// A topic's settings, from one admin call; null when the topic does not exist.
+    /// </summary>
+    Task<EntityProperties?> GetTopicPropertiesAsync(string topic, CancellationToken cancellationToken);
 
     /// <summary>
     /// Whether a queue or subscription only allows session-aware receives.

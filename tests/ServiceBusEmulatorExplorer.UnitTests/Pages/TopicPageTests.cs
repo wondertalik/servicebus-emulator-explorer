@@ -85,6 +85,36 @@ public sealed class TopicPageTests : ExplorerComponentTest
     }
 
     [Fact]
+    public void Changing_the_topic_in_the_route_loads_the_new_topic_properties()
+    {
+        Entities.GetTopicPropertiesAsync("events", Arg.Any<CancellationToken>()).Returns(TopicProperties(100));
+        Entities.GetTopicPropertiesAsync("audit", Arg.Any<CancellationToken>()).Returns(TopicProperties(500));
+        IRenderedComponent<Topic>
+            page = Render<Topic>(parameters => parameters.Add(topic => topic.TopicName, "events"));
+        page.WaitForAssertion(() => MaxSize(page).ShouldBe("100"));
+
+        page.Render(parameters => parameters.Add(topic => topic.TopicName, "audit"));
+
+        page.WaitForAssertion(() => MaxSize(page).ShouldBe("500"));
+    }
+
+    private static EntityProperties TopicProperties(long maxSize)
+    {
+        return new EntityProperties
+        {
+            Kind = EntityKind.Topic, Status = "Active", DefaultMessageTimeToLive = TimeSpan.FromHours(1),
+            MaxSizeInMegabytes = maxSize, RequiresDuplicateDetection = false,
+            DuplicateDetectionHistoryTimeWindow = TimeSpan.FromMinutes(10)
+        };
+    }
+
+    private static string MaxSize(IRenderedComponent<Topic> page)
+    {
+        return page.FindAll(".entity-properties dl.properties dt").Single(term => term.TextContent == "Max size (MB)")
+            .NextElementSibling!.TextContent;
+    }
+
+    [Fact]
     public void Unknown_topic_shows_not_found_with_a_link_back()
     {
         Entities.GetSubscriptionsAsync("missing", Arg.Any<CancellationToken>())

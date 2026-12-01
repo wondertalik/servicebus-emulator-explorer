@@ -265,7 +265,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 21. Size: M
   - Commit: `feat: re-send dead-lettered messages`
 
-- [ ] **Task 22a: Entity properties section**
+- [x] **Task 22a: Entity properties section**
   - Acceptance:
     - The queue explorer, the subscription explorer and the topic page show a read-only Properties section from the admin API: queue and subscription: status, lock duration, max delivery count, default message time to live, dead-lettering on message expiration, requires session, forward to, forward dead-lettered messages to; queue and topic: max size (MB), requires duplicate detection, duplicate detection history window.
     - Durations use the same format as the message detail panel (`00:01:00`); empty forward targets show as a dash; the section states that it shows what the emulator reports, which can differ from its config file.

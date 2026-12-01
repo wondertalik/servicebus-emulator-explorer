@@ -24,6 +24,8 @@
 </p>
 <h1>@(SubscriptionName ?? QueueName)</h1>
 
+<EntityPropertiesSection Properties="_properties" Error="_propertiesError"/>
+
 @if (!Guard.ReadOnly)
 {
     <div class="toolbar">
@@ -81,7 +83,7 @@
     @if (_selected is { } selected)
     {
         <MessageDetailPanel Entity="Entity" SubQueue="selected.SubQueue" SequenceNumber="selected.SequenceNumber"
-                            OnClose="CloseDetail"/>
+                            EntityDefaultTimeToLive="_properties?.DefaultMessageTimeToLive" OnClose="CloseDetail"/>
     }
 </div>
 
@@ -151,6 +153,8 @@
     private MessageGrid? _deadLetterGrid;
     private IReadOnlyCollection<long> _checked = [];
     private bool? _requiresSession;
+    private EntityProperties? _properties;
+    private EmulatorError? _propertiesError;
     private bool _showSend;
     private SubQueueKind? _confirmPurge;
     private bool _confirmResend;
@@ -197,31 +201,37 @@
         _activeTab = "tab-messages";
         _checked = [];
         _requiresSession = null;
+        _properties = null;
+        _propertiesError = null;
         _showSend = false;
         _confirmPurge = null;
         _confirmResend = false;
         _busy = false;
         ClearActionResult();
-        await ReadRequiresSessionAsync(Entity, _entityWork.Token);
+        await LoadPropertiesAsync(Entity, _entityWork.Token);
     }
 
     /// <summary>
-    /// Until this is known, purge and re-send stay disabled; a session entity keeps them disabled.
+    /// One admin call gives the Properties section, whether the entity requires sessions (purge and re-send stay
+    /// disabled until it is known) and the default time to live the detail panel shows.
     /// </summary>
-    private async Task ReadRequiresSessionAsync(EntityAddress entity, CancellationToken cancellationToken)
+    private async Task LoadPropertiesAsync(EntityAddress entity, CancellationToken cancellationToken)
     {
         try
         {
-            bool requiresSession = await Entities.GetRequiresSessionAsync(entity, cancellationToken);
+            EntityProperties properties = await Entities.GetPropertiesAsync(entity, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            _requiresSession = requiresSession;
+            _properties = properties;
+            _requiresSession = properties.RequiresSession;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
         catch (Exception exception)
         {
-            Logger.LogDebug(exception, "Reading whether {Entity} requires sessions failed", entity);
+            Logger.LogWarning(exception, "Reading the properties of {Entity} failed", entity);
+            _propertiesError =
+                EmulatorErrorText.Describe(exception, EmulatorSettings.Value.Host, EmulatorSettings.Value.HttpPort);
         }
     }
 

@@ -30,8 +30,17 @@ public abstract class ExplorerComponentTest : BunitContext
         Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns([]);
         Entities.GetTopicsAsync(Arg.Any<CancellationToken>()).Returns([]);
         Entities.GetNamespaceNameAsync(Arg.Any<CancellationToken>()).Returns("sbemulatorns");
-        Entities.GetDefaultTimeToLiveAsync(Arg.Any<EntityAddress>(), Arg.Any<CancellationToken>())
-            .Returns(TimeSpan.FromHours(1));
+        Entities.GetPropertiesAsync(Arg.Any<EntityAddress>(), Arg.Any<CancellationToken>())
+            .Returns(new EntityProperties
+            {
+                Kind = EntityKind.Queue,
+                Status = "Active",
+                DefaultMessageTimeToLive = TimeSpan.FromHours(1),
+                RequiresSession = false
+            });
+        Entities.GetTopicPropertiesAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new EntityProperties
+                { Kind = EntityKind.Topic, Status = "Active", DefaultMessageTimeToLive = TimeSpan.FromHours(1) });
         Messages.CountAsync(Arg.Any<EntityAddress>(), Arg.Any<CancellationToken>())
             .Returns(new MessageCounts(MessageCount.Zero, MessageCount.Zero, MessageCount.Zero));
         Messages.PeekAsync(Arg.Any<EntityAddress>(), Arg.Any<SubQueueKind>(), Arg.Any<long?>(), Arg.Any<int>(),

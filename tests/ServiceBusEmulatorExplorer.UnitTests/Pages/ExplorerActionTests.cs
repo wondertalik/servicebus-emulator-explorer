@@ -75,7 +75,11 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
     [Fact]
     public void Session_entity_disables_purge_and_resend_and_says_why()
     {
-        Entities.GetRequiresSessionAsync(Orders, Arg.Any<CancellationToken>()).Returns(true);
+        Entities.GetPropertiesAsync(Orders, Arg.Any<CancellationToken>()).Returns(new EntityProperties
+        {
+            Kind = EntityKind.Queue, Status = "Active", DefaultMessageTimeToLive = TimeSpan.FromHours(1),
+            RequiresSession = true
+        });
         Messages.PeekAsync(Orders, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
             .Returns([Summary(3)]);
 
