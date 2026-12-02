@@ -2,6 +2,7 @@ using System.Reflection;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.AspNetCore;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 using ServiceBusEmulatorExplorer.Configuration;
 
 namespace ServiceBusEmulatorExplorer.Mcp;
@@ -37,7 +38,12 @@ public static class McpEndpoint
                 transport.SessionMode = HttpServerSessionMode.Stateless)
             .WithRequestFilters(filters => filters.AddCallToolFilter(ToolErrorFilter.Create))
             .WithTools<EntityTools>()
-            .WithTools<MessageTools>();
+            .WithTools<MessageTools>()
+            .WithTools<WriteTools>();
+        // In read-only mode the server never knows the write tools: they are taken out of its tool collection
+        // when its options are built, from the validated settings, before any request is served.
+        services.AddOptions<McpServerOptions>().PostConfigure<IOptions<ExplorerOptions>>((mcp, explorer) =>
+            RemoveWriteToolsWhenReadOnly(mcp, explorer.Value));
         services.AddMcpLogCap();
         services.AddSingleton<McpRequestGuard>();
         return services;
@@ -66,6 +72,25 @@ public static class McpEndpoint
                 statusCode: StatusCodes.Status405MethodNotAllowed);
         }).AddEndpointFilter<McpRequestGuard>();
         return app;
+    }
+
+    /// <summary>
+    /// Takes the write tools out of the server's tool collection when the explorer runs read-only.
+    /// </summary>
+    public static void RemoveWriteToolsWhenReadOnly(McpServerOptions mcp, ExplorerOptions explorer)
+    {
+        if (!explorer.ReadOnly || mcp.ToolCollection is null)
+        {
+            return;
+        }
+
+        foreach (string name in WriteTools.Names)
+        {
+            if (mcp.ToolCollection.TryGetPrimitive(name, out McpServerTool? tool))
+            {
+                mcp.ToolCollection.Remove(tool);
+            }
+        }
     }
 
     private static string ReadReleaseVersion()

@@ -45,7 +45,7 @@ public interface IMessageService
     /// <summary>
     /// Sends one message to a queue or topic, or schedules it when it has a scheduled time.
     /// </summary>
-    Task SendAsync(SendTarget target, OutgoingMessage message, CancellationToken cancellationToken);
+    Task<SentMessage> SendAsync(SendTarget target, OutgoingMessage message, CancellationToken cancellationToken);
 
     /// <summary>
     /// Receives and completes messages in batches until the sub-queue is empty; on cancellation it stops and

@@ -426,7 +426,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
 
 ### Phase 8b: Write tools
 
-- [ ] **Task 32: Write tools switch and `send_message`**
+- [x] **Task 32: Write tools switch and `send_message`**
   - Acceptance:
     - `WriteTools` is registered only when `Explorer:ReadOnly` is false. In read-only mode the tool list has exactly the two read tools, and a direct call of a write tool is the protocol error "Unknown tool".
     - `send_message` (not read-only, not destructive, not idempotent, closed world) takes `queue` or `topic`, `body` and the optional fields from the spec, and returns the message ID and, for a scheduled message, the sequence number.

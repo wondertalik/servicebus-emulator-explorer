@@ -43,6 +43,18 @@ public sealed class McpToolAnnotationsTests
         annotations.IdempotentHint.ShouldBe(true);
     }
 
+    [Theory]
+    [InlineData("send_message", false, false, false)]
+    public void Write_tool_hints_follow_the_spec(string name, bool readOnly, bool destructive, bool idempotent)
+    {
+        ToolAnnotations annotations = RegisteredTools().Single(tool => tool.Name == name).Annotations!;
+
+        annotations.ReadOnlyHint.ShouldBe(readOnly);
+        annotations.DestructiveHint.ShouldBe(destructive);
+        annotations.IdempotentHint.ShouldBe(idempotent);
+        annotations.OpenWorldHint.ShouldBe(false);
+    }
+
     private static IReadOnlyList<Tool> RegisteredTools()
     {
         ServiceCollection services = new();

@@ -28,14 +28,14 @@ public sealed class McpEndpointTests(ITestContextAccessor testContextAccessor)
     private CancellationToken CancellationToken => testContextAccessor.Current.CancellationToken;
 
     [Fact]
-    public async Task McpEndpoint_on_connects_and_lists_the_read_tools_with_the_server_identity()
+    public async Task McpEndpoint_on_connects_and_lists_the_tools_with_the_server_identity()
     {
         await using WebApplicationFactory<Program> factory = ExplorerFactory.Create(Enabled);
 
         await using McpTestClient mcp = await McpTestClient.ConnectAsync(factory, CancellationToken);
 
         (await mcp.Client.ListToolsAsync(cancellationToken: CancellationToken)).Select(tool => tool.Name)
-            .ShouldBe(McpTools.ReadToolNames, ignoreOrder: true);
+            .ShouldBe(McpTools.AllToolNames, ignoreOrder: true);
         Implementation server = mcp.Client.ServerInfo.ShouldNotBeNull();
         server.Name.ShouldBe("servicebus-emulator-explorer");
         server.Version.ShouldBe(ReleaseVersion());

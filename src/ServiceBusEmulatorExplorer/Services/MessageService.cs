@@ -140,7 +140,8 @@ public sealed class MessageService(
         return message is not null && message.SequenceNumber == sequenceNumber ? ToDetail(message) : null;
     }
 
-    public async Task SendAsync(SendTarget target, OutgoingMessage message, CancellationToken cancellationToken)
+    public async Task<SentMessage> SendAsync(SendTarget target, OutgoingMessage message,
+        CancellationToken cancellationToken)
     {
         await guard.EnsureCanSendAsync(target, message, cancellationToken);
         ServiceBusMessage outgoing = new(message.Body)
@@ -148,12 +149,10 @@ public sealed class MessageService(
             ContentType = NullIfEmpty(message.ContentType),
             Subject = NullIfEmpty(message.Subject),
             CorrelationId = NullIfEmpty(message.CorrelationId),
-            SessionId = NullIfEmpty(message.SessionId)
+            SessionId = NullIfEmpty(message.SessionId),
+            // Set here when not given, so the caller learns the ID the message was sent with.
+            MessageId = NullIfEmpty(message.MessageId) ?? Guid.NewGuid().ToString()
         };
-        if (NullIfEmpty(message.MessageId) is { } messageId)
-        {
-            outgoing.MessageId = messageId;
-        }
 
         if (message.TimeToLive is { } timeToLive)
         {
@@ -166,18 +165,19 @@ public sealed class MessageService(
         }
 
         await using ServiceBusSender sender = client.CreateSender(target.Name);
+        // The message ID is not logged: an agent can use it later to select a dead letter.
         if (message.ScheduledEnqueueTime is { } scheduled)
         {
             long sequenceNumber = await sender.ScheduleMessageAsync(outgoing, scheduled, cancellationToken);
             logger.LogInformation("Scheduled message {SequenceNumber} on {Target} for {Scheduled}", sequenceNumber,
                 target,
                 scheduled);
+            return new SentMessage(outgoing.MessageId, sequenceNumber);
         }
-        else
-        {
-            await sender.SendMessageAsync(outgoing, cancellationToken);
-            logger.LogInformation("Sent message {MessageId} to {Target}", outgoing.MessageId, target);
-        }
+
+        await sender.SendMessageAsync(outgoing, cancellationToken);
+        logger.LogInformation("Sent a message to {Target}", target);
+        return new SentMessage(outgoing.MessageId, null);
     }
 
     public async Task<PurgeResult> PurgeAsync(

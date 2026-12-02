@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using ServiceBusEmulatorExplorer.Models;
 
 namespace ServiceBusEmulatorExplorer.Mcp;
@@ -54,6 +56,75 @@ public static class ToolArguments
 
         throw new ToolArgumentException(nameof(queue),
             "Give the entity: queue, or topic together with subscription. list_entities shows the names.");
+    }
+
+    /// <summary>
+    /// Where a message is sent: <c>queue</c> or <c>topic</c>, exactly one.
+    /// </summary>
+    public static SendTarget Target(string? queue, string? topic)
+    {
+        string? queueName = Name(nameof(queue), queue);
+        string? topicName = Name(nameof(topic), topic);
+        return (queueName, topicName) switch
+        {
+            ({ } name, null) => SendTarget.Queue(name),
+            (null, { } name) => SendTarget.Topic(name),
+            (null, null) => throw new ToolArgumentException(nameof(queue),
+                "Give queue or topic to send to. list_entities shows the names."),
+            _ => throw new ToolArgumentException(nameof(queue), "Give either queue or topic, not both.")
+        };
+    }
+
+    /// <summary>
+    /// A value the tool cannot work without. The value itself never appears in the message.
+    /// </summary>
+    public static string Required(string argument, string? value, string hint)
+    {
+        return value ?? throw new ToolArgumentException(argument, $"{argument} is required: {hint}");
+    }
+
+    /// <summary>
+    /// An optional UTC time in ISO 8601, such as <c>2026-12-02T10:30:00Z</c>.
+    /// </summary>
+    public static DateTimeOffset? UtcTime(string argument, string? value)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        return DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTimeOffset time)
+            ? time
+            : throw new ToolArgumentException(argument,
+                $"{argument} must be a UTC time in ISO 8601, for example 2026-12-02T10:30:00Z.");
+    }
+
+    /// <summary>
+    /// Application properties: string values, or numbers and booleans, which are sent as their text.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> Properties(string argument,
+        IReadOnlyDictionary<string, JsonElement>? properties)
+    {
+        Dictionary<string, string> result = [];
+        foreach ((string key, JsonElement value) in properties ?? new Dictionary<string, JsonElement>())
+        {
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                throw new ToolArgumentException(argument, $"{argument} names must not be empty.");
+            }
+
+            result[key] = value.ValueKind switch
+            {
+                JsonValueKind.String => value.GetString()!,
+                JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => value.GetRawText(),
+                // The key is named; the value is not repeated.
+                _ => throw new ToolArgumentException(argument,
+                    $"{argument} value of \"{key}\" must be a string, number or boolean.")
+            };
+        }
+
+        return result;
     }
 
     /// <summary>

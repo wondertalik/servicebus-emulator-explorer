@@ -115,9 +115,10 @@ public sealed class WriteGuard(IOptions<ExplorerOptions> explorer, IEntityServic
             }
             catch (JsonException exception)
             {
+                // Position only: the parser's own message can quote the body.
                 throw new WriteRefusedException(
                     WriteRefusal.InvalidJson,
-                    $"The body is not valid JSON ({exception.Message}). Fix it or change the content type.");
+                    $"The body is not valid JSON (line {exception.LineNumber + 1}, byte {exception.BytePositionInLine + 1}). Fix it or change the content type.");
             }
         }
     }

@@ -1,0 +1,137 @@
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using ModelContextProtocol.Server;
+using NSubstitute;
+using ServiceBusEmulatorExplorer.Mcp;
+using ServiceBusEmulatorExplorer.Mcp.Models;
+using ServiceBusEmulatorExplorer.Models;
+using ServiceBusEmulatorExplorer.Services;
+
+namespace ServiceBusEmulatorExplorer.UnitTests.Mcp;
+
+public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
+{
+    private readonly IMessageService _messages = Substitute.For<IMessageService>();
+
+    private CancellationToken CancellationToken => testContextAccessor.Current.CancellationToken;
+
+    [Theory]
+    [InlineData(false, new[] { "list_entities", "peek_messages", "send_message" })]
+    [InlineData(true, new[] { "list_entities", "peek_messages" })]
+    public void McpReadOnly_server_options_hold_the_write_tools_only_when_not_read_only(bool readOnly,
+        string[] expected)
+    {
+        ServiceCollection services = new();
+        services.AddLogging();
+        services.AddSingleton(Options.Create(TestOptions.Explorer(readOnly)));
+        services.AddExplorerMcp();
+        using ServiceProvider provider = services.BuildServiceProvider();
+
+        McpServerOptions options = provider.GetRequiredService<IOptions<McpServerOptions>>().Value;
+
+        options.ToolCollection.ShouldNotBeNull().PrimitiveNames.ShouldBe(expected, ignoreOrder: true);
+    }
+
+    [Fact]
+    public void Write_tool_names_come_from_the_attributes()
+    {
+        WriteTools.Names.ShouldContain("send_message");
+    }
+
+    [Fact]
+    public async Task SendMessage_maps_every_argument_onto_the_outgoing_message()
+    {
+        OutgoingMessage? captured = null;
+        _messages.SendAsync(SendTarget.Queue("orders"), Arg.Do<OutgoingMessage>(message => captured = message),
+            Arg.Any<CancellationToken>()).Returns(new SentMessage("m-1", 42));
+
+        SendResult result = await Tools().SendMessageAsync(
+            queue: "orders", body: "{}", subject: "s", messageId: "m-1", correlationId: "c", sessionId: "cart-1",
+            applicationProperties: Properties("""{"text":"a","number":2.5,"flag":false}"""),
+            timeToLiveSeconds: 90, scheduledEnqueueTimeUtc: "2026-12-02T10:30:00+01:00",
+            cancellationToken: CancellationToken);
+
+        captured.ShouldNotBeNull();
+        captured.Body.ShouldBe("{}");
+        captured.ContentType.ShouldBe("application/json");
+        (captured.Subject, captured.MessageId, captured.CorrelationId, captured.SessionId)
+            .ShouldBe(("s", "m-1", "c", "cart-1"));
+        captured.ApplicationProperties.ShouldBe(new Dictionary<string, string>
+        {
+            ["text"] = "a", ["number"] = "2.5", ["flag"] = "false"
+        });
+        captured.TimeToLive.ShouldBe(TimeSpan.FromSeconds(90));
+        captured.ScheduledEnqueueTime.ShouldBe(new DateTimeOffset(2026, 12, 2, 9, 30, 0, TimeSpan.Zero));
+        result.ShouldBe(new SendResult("queue orders", "m-1", 42, captured.ScheduledEnqueueTime));
+    }
+
+    [Fact]
+    public async Task SendMessage_to_a_topic_keeps_a_given_content_type()
+    {
+        OutgoingMessage? captured = null;
+        _messages.SendAsync(SendTarget.Topic("events"), Arg.Do<OutgoingMessage>(message => captured = message),
+            Arg.Any<CancellationToken>()).Returns(new SentMessage("generated", null));
+
+        SendResult result = await Tools().SendMessageAsync(topic: "events", body: "hello", contentType: "text/plain",
+            cancellationToken: CancellationToken);
+
+        captured!.ContentType.ShouldBe("text/plain");
+        captured.TimeToLive.ShouldBeNull();
+        result.ShouldBe(new SendResult("topic events", "generated", null, null));
+    }
+
+    [Theory]
+    [InlineData(null, null, "{}", "queue", "Give queue or topic to send to. list_entities shows the names.")]
+    [InlineData("orders", "events", "{}", "queue", "Give either queue or topic, not both.")]
+    [InlineData("orders", null, null, "body", "body is required: the message body as text.")]
+    public async Task SendMessage_validates_its_arguments_before_calling_the_service(string? queue, string? topic,
+        string? body, string argument, string message)
+    {
+        ToolArgumentException exception = await Should.ThrowAsync<ToolArgumentException>(() =>
+            Tools().SendMessageAsync(queue: queue, topic: topic, body: body, cancellationToken: CancellationToken));
+
+        (exception.Argument, exception.Message).ShouldBe((argument, message));
+        await _messages.DidNotReceive().SendAsync(Arg.Any<SendTarget>(), Arg.Any<OutgoingMessage>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("2026-12-02T10:30:00Z")]
+    [InlineData("2026-12-02 10:30:00")]
+    public void UtcTime_reads_iso_times_as_utc(string value)
+    {
+        ToolArguments.UtcTime("scheduledEnqueueTimeUtc", value)
+            .ShouldBe(new DateTimeOffset(2026, 12, 2, 10, 30, 0, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public void Properties_refuse_objects_and_arrays_naming_only_the_key()
+    {
+        ToolArgumentException exception = Should.Throw<ToolArgumentException>(() =>
+            ToolArguments.Properties("applicationProperties", Properties("""{"list":["secret-value"]}""")));
+
+        exception.Message.ShouldBe("applicationProperties value of \"list\" must be a string, number or boolean.");
+        exception.Message.ShouldNotContain("secret-value");
+    }
+
+    [Fact]
+    public void Invalid_json_refusal_gives_the_position_and_never_quotes_the_body()
+    {
+        WriteRefusedException refused = Should.Throw<WriteRefusedException>(() =>
+            WriteGuard.Validate(new OutgoingMessage { Body = "{\"a\": secretvalue}" }));
+
+        refused.Message.ShouldBe("The body is not valid JSON (line 1, byte 7). Fix it or change the content type.");
+    }
+
+    private WriteTools Tools()
+    {
+        return new WriteTools(_messages, NullLogger<WriteTools>.Instance);
+    }
+
+    private static IReadOnlyDictionary<string, JsonElement> Properties(string json)
+    {
+        return JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json)!;
+    }
+}

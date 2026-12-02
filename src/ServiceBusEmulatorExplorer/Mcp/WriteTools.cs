@@ -1,0 +1,78 @@
+using System.ComponentModel;
+using System.Reflection;
+using System.Text.Json;
+using ModelContextProtocol.Server;
+using ServiceBusEmulatorExplorer.Mcp.Models;
+using ServiceBusEmulatorExplorer.Models;
+using ServiceBusEmulatorExplorer.Services;
+
+namespace ServiceBusEmulatorExplorer.Mcp;
+
+/// <summary>
+/// The tools that change data. They exist only when the explorer is not in read-only mode, and every write still
+/// passes <see cref="WriteGuard"/> in the service.
+/// </summary>
+[McpServerToolType]
+public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> logger)
+{
+    /// <summary>
+    /// Names of the tools in this class, from their attributes.
+    /// </summary>
+    public static IReadOnlyList<string> Names { get; } =
+    [
+        .. typeof(WriteTools).GetMethods()
+            .Select(method => method.GetCustomAttribute<McpServerToolAttribute>()?.Name)
+            .OfType<string>()
+    ];
+
+    [McpServerTool(Name = "send_message", Title = "Send a message", ReadOnly = false, Destructive = false,
+        Idempotent = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description(
+        "Sends one message to a queue or topic on the local Service Bus emulator. A message sent to a topic reaches " +
+        "every subscription whose rules match. Checked before sending, as in the explorer's UI: at most 256 KB, a " +
+        "time to live of at most 1 hour, a valid JSON body when the content type is JSON, and a session ID for a " +
+        "session-enabled queue. Returns the message ID (generated when not given), and the sequence number of a " +
+        "scheduled message. Calling it twice sends two messages. This server works on the local emulator only.")]
+    public async Task<SendResult> SendMessageAsync(
+        [Description("Queue name. Give this or topic.")]
+        string? queue = null,
+        [Description("Topic name. Give this or queue.")]
+        string? topic = null,
+        [Description("The message body as text. Required.")]
+        string? body = null,
+        [Description("Content type. Default application/json, which requires a valid JSON body.")]
+        string? contentType = null,
+        [Description("Subject (label).")] string? subject = null,
+        [Description("Message ID. Default: a new GUID.")]
+        string? messageId = null,
+        [Description("Correlation ID.")] string? correlationId = null,
+        [Description("Session ID; required by a session-enabled queue.")]
+        string? sessionId = null,
+        [Description("Application properties: names with string values (numbers and booleans are sent as text).")]
+        IReadOnlyDictionary<string, JsonElement>? applicationProperties = null,
+        [Description("Time to live in seconds, at most 3600. Default: the entity's.")]
+        int? timeToLiveSeconds = null,
+        [Description("Schedule the message for this UTC time (ISO 8601, for example 2026-12-02T10:30:00Z).")]
+        string? scheduledEnqueueTimeUtc = null,
+        CancellationToken cancellationToken = default)
+    {
+        SendTarget target = ToolArguments.Target(queue, topic);
+        OutgoingMessage message = new()
+        {
+            Body = ToolArguments.Required(nameof(body), body, "the message body as text."),
+            ContentType = contentType ?? OutgoingMessage.DefaultContentType,
+            Subject = subject,
+            MessageId = messageId,
+            CorrelationId = correlationId,
+            SessionId = sessionId,
+            ApplicationProperties = ToolArguments.Properties(nameof(applicationProperties), applicationProperties),
+            TimeToLive = timeToLiveSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null,
+            ScheduledEnqueueTime = ToolArguments.UtcTime(nameof(scheduledEnqueueTimeUtc), scheduledEnqueueTimeUtc)
+        };
+
+        SentMessage sent = await messages.SendAsync(target, message, cancellationToken);
+        logger.LogInformation("Tool send_message: sent to {Target}, scheduled {Scheduled}", target,
+            message.ScheduledEnqueueTime is not null);
+        return new SendResult(target.ToString(), sent.MessageId, sent.SequenceNumber, message.ScheduledEnqueueTime);
+    }
+}
