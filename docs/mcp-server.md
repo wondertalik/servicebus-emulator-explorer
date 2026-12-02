@@ -193,7 +193,7 @@ Result: `entity`, `target` (where the copies went), `resent` (the number of copi
 |---|---|
 | `resent` | The copy was sent and the dead letter removed |
 | `resentOriginalKept` | The copy was sent, but the dead letter could not be removed, or the copy could not be verified: it may now be on the entity and still in the dead-letter queue |
-| `failed` | Nothing was sent; the dead letter stays |
+| `failed` | Nothing was sent and the dead letter stays, with the cause in `error`. The one exception: when handling the message failed unexpectedly, `error` says that it is not known how far it got and to check the queue and the dead-letter queue before re-sending |
 | `notFound` | The dead letter is no longer in the dead-letter queue: the call did not receive it, and a peek at its sequence number did not find it either |
 | `notProcessed` | Nothing was sent for this message. Either the call was stopped or stopped on an error before it, or the message could not be received although it is still dead-lettered (locked by another receiver, or the call took longer than the message locks); `error` says which. Call again to re-send it |
 | `droppedAsDuplicate` | The copy kept its ID and was not seen on the queue within 10 seconds; the dead letter stays |

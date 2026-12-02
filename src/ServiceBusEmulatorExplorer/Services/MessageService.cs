@@ -39,6 +39,9 @@ public sealed class MessageService(
     /// </summary>
     private static readonly TimeSpan MessageStepTimeout = TimeSpan.FromSeconds(30);
 
+    private const string NoOutcomeText =
+        "No outcome was recorded for this message. Check the queue and the dead-letter queue before re-sending it.";
+
     public async Task<MessageCounts> CountAsync(EntityAddress entity, CancellationToken cancellationToken)
     {
         long active = 0;
@@ -351,7 +354,7 @@ public sealed class MessageService(
             // read to the end, or a message comes round again (its lock expired while the pass was running).
             bool wrapped = false;
             DateTimeOffset lastProgress = DateTimeOffset.UtcNow;
-            while (wanted.Count > 0 && !wrapped && !cancelled)
+            while (wanted.Count > 0 && !wrapped && !cancelled && error is null)
             {
                 IReadOnlyList<ServiceBusReceivedMessage> batch =
                     await receiver.ReceiveMessagesAsync(batchSize, ReceiveWait, cancellationToken);
@@ -378,10 +381,33 @@ public sealed class MessageService(
                         wrapped = true;
                         toRelease.Add(message);
                     }
-                    else if (!cancelled && wanted.Remove(message.SequenceNumber))
+                    else if (error is null && !cancelled && wanted.Remove(message.SequenceNumber))
                     {
-                        ResendOutcome outcome = await ResendOneAsync(receiver, sender, message, newMessageIds,
-                            verifyKeptId ? entity : null);
+                        ResendOutcome outcome;
+                        try
+                        {
+                            outcome = await ResendOneAsync(receiver, sender, message, newMessageIds,
+                                verifyKeptId ? entity : null);
+                        }
+                        catch (Exception exception)
+                        {
+                            // Not one of the failures a message's handling expects, so nothing is known about how
+                            // far it got. The pass stops; the message keeps its outcome and is released at the end.
+                            // Only the exception's type is used: its text is not known to be free of content.
+                            string kind = exception.GetType().Name;
+                            logger.LogWarning(
+                                "Handling message {SequenceNumber} of {Entity} failed unexpectedly with {ExceptionType}; the re-send stops",
+                                message.SequenceNumber, entity, kind);
+                            outcomes[message.SequenceNumber] = new ResendOutcome(message.SequenceNumber,
+                                ResendStatus.Failed,
+                                $"Handling this message failed unexpectedly ({kind}), so it is not known whether its " +
+                                "copy was sent or the dead letter removed. Check the queue and the dead-letter " +
+                                "queue before re-sending it.");
+                            toRelease.Add(message);
+                            error = $"unexpected {kind} while handling message {message.SequenceNumber}";
+                            continue;
+                        }
+
                         outcomes[message.SequenceNumber] = outcome;
                         logger.LogDebug("Re-send from {Entity}: message {SequenceNumber} handled, {Handled} so far",
                             entity, message.SequenceNumber, outcomes.Count);
@@ -425,7 +451,14 @@ public sealed class MessageService(
             outcomes[outcome.SequenceNumber] = outcome;
         }
 
-        ResendResult result = new([.. sequenceNumbers.Distinct().Select(sequence => outcomes[sequence])], cancelled,
+        // Every selected message has an outcome by now; the fallback only keeps a gap from costing the others.
+        ResendResult result = new(
+            [
+                .. sequenceNumbers.Distinct().Select(sequence => outcomes.GetValueOrDefault(sequence)
+                                                                 ?? new ResendOutcome(sequence,
+                                                                     ResendStatus.NotProcessed, NoOutcomeText))
+            ],
+            cancelled,
             error);
         logger.LogInformation(
             "Re-sent {Resent} of {Selected} dead-lettered messages from {Entity}; {Released} released{Outcome}",

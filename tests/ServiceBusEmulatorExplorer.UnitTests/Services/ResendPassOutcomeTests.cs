@@ -1,4 +1,5 @@
 using Azure.Messaging.ServiceBus;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -196,6 +197,33 @@ public sealed class ResendPassOutcomeTests
         result.Error.ShouldNotBeNull().ShouldContain("Peek failed");
     }
 
+    /// <summary>
+    /// Nothing the client does can be made to throw outside the handling of one message, so the logger does: the
+    /// warning about the second message's failed send throws, which escapes that handling.
+    /// </summary>
+    [Fact]
+    public async Task Resend_keeps_the_outcomes_when_handling_one_message_throws_unexpectedly()
+    {
+        const string marker = "unexpected-marker-4e1b";
+        DeadLetters(3, 4, 5);
+        _perReceive = 1;
+        _sender.SendMessageAsync(Arg.Is<ServiceBusMessage>(message => message.MessageId == "order-4"),
+                Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ServiceBusException("Quota exceeded", ServiceBusFailureReason.QuotaExceeded));
+        ThrowingLogger logger = new(text => text.StartsWith("Re-sending message 4 failed"), marker);
+
+        ResendResult result = await Service(logger).ResendDeadLettersAsync(Orders, [3, 4, 5], CancellationToken);
+
+        Statuses(result).ShouldBe(
+            [(3L, ResendStatus.Resent), (4L, ResendStatus.Failed), (5L, ResendStatus.NotProcessed)]);
+        result.Outcomes[1].Error.ShouldNotBeNull().ShouldContain("check the queue");
+        result.Outcomes[1].Error.ShouldNotBeNull().ShouldNotContain(marker);
+        result.Error.ShouldNotBeNull().ShouldNotContain(marker);
+        // Nothing stays locked: the message that could not be handled was released with the rest.
+        _receivable.Select(message => message.SequenceNumber).ShouldBe([4L, 5L]);
+        _deadLetters.Keys.ShouldBe([4L, 5L]);
+    }
+
     [Fact]
     public async Task Resend_that_fails_before_anything_was_handled_still_throws()
     {
@@ -345,9 +373,35 @@ public sealed class ResendPassOutcomeTests
             MessageIdMode.Keep, CancellationToken);
     }
 
-    private MessageService Service()
+    private MessageService Service(ILogger<MessageService>? logger = null)
     {
         WriteGuard guard = new(Options.Create(TestOptions.Explorer()), _entities);
-        return new MessageService(_client, guard, _entities, NullLogger<MessageService>.Instance);
+        return new MessageService(_client, guard, _entities, logger ?? NullLogger<MessageService>.Instance);
+    }
+
+    /// <summary>
+    /// Throws when it is asked to write a matching entry.
+    /// </summary>
+    private sealed class ThrowingLogger(Func<string, bool> matches, string exceptionMessage) : ILogger<MessageService>
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull
+        {
+            return null;
+        }
+
+        public bool IsEnabled(LogLevel logLevel)
+        {
+            return true;
+        }
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (matches(formatter(state, exception)))
+            {
+                throw new InvalidOperationException(exceptionMessage);
+            }
+        }
     }
 }
