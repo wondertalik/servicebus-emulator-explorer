@@ -1,4 +1,7 @@
 using Bunit;
+using Bunit.TestDoubles;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
@@ -181,6 +184,67 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
     }
 
     [Fact]
+    public void The_dead_letter_url_opens_the_dead_letter_tab()
+    {
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders/dead-letter");
+
+        page.FindComponent<FluentTabs>().Instance.ActiveTabId.ShouldBe("tab-dead-letter");
+    }
+
+    [Fact]
+    public void The_url_without_a_suffix_opens_the_messages_tab()
+    {
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders");
+
+        page.FindComponent<FluentTabs>().Instance.ActiveTabId.ShouldBe("tab-messages");
+    }
+
+    [Fact]
+    public async Task Switching_the_tab_changes_the_address_with_a_history_entry()
+    {
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        IRenderedComponent<Explorer> page = RenderAt("topics/events/subscriptions/all");
+
+        await SwitchTabAsync(page, "tab-dead-letter");
+        navigation.Uri.ShouldEndWith("/topics/events/subscriptions/all/dead-letter");
+        navigation.History.First().Options.ReplaceHistoryEntry.ShouldBeFalse();
+
+        await SwitchTabAsync(page, "tab-messages");
+        navigation.Uri.ShouldEndWith("/topics/events/subscriptions/all");
+    }
+
+    [Fact]
+    public void Back_and_forward_switch_the_tab()
+    {
+        NavigationManager navigation = Services.GetRequiredService<NavigationManager>();
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders");
+
+        navigation.NavigateTo("queues/orders/dead-letter");
+        page.WaitForAssertion(() =>
+            page.FindComponent<FluentTabs>().Instance.ActiveTabId.ShouldBe("tab-dead-letter"));
+        navigation.NavigateTo("queues/orders");
+
+        page.WaitForAssertion(() => page.FindComponent<FluentTabs>().Instance.ActiveTabId.ShouldBe("tab-messages"));
+    }
+
+    [Fact]
+    public async Task Checked_messages_and_loaded_pages_stay_across_a_tab_switch()
+    {
+        Messages.PeekAsync(Queue, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(3), Summary(4)]);
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders/dead-letter");
+        page.WaitForAssertion(() => page.FindAll("input.select-message").Count.ShouldBe(2));
+        await page.InvokeAsync(() => page.Find("input[aria-label='Select message 4']").Change(true));
+
+        await SwitchTabAsync(page, "tab-messages");
+        await SwitchTabAsync(page, "tab-dead-letter");
+
+        page.Find("input[aria-label='Select message 4']").HasAttribute("checked").ShouldBeTrue();
+        page.Markup.ShouldContain("Re-send selected (1)");
+        await Messages.Received(1).PeekAsync(Queue, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public void Queue_breadcrumb_links_to_the_queues_list()
     {
         IRenderedComponent<Explorer> page =
@@ -199,6 +263,26 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
 
         page.FindAll(".breadcrumbs a").Select(link => (link.GetAttribute("href"), link.TextContent))
             .ShouldBe([("topics", "Topics"), ("topics/events", "events")]);
+    }
+
+    /// <summary>
+    /// Renders the explorer as the router would for the URL: the address first, then the route's parameters.
+    /// </summary>
+    private IRenderedComponent<Explorer> RenderAt(string url)
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo(url);
+        string[] segments = url.Split('/').Select(Uri.UnescapeDataString).ToArray();
+        return segments[0] == "queues"
+            ? Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, segments[1]))
+            : Render<Explorer>(parameters => parameters
+                .Add(explorer => explorer.TopicName, segments[1])
+                .Add(explorer => explorer.SubscriptionName, segments[3]));
+    }
+
+    private static Task SwitchTabAsync(IRenderedComponent<Explorer> page, string tab)
+    {
+        IRenderedComponent<FluentTabs> tabs = page.FindComponent<FluentTabs>();
+        return page.InvokeAsync(() => tabs.Instance.ActiveTabIdChanged.InvokeAsync(tab));
     }
 
     private static string[] SequenceNumbers(IRenderedComponent<MessageGrid> grid)

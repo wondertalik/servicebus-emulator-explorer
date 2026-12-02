@@ -1,3 +1,5 @@
+using ServiceBusEmulatorExplorer.Models;
+
 namespace ServiceBusEmulatorExplorer.Components;
 
 /// <summary>
@@ -25,4 +27,33 @@ public static class Hrefs
     {
         return $"topics/{Uri.EscapeDataString(topic)}/subscriptions/{Uri.EscapeDataString(subscription)}";
     }
+
+    /// <summary>
+    /// The explorer of a queue or subscription, on its Messages tab or its Dead-letter tab.
+    /// </summary>
+    public static string Explorer(EntityAddress entity, bool deadLetter = false)
+    {
+        string href = entity.Subscription is { } subscription
+            ? Subscription(entity.QueueOrTopic, subscription)
+            : Queue(entity.QueueOrTopic);
+        return deadLetter ? $"{href}/{DeadLetterSegment}" : href;
+    }
+
+    /// <summary>
+    /// Whether a base-relative path is an explorer URL of a Dead-letter tab. Names are escaped single segments, so
+    /// the number of segments tells the tab suffix from an entity called dead-letter.
+    /// </summary>
+    public static bool IsDeadLetterTab(string relativePath)
+    {
+        int end = relativePath.IndexOfAny(['?', '#']);
+        string[] segments = (end < 0 ? relativePath : relativePath[..end]).Split('/');
+        return segments[^1] == DeadLetterSegment && segments switch
+        {
+            ["queues", _, _] => true,
+            ["topics", _, "subscriptions", _, _] => true,
+            _ => false
+        };
+    }
+
+    private const string DeadLetterSegment = "dead-letter";
 }

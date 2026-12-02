@@ -12,8 +12,10 @@ public sealed class AppStartsTests(ITestContextAccessor testContextAccessor) : I
     [InlineData("/queues")]
     [InlineData("/topics")]
     [InlineData("/queues/orders")]
+    [InlineData("/queues/orders/dead-letter")]
     [InlineData("/topics/events")]
     [InlineData("/topics/events/subscriptions/all")]
+    [InlineData("/topics/events/subscriptions/all/dead-letter")]
     public async Task Page_returns_200(string path)
     {
         CancellationToken cancellationToken = testContextAccessor.Current.CancellationToken;

@@ -552,7 +552,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
 
 ### Phase 9b: URLs and count links
 
-- [ ] **Task 41: The explorer's tab in the path**
+- [x] **Task 41: The explorer's tab in the path**
   - Acceptance:
     - `/queues/{queue}/dead-letter` and `/topics/{topic}/subscriptions/{subscription}/dead-letter` open the Dead-letter tab; the URLs without the suffix open Messages.
     - Switching the tab changes the address and adds a history entry; Back and Forward switch the tab. Both grids keep their loaded page and checked messages across a tab switch (R23, or its fallback agreed with the maintainer).
