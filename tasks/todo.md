@@ -353,7 +353,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 - [ ] Image pulls without login, both platforms (waits for the release)
 - [ ] README compose snippet works on a machine with only Docker (verified with the local image tagged as the published name; the real pull waits for the release)
 
-## Release 1.0.1: re-send on entities with duplicate detection
+## Fix after 1.0.0: re-send on entities with duplicate detection (ships in 1.1.0; release 1.0.1 was not published)
 
 - [x] **Fix: re-sent copies get a new message ID on entities with duplicate detection** (issue #4)
   - Acceptance:
@@ -377,7 +377,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Acceptance:
     - `ModelContextProtocol.AspNetCore` 2.4.0 is in `Directory.Packages.props`; lock files regenerated; the Docker image still builds with the locked restore and reports healthy.
     - `Explorer:McpEnabled` / `EXPLORER_MCP_ENABLED` (default `false`) follows the existing settings pattern: options record, validator, flat variable, `appsettings.json`, README table row and its test.
-    - With the setting on, `POST /mcp` is served by the SDK in stateless mode (set explicitly), GET and DELETE answer 405, the legacy SSE endpoints are off, and the server identifies itself as `servicebus-emulator-explorer` with the release version. With it off, `/mcp` answers 404 and everything else behaves as in 1.0.1.
+    - With the setting on, `POST /mcp` is served by the SDK in stateless mode (set explicitly), GET and DELETE answer 405, the legacy SSE endpoints are off, and the server identifies itself as `servicebus-emulator-explorer` with the release version. With it off, `/mcp` answers 404 and everything else behaves as before phase 8.
     - The `ModelContextProtocol.*` log categories never log below Debug, even when configuration sets the exact category to Trace.
   - Verify: `dotnet test --filter "FullyQualifiedName~McpEndpoint"` (integration with the SDK client over `WebApplicationFactory`: on → connects and lists zero tools; off → 404; a client pinned to 2026-07-28 and one pinned to 2025-06-18 both connect; unit: the log cap with the category configured as Trace); `docker build` plus `docker inspect` health. Records R14, R20 and R21.
   - Files: `Directory.Packages.props`, three `packages.lock.json`, `src/.../Configuration/ExplorerOptions.cs`, `ExplorerSettings.cs`, `OptionsValidators.cs`, `appsettings.json`, `src/.../Mcp/McpEndpoint.cs`, `Program.cs`, `README.md` (table row), `Unit/Configuration/*`, `Unit/Mcp/McpLoggingTests.cs`, `Integration/Mcp/McpEndpointTests.cs`, `Integration/Fixtures/McpTestClient.cs`
@@ -419,7 +419,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Commit: `feat: peek_messages tool`
 
 #### Checkpoint H: read-only MCP server
-- [x] MCP tests green from a fresh clone; inspection clean; endpoint off equals 1.0.1 (except that every method on `/mcp` now answers 404)
+- [x] MCP tests green from a fresh clone; inspection clean; endpoint off equals the state before phase 8 (except that every method on `/mcp` now answers 404)
 - [x] R14, R16, R17, R19, R20 and R21 recorded in `plan.md`
 - [ ] A real agent (Claude Code) registered against the local stack lists entities and reads a dead letter's reason and body; R15 recorded
 - [ ] Maintainer review
@@ -451,7 +451,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
     - `IMessageService` gains a re-send by selector: `messageId`, `sequenceNumber`, or `bodyField` with `bodyValue` (dot-separated path into a JSON body, compared as a string). The existing re-send by sequence numbers, used by the UI, runs on the same code.
     - No match: `resent` 0, `notFound` true and `scanned`. Several matches without `allMatches`: nothing is re-sent, and the result lists the matching sequence numbers and says how to proceed. With `allMatches`: all are re-sent.
     - Every message received but not selected is released before the call returns; a second call right after finds nothing locked.
-    - `resend_dead_letter` (not read-only, not destructive, not idempotent, closed world) exposes this with exactly one selector required, uses the automatic message ID rule from 1.0.1, and returns per-message outcomes with the UI's statuses and the new ID where one was given. From a subscription the copy goes to the topic; the description says so.
+    - `resend_dead_letter` (not read-only, not destructive, not idempotent, closed world) exposes this with exactly one selector required, uses the automatic message ID rule of the re-send fix, and returns per-message outcomes with the UI's statuses and the new ID where one was given. From a subscription the copy goes to the topic; the description says so.
     - Selector values and body content never reach a log or an exception message.
   - Verify: `dotnet test --filter "FullyQualifiedName~ResendDeadLetter|FullyQualifiedName~DeadLetterSelector"` (written first; integration: each selector kind, a nested body field, no match with the scanned count, several matches with and without `allMatches`, from a subscription with two subscriptions receiving, a failed send through a substituted sender leaves the original, a second call right after succeeds, session entity refused; unit: path matching against non-JSON, missing fields, numbers and booleans, selector validation).
   - Files: `src/.../Services/IMessageService.cs`, `MessageService.cs`, `Services/DeadLetterSelector.cs`, `Models/WriteResults.cs`, `Mcp/WriteTools.cs`, `Mcp/Models/ResendToolResult.cs`, `Unit/Services/*`, `Unit/Mcp/*`, `Integration/Mcp/ResendDeadLetterTests.cs`, `Integration/emulator-config.json`
@@ -463,7 +463,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
     - `newMessageId` has three states: not given (automatic, as in task 34), true (always a new ID, original kept in `OriginalMessageId`), false (keep the ID).
     - False on a queue with duplicate detection: the original is completed only after the copy was seen on the queue by a peek within 10 seconds; otherwise it stays dead-lettered and the outcome says the broker dropped the copy as a duplicate and names `newMessageId`. False on a topic with duplicate detection is refused with that explanation. False elsewhere keeps the ID as before.
     - The result says which mode was applied and returns the old and the new ID.
-    - The UI keeps the automatic mode; its behaviour and tests from 1.0.1 are unchanged.
+    - The UI keeps the automatic mode; its behaviour and tests from the re-send fix are unchanged.
   - Verify: `dotnet test --filter "FullyQualifiedName~ResendMessageId"` (written first; integration on entities with a 20-second window: automatic arrives under a new ID; false inside the window leaves the original and reports the drop; false after the window re-sends with the original ID; true on an entity without detection gives a new ID; false on the detection topic is refused; cancellation through the MCP client keeps the started message consistent). Records R18 and the re-send part of R22.
   - Files: `src/.../Services/MessageService.cs`, `Services/ResendCopy.cs`, `Models/WriteResults.cs`, `Mcp/WriteTools.cs`, `Unit/Services/*`, `Integration/Mcp/ResendMessageIdTests.cs`, `Integration/emulator-config.json`
   - Depends: 34. Size: M.
@@ -478,7 +478,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
 
 ### Phase 8c: Documentation and container check
 
-- [ ] **Task 36: Compose pass-through and documentation**
+- [x] **Task 36: Compose pass-through and documentation**
   - Acceptance:
     - `docker-compose.explorer.yaml` passes the three MCP variables through with safe defaults (endpoint off, no token); the README's hand-made environment file section lists them in the optional block.
     - The README has a short "MCP server" section: what it is for, turning it on, the one-command registration with and without a token, the tool list marked read-only, changing and destructive, and the security note (no login, localhost is not authentication, the token, read-only mode). The copyable compose snippet shows the two variables commented out.
@@ -490,7 +490,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Depends: 35. Size: M.
   - Commit: `docs: mcp server guide and compose settings`
 
-- [ ] **Task 37: Container job exercises the endpoint**
+- [x] **Task 37: Container job exercises the endpoint**
   - Acceptance:
     - The `container` job in `ci.yml` starts the stack with the endpoint on and a generated, masked token, and checks: `tools/list` with the token lists five tools; without the token 401; with a foreign `Host` 403. The job name is unchanged.
     - The step uses `curl` only; nothing from the pull request is interpolated into a script.

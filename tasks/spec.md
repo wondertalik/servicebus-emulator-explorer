@@ -150,6 +150,7 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
 - **Send**: target queue or topic (from a subscription's explorer: its topic); body, content type (default `application/json`), subject, message ID (optional), correlation ID, session ID (required on a session-enabled queue), application properties as key/value rows, optional time to live and optional scheduled enqueue time (UTC).
   - Refused before sending: more than 256 KB, counted as UTF-8 bytes of the body and the properties; a time to live of 0 or more than 1 hour (the emulator's maximum); a body that is not valid JSON when the content type is JSON (`application/json` or `+json`). A refusal by the broker is shown with its text.
   - A message sent to a topic reaches every subscription whose rules match; the dialog says so.
+  - Since 1.1.0 (shared with `send_message`): a message sent without a message ID gets a new GUID from the explorer, so the sender learns the ID; the invalid-JSON refusal gives the line and byte of the error, not the parser's text, which can quote the body; and the log line of a send no longer contains the message ID, which an agent can later use as a selector.
 - **Re-send from dead-letter**: for selected dead-lettered messages, send a copy (body and properties, without the dead-letter reason and description) to the entity, then complete the dead-lettered message. For a subscription the copy goes to its topic, so every matching subscription receives it; the confirmation says so.
   - Service Bus cannot receive a non-deferred message by sequence number. The explorer lock-receives from the dead-letter queue in batches, sends and completes the selected messages, and abandons the others when the pass ends.
   - A message is completed only after its copy was sent; a failed send abandons it and it stays in the dead-letter queue. Nothing is lost.
@@ -157,7 +158,7 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
   - Once a message's copy is being sent, its send and completion finish on their own timeout, not the caller's cancellation, so leaving the page cannot leave a duplicate. Cancellation is honoured between messages: the result keeps what already happened and reports the remaining selected messages as not processed (they stay dead-lettered).
   - The pass stops when every selected message was handled, the dead-letter queue was read to the end, or a message comes round again.
   - A selected sequence number that is not in the dead-letter queue is reported as not found; nothing changes for it.
-  - Message ID (1.0.1): the automatic mode of the message ID rule in phase 8 (`resend_dead_letter`). When the target (the queue, or a subscription's topic) has duplicate detection, the copy gets a new message ID and the original ID goes into `OriginalMessageId` (an existing value is kept, so it names the first ID); otherwise the copy keeps the ID. The setting is read once per re-send through `IEntityService`; if it cannot be read, the re-send is refused before anything is received. The confirmation says when copies get new IDs, and each outcome reports the new ID ("re-sent as").
+  - Message ID (fixed after 1.0.0, ships in 1.1.0): the automatic mode of the message ID rule in phase 8 (`resend_dead_letter`). When the target (the queue, or a subscription's topic) has duplicate detection, the copy gets a new message ID and the original ID goes into `OriginalMessageId` (an existing value is kept, so it names the first ID); otherwise the copy keeps the ID. The setting is read once per re-send through `IEntityService`; if it cannot be read, the re-send is refused before anything is received. The confirmation says when copies get new IDs, and each outcome reports the new ID ("re-sent as").
   - Side effect: abandoned messages get their delivery count raised by one on Azure Service Bus. Emulator 2.0.1 does not count abandons in the dead-letter sub-queue (verified in task 22). The confirmation says both.
   - The result lists each selected message as re-sent, re-sent with the original kept (with the reason), failed with the reason, not found, or not processed.
 - **Purge**: queue or dead-letter queue. Confirmation naming the entity, the sub-queue and the current peek-based count (with its `+` when capped). Receives and completes in batches of 100, with a 2-second receive wait, until a receive comes back empty; shows the number removed and recounts. Scheduled and deferred messages cannot be received this way and stay. A cancellation (leaving the page) stops it, closes the receiver and reports what was removed so far; messages received but not completed come back when their lock is released.
@@ -168,7 +169,7 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
 - A read-only Properties section on the queue explorer page, the subscription explorer page and the topic page, showing what the admin API reports for that entity:
   - Queue and subscription: status, lock duration, max delivery count, default message time to live, dead-lettering on message expiration, requires session, forward to, forward dead-lettered messages to.
   - Queue and topic: max size (MB), requires duplicate detection, duplicate detection history window.
-- Values come from the SDK admin client only, never from the emulator's JSON config file. The section says that it shows what the emulator reports, which can differ from the config file. Known case, measured on 2.0.1: for an entity with duplicate detection off, the emulator reports a window of 00:10:00 whatever the file says; with detection on it reports the configured window. The note text in the UI says this since 1.0.1 (1.0.0 said the window is always reported as 00:10:00).
+- Values come from the SDK admin client only, never from the emulator's JSON config file. The section says that it shows what the emulator reports, which can differ from the config file. Known case, measured on 2.0.1: for an entity with duplicate detection off, the emulator reports a window of 00:10:00 whatever the file says; with detection on it reports the configured window. The note text in the UI says this since 1.1.0 (1.0.0 said the window is always reported as 00:10:00).
 - Durations are shown the same way as in the message detail panel (`00:01:00`); empty forward targets show as a dash.
 - No editing: the explorer never changes entities.
 
@@ -508,7 +509,7 @@ Facts established by a spike against the 2.4.0 packages on net11.0 (a scratch ap
 
 - The same layering and startup validation as the other settings. A token that is set but shorter than 32 characters stops the explorer with a message naming the setting; the README shows `openssl rand -hex 32`.
 - `Explorer:McpToken` is a sensitive key for the config guard: it stays empty in `appsettings.json`, and the token comes from the environment or user secrets only.
-- `EXPLORER_READONLY=true` means the three write tools are not registered at all, and the service refuses writes as it does for the UI. There is no separate MCP write switch.
+- `EXPLORER_READONLY=true` means the MCP server does not know the three write tools: they are taken out of its tool collection when its options are built, from the validated settings, before any request (the same effect as not registering them: absent from `tools/list`, and a call is the protocol error "Unknown tool"). The service refuses writes as it does for the UI. There is no separate MCP write switch.
 - Options records keep every member `required`; the README table and its test gain the three rows.
 - `docker-compose.explorer.yaml` passes the three variables through, and the README `.env` section lists them in the optional block:
 
@@ -565,7 +566,7 @@ Every tool sets all four hints explicitly, because the SDK sends only the hints 
   - `newMessageId` has three states: not given (automatic), true, false.
   - Automatic: the copy gets a new ID when the target entity has duplicate detection enabled, and keeps the original ID otherwise. The result says which was done, and returns the old and the new ID.
   - True: always a new ID.
-  - False on an entity with duplicate detection: the copy keeps the ID, and the original is completed only after the copy was seen on the target by a peek within 10 seconds. If it is not seen, the original stays dead-lettered and the outcome says what was observed: the copy was not seen on the queue within 10 seconds, either because the broker dropped it as a duplicate or because a consumer already received it; check that before re-sending with `newMessageId` true, which would otherwise process the message twice. For a topic the copy cannot be peeked, so this combination is refused with that explanation.
+  - False on an entity with duplicate detection: the copy keeps the ID, and the original is completed only after the copy was seen on the target by a peek within 10 seconds. If it is not seen, the original stays dead-lettered and the outcome says what was observed: the copy was not seen on the queue within 10 seconds, either because the broker dropped it as a duplicate or because a consumer already received it; check that before re-sending with `newMessageId` true, which would otherwise process the message twice. For a topic the copy cannot be peeked, so this combination is refused with that explanation. If the peek that records what is on the queue fails before the send, nothing is sent, the dead letter stays and the outcome is failed. If the check fails after the send, the dead letter stays and the outcome is re-sent with the original kept, saying that the copy was sent but could not be verified, so the queue may now hold it.
   - The original ID is kept in the application property `OriginalMessageId` whenever the copy gets a new one.
 - No match: a result with `resent` 0, `notFound` true and `scanned`, the number of dead letters examined. It is not an empty success.
 - Several matches without `allMatches`: nothing is re-sent. The result lists the matching sequence numbers and says how to proceed.
@@ -619,7 +620,7 @@ Selecting dead letters by message ID or body field is added to `IMessageService`
 Release 1.0.0 always keeps the message ID when it re-sends, and completes the original as soon as the send returns. On an entity with duplicate detection, inside the window, that loses the message: the broker drops the copy silently and the explorer then removes the original. The message ID rule above is implemented in `IMessageService` and therefore fixes the UI too:
 
 - The UI uses the automatic mode. The confirmation dialog says when the target has duplicate detection and that the copies get new message IDs, with the original ID kept in `OriginalMessageId`.
-- This is a bug fix and does not wait for the rest of the phase: it is the first task of the plan and can ship on its own as 1.0.1.
+- This is a bug fix and did not wait for the rest of the phase: it was merged to `main` before phase 8. Release 1.0.1 was not published, so the fix ships in 1.1.0.
 
 ### Commands
 
@@ -671,6 +672,7 @@ public sealed class MessageTools(IMessageService messages)
 |---|---|---|
 | Unit | Argument validation for every tool; body form and truncation; selector matching, including nested JSON paths; the Host, Origin and token checks with every combination of present, absent, valid and invalid; token length validation; write tools absent from the list in read-only mode; every tool sets all four hints; the log filter caps the SDK categories | xUnit v3, NSubstitute for the services |
 | Integration | Each tool end to end over HTTP, with the SDK's MCP client (`HttpClientTransport` over the factory's `HttpClient`) against `WebApplicationFactory` and the emulator container | The shared emulator fixture; every test owns its entities |
+| Container (CI) | The `container` job checks `/mcp` on the built image: off answers 404; then, with the endpoint on and a generated, masked token: initialize and `tools/list` (five tools), 401 without the token or with a wrong one, 403 for a foreign `Host` or `Origin`, 405 for GET | `scripts/check-mcp-endpoint.sh` (curl only), the same script locally |
 
 Integration cases that must exist:
 - `list_entities` returns the fixture's entities with counts that match what the test sent.
@@ -717,6 +719,8 @@ Never:
 7. Every integration case above passes in CI, and no log line contains a message body.
 8. The README has a short section: what the server is for, the one-command registration, the tool list with read-only, changing and destructive marks, and the security note. `docs/mcp-server.md` has the full tool reference.
 
+Status before the 1.1.0 release (phase 8c): criteria 2 to 7 are proven by the integration tests with the SDK's MCP client (no log line contains a message body at Trace, the full suite passed three times in a row); 8 is written (task 36). Still open: 1 to 5 with a real agent against the local stack (the maintainer's check at checkpoints H and I), and 7 in CI on the pull request.
+
 ### Decisions
 
 | Topic | Decision |
@@ -729,7 +733,7 @@ Never:
 | Re-send message ID | Automatic by default: a new ID on entities with duplicate detection, the original ID elsewhere. Keeping the ID on such an entity is verified by a peek before the original is removed |
 | Dead letters received but not selected | Released before the tool returns |
 | Counts | The explorer's peek-based lower bounds |
-| Write tools in read-only mode | Not registered at startup; no list or call filter. A spike showed a list filter alone leaves a hidden tool callable |
+| Write tools in read-only mode | Taken out of the server's tool collection when its options are built (same effect as not registering); no list or call filter. A spike showed a list filter alone leaves a hidden tool callable |
 | Request checks | One endpoint filter on `/mcp` for Host, Origin and token; the SDK has none |
 | Names | Tool names snake_case; parameters and result fields camelCase, as the SDK sends C# names unchanged |
 | Expected errors | A call-tool filter maps refusals to error results; tools validate their own arguments |

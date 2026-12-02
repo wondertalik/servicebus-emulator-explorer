@@ -163,7 +163,7 @@ Add an MCP endpoint to the running explorer so an AI agent can list entities, pe
 - **The endpoint is part of the app, not a second host.** `AddMcpServer().WithHttpTransport(stateless)` in the existing `Program.cs`; `MapMcp("/mcp")` only when `Explorer:McpEnabled` is true. Off means the route does not exist.
 - **One request guard.** `McpRequestGuard` is an endpoint filter on the `/mcp` route: Host, then Origin, then token. It runs before the SDK and touches nothing else in the app. The SDK has no such checks.
 - **Tools are thin adapters.** Three tool classes under `Mcp/` call `IEntityService` and `IMessageService`. Anything the UI and the tools both need (peeking full details, selecting dead letters, the message ID modes) goes into the services, so there is one implementation and one `WriteGuard`.
-- **Write tools exist or they do not.** `WriteTools` is registered only when `Explorer:ReadOnly` is false. No list or call filters for visibility.
+- **Write tools exist or they do not.** In read-only mode `WriteTools`' tools are taken out of the server's tool collection when its options are built (task 32), which has the same effect as not registering them. No list or call filters for visibility.
 - **Errors in one place.** `ToolErrorFilter`, a call-tool filter, turns the explorer's refusal and argument exceptions into error results. Tools validate their own arguments through `ToolArguments` and never put message content into an exception message.
 - **Names.** Tool names are snake_case through `Name`. Parameters and result fields are camelCase, written that way in C#.
 - **Logging cap in code.** The `ModelContextProtocol.*` categories never log below Debug, whatever the configuration says, because the SDK logs complete results at Trace.
@@ -199,7 +199,7 @@ Task 29 and tasks 30 to 31 both depend only on 28. The guard goes first on purpo
 
 **Checkpoint H**
 - [x] `dotnet test --filter "FullyQualifiedName~Mcp"` green from a fresh clone; code inspection clean
-- [x] With the endpoint off, the explorer behaves as 1.0.1 everywhere else, and every method on `/mcp` answers 404 (1.0.1 sent a POST there to the Razor components' catch-all, which answered 400)
+- [x] With the endpoint off, the explorer behaves as before phase 8 (1.0.0 plus the re-send fix) everywhere else, and every method on `/mcp` answers 404 (before, a POST there reached the Razor components' catch-all, which answered 400)
 - [x] Risks R14, R16, R17 and R21 have a recorded outcome in this file (also R19 and R20)
 - [ ] A real agent connects: the server is registered in Claude Code against the local stack, lists entities and reads a dead letter's reason and body (success criterion 1); the result of R15 is recorded. Waits for the maintainer (morning).
 - [ ] Maintainer review
@@ -215,8 +215,8 @@ Task 29 and tasks 30 to 31 both depend only on 28. The guard goes first on purpo
 ### Phase 8c: Documentation and container check (tasks 36–37)
 
 **Checkpoint J: release 1.1.0**
-- [ ] All 8 success criteria of phase 8 pass
-- [ ] CI green on the pull request, including the container job's MCP step
+- [ ] All 8 success criteria of phase 8 pass (2 to 7 and 8 proven locally; 1 to 5 with a real agent and 7 in CI wait)
+- [ ] CI green on the pull request, including the container job's MCP step (proven locally the way CI runs it)
 - [ ] The README registration command works as written against the published `1.1.0` image
 - [ ] Release pull request merged by the maintainer; image tags `1.1.0`, `1.1`, `latest`
 
@@ -235,7 +235,7 @@ Written for one session at a time. If split:
 | R15 | A third-party client (Claude Code) behaves differently from the SDK's own client, which is all the spike used: handshake, headers, how a token is sent | Medium | Checkpoint H tries a real agent before any write tool is built. Fallback: adjust transport options, record the client's requirements in the docs. | Checkpoint H |
 | R16 | The output schema cannot express a body that is arbitrary JSON, or the SDK rejects the result against its own schema | Medium | Task 31 starts with the result record and a test for the three body forms. Fallback: the JSON body as a string field plus a `bodyIsJson` flag. | Task 31 |
 | R17 | Optional entity parameters (`queue`, or `topic` with `subscription`) and the SDK's generic argument errors make the tools hard for an agent to use | Medium | `ToolArguments` validates and names the offending argument; task 30 tests the messages an agent would see, including every wrong combination. | Task 30 |
-| R18 | Tests that wait for a duplicate-detection window are slow or flaky | Low | A 20-second window on dedicated entities; one test waits for it, the rest stay inside it. The fix for 1.0.1 already runs such tests. | Task 35 |
+| R18 | Tests that wait for a duplicate-detection window are slow or flaky | Low | A 20-second window on dedicated entities; one test waits for it, the rest stay inside it. The re-send fix (merged after 1.0.0, shipping in 1.1.0) already runs such tests. | Task 35 |
 | R19 | The Host check refuses legitimate callers: another container using the service name, or a client that sends a port or IPv6 form | Medium | Host names are compared without the port; the allowed list is a setting; tests cover `localhost`, `127.0.0.1`, `[::1]`, with and without port, and a service name. | Task 29 |
 | R20 | The SDK's attributes or generated code trip the analyzers or the code inspection | Low | Task 28 runs the inspection on the first tool-less build; fixes at the cause, as the rule says. | Task 28 |
 | R21 | A logging configuration lowers an SDK category to Trace despite the cap, because the most specific logging rule wins | High (message bodies in logs) | Task 28 implements the cap so that configuration cannot override it and proves it with a test that sets the exact category to Trace. If the logging filter rules cannot guarantee it, the cap is enforced in a logger provider wrapper instead. | Task 28 |
@@ -254,7 +254,13 @@ Written for one session at a time. If split:
 
 - **R22, purge part, retired (task 33).** A client that gives up on a `purge` call through the MCP client cancels the tool's token on the server: the service stops between messages and logs what it removed "before it was cancelled". A peek right after finds exactly the messages it did not remove (peek also shows the ones still locked from the stopped batch, which come back when their lock expires, as the UI says). Over the in-process test server the client sees the abort as an `HttpRequestException` or an `OperationCanceledException`; both are accepted.
 - **R22, re-send part, retired (task 35).** A client that gives up on a `resend_dead_letter` call over 60 dead letters cancels the tool's token; the service finishes the message it had started, stops between messages and logs how many it re-sent "cancelled before the rest". Right after, every selected message is in exactly one place (on the queue or still dead-lettered, never both, none lost), the number on the queue equals the logged count, and a second call re-sends the rest at once: the messages received but not processed were released, so nothing is left locked.
-- **R18, retired (task 35).** The message ID tests run on a dedicated queue with a 20-second window (`mcp-resend-ids`). Only one test waits for the window (25 seconds) to prove that keeping the ID after it re-sends with the original ID; the others stay inside it, including the one that proves a kept ID inside the window is reported as `droppedAsDuplicate` while the dead letter stays. The keep-ID check peeks the queue for up to 10 seconds for a message with that ID that was not there before the send. Refusing `newMessageId` false on a topic with duplicate detection reuses the 1.0.1 fixture's `resend-dedup-topic`, because the refusal happens before anything is read or changed.
+- **R18, retired (task 35).** The message ID tests run on a dedicated queue with a 20-second window (`mcp-resend-ids`). Only one test waits for the window (25 seconds) to prove that keeping the ID after it re-sends with the original ID; the others stay inside it, including the one that proves a kept ID inside the window is reported as `droppedAsDuplicate` while the dead letter stays. The keep-ID check peeks the queue for up to 10 seconds for a message with that ID that was not there before the send. Refusing `newMessageId` false on a topic with duplicate detection reuses the re-send fix's fixture topic `resend-dedup-topic`, because the refusal happens before anything is read or changed.
+
+### Outcomes (phase 8c)
+
+- No new risk. R15 (a third-party client) still waits for the maintainer's real-agent check.
+- Found while checking the compose file: `docker compose`, run from the repository root, loads the hand-made environment file by itself, also for `config`. Every compose command in agent runs therefore passes `--env-file /dev/null`; the proposed CLAUDE.md rule is in the 8c report.
+- The container job's MCP step (task 37) was proven locally the way CI runs it, under its own compose project and with generated secrets: off 404; on with a token 200 for initialize and `tools/list` (five tools), 401, 403 for a foreign host and for a foreign origin, 405 for GET. `actionlint` is not installed on the maintainer's machine; the workflow checker passed.
 
 ## Outside this plan
 

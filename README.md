@@ -24,6 +24,9 @@ Paste this service into the compose file that already runs your emulator, then o
       EMULATOR_HTTP_PORT: 5300
       # Hide send, re-send and purge.
       EXPLORER_READONLY: "false"
+      # MCP endpoint for AI agents, off by default; see "MCP server" below.
+      # EXPLORER_MCP_ENABLED: "true"
+      # EXPLORER_MCP_TOKEN: ${EXPLORER_MCP_TOKEN}
 ```
 
 - If your emulator service has another name, change `servicebus-emulator`, or set `SERVICEBUS_EMULATOR_HOST`.
@@ -142,6 +145,45 @@ Set `EXPLORER_READONLY=true` to look without touching:
 - The send, re-send and purge controls are not rendered.
 - The explorer's message service refuses those calls as well, so read-only does not depend on the UI.
 - Counting and peeking still work, because peeking never changes a message.
+- The MCP server offers only its two read tools (see below).
+
+## MCP server
+
+The explorer can also serve an AI coding agent on your machine through the [Model Context Protocol](https://modelcontextprotocol.io): the agent can list queues, read messages and dead letters, and, unless read-only mode is on, send, re-send and purge, instead of writing throwaway scripts against the emulator. The endpoint is part of the running explorer, at `/mcp` (Streamable HTTP), and is off by default.
+
+Turn it on with `EXPLORER_MCP_ENABLED=true`, and set a token:
+
+```bash
+openssl rand -hex 32    # use the output as EXPLORER_MCP_TOKEN
+```
+
+Register it in Claude Code, with the explorer on <http://localhost:5400>:
+
+```bash
+# without a token
+claude mcp add --transport http servicebus-explorer http://localhost:5400/mcp
+
+# with a token
+claude mcp add --transport http servicebus-explorer http://localhost:5400/mcp --header "Authorization: Bearer <token>"
+```
+
+| Tool | Kind | Purpose |
+|---|---|---|
+| `list_entities` | read-only | Queues, topics and subscriptions, with status and message counts |
+| `peek_messages` | read-only | Messages or dead letters with properties, dead-letter reason and body; never changes anything |
+| `send_message` | changes data | Sends one message to a queue or topic, with the same checks as the UI |
+| `resend_dead_letter` | changes data | Re-sends dead letters selected by message ID, sequence number or a JSON body field, then removes them from the dead-letter queue |
+| `purge` | destructive | Removes every receivable message of one sub-queue |
+
+Security:
+
+- There is no login. Binding the port to `127.0.0.1` keeps other machines out, but any program on your machine can reach it: that is not authentication. Set the token whenever the endpoint is on. It is accepted only in the `Authorization` header, and never logged.
+- Requests whose `Host` or `Origin` is not in `EXPLORER_MCP_ALLOWED_HOSTS` (default `localhost;127.0.0.1;[::1]`) get 403; this blocks web pages that try to reach the endpoint through DNS rebinding. Add your compose service name when another container calls the endpoint.
+- With `EXPLORER_READONLY=true` the three changing tools do not exist for the agent, and the explorer refuses writes anyway.
+- Message bodies, property values and the values an agent selects by are never written to the explorer's log.
+- The server works only on the configured emulator; no tool takes a host, port or connection string.
+
+The tool reference, the message ID rule of `resend_dead_letter`, examples and limits are in [`docs/mcp-server.md`](docs/mcp-server.md).
 
 ## Local development
 
@@ -180,6 +222,12 @@ EMULATOR_HTTP_PORT=5300
 EXPLORER_HTTP_PORT=8080
 EXPLORER_READONLY=false
 EXPLORER_REFRESH_SECONDS=5
+
+# MCP endpoint (docker-compose.explorer.yaml only); see "MCP server"
+EXPLORER_MCP_ENABLED=false
+# generate with: openssl rand -hex 32
+EXPLORER_MCP_TOKEN=
+EXPLORER_MCP_ALLOWED_HOSTS=localhost;127.0.0.1;[::1]
 
 # Image tags
 EMULATOR_IMAGE_TAG=2.0.1
