@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Bunit;
 using Microsoft.FluentUI.AspNetCore.Components;
 using ServiceBusEmulatorExplorer.Components.Shared;
@@ -44,7 +45,11 @@ public sealed class EntityPropertiesSectionTests : ExplorerComponentTest
             ("Requires duplicate detection", "No"),
             ("Duplicate detection history window", "00:10:00")
         ]);
-        section.Find(".properties-note").TextContent.ShouldContain("What the emulator reports");
+        string note = Regex.Replace(section.Find(".properties-note").TextContent, @"\s+", " ").Trim();
+        note.ShouldBe(
+            "What the emulator reports through its admin API. This can differ from the emulator's config file: for " +
+            "example, for an entity without duplicate detection it reports the duplicate detection window as " +
+            "00:10:00 whatever the file says; with duplicate detection on, it reports the configured window.");
     }
 
     [Fact]

@@ -18,7 +18,9 @@ public enum WriteRefusal
 
     InvalidTimeToLive,
 
-    InvalidJson
+    InvalidJson,
+
+    DuplicateDetectionUnknown
 }
 
 /// <summary>

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Bunit;
 using Microsoft.FluentUI.AspNetCore.Components;
 using NSubstitute;
@@ -182,6 +183,70 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
                 "Message 4: not processed: the re-send was stopped first; it stays dead-lettered"
             ]);
         });
+    }
+
+    [Fact]
+    public async Task Resend_confirmation_says_copies_get_new_ids_when_the_target_has_duplicate_detection()
+    {
+        Entities.GetResendTargetRequiresDuplicateDetectionAsync(Orders, Arg.Any<CancellationToken>()).Returns(true);
+        Messages.PeekAsync(Orders, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(3)]);
+        Messages.ResendDeadLettersAsync(Orders, Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(new ResendResult([
+                new ResendOutcome(3, ResendStatus.Resent, NewMessageId: "5f1c2d7e-8a43-4b8e-9d2a-6c0e1f3b7a90")
+            ]));
+        IRenderedComponent<Explorer> page = RenderOrders();
+        page.WaitForAssertion(() => page.FindAll("input.select-message").Count.ShouldBe(1));
+        await page.InvokeAsync(() => page.Find("input[aria-label='Select message 3']").Change(true));
+
+        await ClickAsync(page, "Re-send selected (1)");
+
+        string dialog = Regex.Replace(page.FindComponent<ConfirmDialog>().Find(".dialog-body").TextContent, @"\s+",
+            " ");
+        dialog.ShouldContain("queue orders has duplicate detection, so each copy gets a new message ID");
+        dialog.ShouldContain("the broker would silently drop a copy that keeps the original ID");
+        dialog.ShouldContain("The original ID is kept in the application property OriginalMessageId.");
+        await ClickAsync(page, "Re-send", inDialog: true);
+        page.WaitForAssertion(() =>
+            page.FindAll(".resend-outcomes li").Select(item => item.TextContent.Trim())
+                .ShouldBe(["Message 3: re-sent as 5f1c2d7e-8a43-4b8e-9d2a-6c0e1f3b7a90"]));
+    }
+
+    [Fact]
+    public async Task Resend_confirmation_does_not_mention_new_ids_without_duplicate_detection()
+    {
+        Messages.PeekAsync(Orders, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(3)]);
+        IRenderedComponent<Explorer> page = RenderOrders();
+        page.WaitForAssertion(() => page.FindAll("input.select-message").Count.ShouldBe(1));
+        await page.InvokeAsync(() => page.Find("input[aria-label='Select message 3']").Change(true));
+
+        await ClickAsync(page, "Re-send selected (1)");
+
+        string dialog = page.FindComponent<ConfirmDialog>().Find(".dialog-body").TextContent;
+        dialog.ShouldNotContain("duplicate detection");
+        dialog.ShouldNotContain("OriginalMessageId");
+    }
+
+    [Fact]
+    public async Task Resend_does_not_open_when_duplicate_detection_of_the_target_cannot_be_read()
+    {
+        Entities.GetResendTargetRequiresDuplicateDetectionAsync(Orders, Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<bool>(new InvalidOperationException("admin API unavailable")));
+        Messages.PeekAsync(Orders, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(3)]);
+        IRenderedComponent<Explorer> page = RenderOrders();
+        page.WaitForAssertion(() => page.FindAll("input.select-message").Count.ShouldBe(1));
+        await page.InvokeAsync(() => page.Find("input[aria-label='Select message 3']").Change(true));
+
+        await ClickAsync(page, "Re-send selected (1)");
+
+        page.FindComponents<ConfirmDialog>().ShouldBeEmpty();
+        page.Find(".action-result").TextContent
+            .ShouldContain(
+                "Re-send not started: the explorer could not read whether queue orders has duplicate detection");
+        await Messages.DidNotReceive().ResendDeadLettersAsync(Arg.Any<EntityAddress>(),
+            Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

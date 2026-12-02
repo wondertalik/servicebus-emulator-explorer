@@ -7,7 +7,11 @@ namespace ServiceBusEmulatorExplorer.Services;
 /// <summary>
 /// Peeks messages with a receiver created per operation; peeking never locks, completes or moves a message.
 /// </summary>
-public sealed class MessageService(ServiceBusClient client, WriteGuard guard, ILogger<MessageService> logger)
+public sealed class MessageService(
+    ServiceBusClient client,
+    WriteGuard guard,
+    IEntityService entities,
+    ILogger<MessageService> logger)
     : IMessageService
 {
     private const int PeekBatchSize = 100;
@@ -209,6 +213,8 @@ public sealed class MessageService(ServiceBusClient client, WriteGuard guard, IL
         CancellationToken cancellationToken)
     {
         await guard.EnsureCanReceiveAsync(entity, cancellationToken);
+        // With duplicate detection a copy that kept the ID would be dropped silently while its send succeeds.
+        bool newMessageIds = await TargetRequiresDuplicateDetectionAsync(entity, cancellationToken);
         Dictionary<long, ResendOutcome> outcomes = [];
         HashSet<long> wanted = [.. sequenceNumbers];
         List<ServiceBusReceivedMessage> toRelease = [];
@@ -252,7 +258,8 @@ public sealed class MessageService(ServiceBusClient client, WriteGuard guard, IL
                     }
                     else if (!cancelled && wanted.Remove(message.SequenceNumber))
                     {
-                        outcomes[message.SequenceNumber] = await ResendOneAsync(receiver, sender, message);
+                        outcomes[message.SequenceNumber] =
+                            await ResendOneAsync(receiver, sender, message, newMessageIds);
                     }
                     else
                     {
@@ -292,17 +299,41 @@ public sealed class MessageService(ServiceBusClient client, WriteGuard guard, IL
     }
 
     /// <summary>
+    /// Reads the re-send target's duplicate detection once per re-send. Refuses when it cannot be read: guessing
+    /// wrong would remove dead letters whose copies the broker dropped.
+    /// </summary>
+    private async Task<bool> TargetRequiresDuplicateDetectionAsync(EntityAddress entity,
+        CancellationToken cancellationToken)
+    {
+        string target = entity.IsSubscription ? $"topic {entity.QueueOrTopic}" : $"queue {entity.QueueOrTopic}";
+        try
+        {
+            return await entities.GetResendTargetRequiresDuplicateDetectionAsync(entity, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException
+                                          || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(exception, "Reading duplicate detection of {Target} failed; re-send refused", target);
+            throw new WriteRefusedException(
+                WriteRefusal.DuplicateDetectionUnknown,
+                $"Re-send not started: the explorer could not read whether {target} has duplicate detection " +
+                $"({exception.Message}). With duplicate detection, a copy that keeps its message ID is dropped " +
+                "silently, so the explorer does not guess. Nothing was changed.");
+        }
+    }
+
+    /// <summary>
     /// Sends the copy, then completes the original. Both run on their own timeout, not the caller's token: once the
     /// copy may have gone out, leaving the page must not skip the completion and leave a duplicate.
     /// </summary>
     private async Task<ResendOutcome> ResendOneAsync(
         ServiceBusReceiver receiver,
         ServiceBusSender sender,
-        ServiceBusReceivedMessage message)
+        ServiceBusReceivedMessage message,
+        bool newMessageId)
     {
-        ServiceBusMessage copy = new(message);
-        copy.ApplicationProperties.Remove("DeadLetterReason");
-        copy.ApplicationProperties.Remove("DeadLetterErrorDescription");
+        ServiceBusMessage copy = ResendCopy.Create(message, newMessageId);
+        string? sentAs = newMessageId ? copy.MessageId : null;
         try
         {
             using CancellationTokenSource sendTimeout = new(MessageStepTimeout);
@@ -320,14 +351,15 @@ public sealed class MessageService(ServiceBusClient client, WriteGuard guard, IL
         {
             using CancellationTokenSource completeTimeout = new(MessageStepTimeout);
             await receiver.CompleteMessageAsync(message, completeTimeout.Token);
-            return new ResendOutcome(message.SequenceNumber, ResendStatus.Resent);
+            return new ResendOutcome(message.SequenceNumber, ResendStatus.Resent, NewMessageId: sentAs);
         }
         catch (Exception exception)
         {
             logger.LogWarning(exception,
                 "Message {SequenceNumber} was re-sent but its dead-lettered original could not be removed",
                 message.SequenceNumber);
-            return new ResendOutcome(message.SequenceNumber, ResendStatus.ResentOriginalKept, exception.Message);
+            return new ResendOutcome(message.SequenceNumber, ResendStatus.ResentOriginalKept, exception.Message,
+                sentAs);
         }
     }
 

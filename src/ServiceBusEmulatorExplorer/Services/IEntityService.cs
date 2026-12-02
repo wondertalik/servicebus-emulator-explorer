@@ -32,6 +32,13 @@ public interface IEntityService
     Task<EntityProperties?> GetTopicPropertiesAsync(string topic, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Whether the entity a re-send from this queue or subscription sends to has duplicate detection: the queue
+    /// itself, or the subscription's topic. Throws when the setting cannot be read.
+    /// </summary>
+    Task<bool> GetResendTargetRequiresDuplicateDetectionAsync(EntityAddress entity,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Whether a queue or subscription only allows session-aware receives.
     /// </summary>
     Task<bool> GetRequiresSessionAsync(EntityAddress entity, CancellationToken cancellationToken);

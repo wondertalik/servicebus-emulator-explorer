@@ -69,10 +69,11 @@ public sealed class PurgeLagTests
 
     private MessageService Service()
     {
+        IEntityService entities = Substitute.For<IEntityService>();
         WriteGuard guard = new(
             Options.Create(new ExplorerOptions { HttpPort = 8080, ReadOnly = false, RefreshSeconds = 5 }),
-            Substitute.For<IEntityService>());
-        return new MessageService(_client, guard, NullLogger<MessageService>.Instance);
+            entities);
+        return new MessageService(_client, guard, entities, NullLogger<MessageService>.Instance);
     }
 
     private static ServiceBusReceivedMessage[] Messages(long first, int count)

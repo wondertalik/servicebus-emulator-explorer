@@ -146,6 +146,19 @@ public sealed class EntityService(ServiceBusAdministrationClient admin, ILogger<
         };
     }
 
+    public async Task<bool> GetResendTargetRequiresDuplicateDetectionAsync(EntityAddress entity,
+        CancellationToken cancellationToken)
+    {
+        if (entity.IsSubscription)
+        {
+            TopicProperties topic = await admin.GetTopicAsync(entity.QueueOrTopic, cancellationToken);
+            return topic.RequiresDuplicateDetection;
+        }
+
+        QueueProperties queue = await admin.GetQueueAsync(entity.QueueOrTopic, cancellationToken);
+        return queue.RequiresDuplicateDetection;
+    }
+
     public async Task<bool> GetRequiresSessionAsync(EntityAddress entity, CancellationToken cancellationToken)
     {
         if (entity.Subscription is { } subscription)

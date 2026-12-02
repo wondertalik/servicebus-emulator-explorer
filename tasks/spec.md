@@ -29,8 +29,8 @@ It is distributed as a Docker image, `ghcr.io/wondertalik/servicebus-emulator-ex
 - As a developer, I add the image to my compose file, set a few environment variables and it works; compose shows the container healthy.
 - As a team sharing an emulator, we set `EXPLORER_READONLY=true` so nobody sends, moves or deletes messages by accident.
 
-### Out of scope (v0.1)
-- An MCP server for AI agents; planned for 0.2.0, see "Planned for 0.2.0: MCP server".
+### Out of scope (release 1.0.0)
+- An MCP server for AI agents: release 1.1.0, see "Phase 8: MCP server (release 1.1.0)".
 
 - Metrics and charts (the emulator produces no Azure Monitor metrics).
 - Creating, editing or deleting entities.
@@ -51,7 +51,7 @@ It is distributed as a Docker image, `ghcr.io/wondertalik/servicebus-emulator-ex
 | Formatting | `JetBrains.ReSharper.GlobalTools` 2026.3.0.2 as a local tool in `.config/dotnet-tools.json`; the maintainer's existing `.editorconfig` rules; `scripts/format-csharp.sh` with generic examples. Verified in task 2: it formats `net11.0` projects, both `.cs` and `.razor` (markup and `@code`); it does not touch `.csproj`. The CI check covers `.cs` and `.razor`. |
 | Packages | Central Package Management (`Directory.Packages.props`), `packages.lock.json` per project, locked restore in CI |
 | Container | Multi-stage `Dockerfile`, runtime on `mcr.microsoft.com/dotnet/aspnet:11.0.0-resolute-chiseled`, build on `mcr.microsoft.com/dotnet/sdk:11.0.100-resolute` (picked in task 12), non-root, linux/amd64 + linux/arm64 |
-| CI/CD | GitHub Actions; release-please (manifest starts at `0.0.0`) creates the release, and a job in the same workflow, gated on `release_created`, builds and pushes the image to GHCR. A separate tag-triggered workflow would not run because tags created with `GITHUB_TOKEN` do not trigger workflows. Dependabot for nuget, docker and github-actions |
+| CI/CD | GitHub Actions; release-please creates the release (the manifest started at `0.0.0`; the first release came out as 1.0.0, see "Versioning"), and a job in the same workflow, gated on `release_created`, builds and pushes the image to GHCR. A separate tag-triggered workflow would not run because tags created with `GITHUB_TOKEN` do not trigger workflows. Dependabot for nuget, docker and github-actions |
 
 ## Configuration
 
@@ -96,6 +96,7 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
 | Partitioned entities are not supported | No partitioning column. |
 | Entities can be created with the administration client, but the config file overrides them at every start | The explorer does not manage entities (assumption 6). |
 | Intended for sequential testing; no SLA | Integration tests share one connection and fall back to sequential collections if they interfere. |
+| Duplicate detection works and drops silently (verified by experiment on 2.0.1): a second message with the same message ID inside the window is accepted by the send call and never appears. This holds on queues and topics, after the first message was completed or dead-lettered, inside one batch, and against a scheduled message. The window is the configured one; the emulator refuses to start with a window above 5 minutes | Re-send never trusts a successful send on such an entity: see the message ID rule in F4 and in phase 8. |
 | No UI portal, no visual metrics; not compatible with the community Service Bus Explorer | The reason this project exists; charts stay out of scope. |
 
 ## Health Checks
@@ -156,6 +157,7 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
   - Once a message's copy is being sent, its send and completion finish on their own timeout, not the caller's cancellation, so leaving the page cannot leave a duplicate. Cancellation is honoured between messages: the result keeps what already happened and reports the remaining selected messages as not processed (they stay dead-lettered).
   - The pass stops when every selected message was handled, the dead-letter queue was read to the end, or a message comes round again.
   - A selected sequence number that is not in the dead-letter queue is reported as not found; nothing changes for it.
+  - Message ID (1.0.1): the automatic mode of the message ID rule in phase 8 (`resend_dead_letter`). When the target (the queue, or a subscription's topic) has duplicate detection, the copy gets a new message ID and the original ID goes into `OriginalMessageId` (an existing value is kept, so it names the first ID); otherwise the copy keeps the ID. The setting is read once per re-send through `IEntityService`; if it cannot be read, the re-send is refused before anything is received. The confirmation says when copies get new IDs, and each outcome reports the new ID ("re-sent as").
   - Side effect: abandoned messages get their delivery count raised by one on Azure Service Bus. Emulator 2.0.1 does not count abandons in the dead-letter sub-queue (verified in task 22). The confirmation says both.
   - The result lists each selected message as re-sent, re-sent with the original kept (with the reason), failed with the reason, not found, or not processed.
 - **Purge**: queue or dead-letter queue. Confirmation naming the entity, the sub-queue and the current peek-based count (with its `+` when capped). Receives and completes in batches of 100, with a 2-second receive wait, until a receive comes back empty; shows the number removed and recounts. Scheduled and deferred messages cannot be received this way and stay. A cancellation (leaving the page) stops it, closes the receiver and reports what was removed so far; messages received but not completed come back when their lock is released.
@@ -166,7 +168,7 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
 - A read-only Properties section on the queue explorer page, the subscription explorer page and the topic page, showing what the admin API reports for that entity:
   - Queue and subscription: status, lock duration, max delivery count, default message time to live, dead-lettering on message expiration, requires session, forward to, forward dead-lettered messages to.
   - Queue and topic: max size (MB), requires duplicate detection, duplicate detection history window.
-- Values come from the SDK admin client only, never from the emulator's JSON config file. The section says that it shows what the emulator reports, which can differ from the config file (the duplicate detection window is one known case: configured PT20S, reported PT10M).
+- Values come from the SDK admin client only, never from the emulator's JSON config file. The section says that it shows what the emulator reports, which can differ from the config file. Known case, measured on 2.0.1: for an entity with duplicate detection off, the emulator reports a window of 00:10:00 whatever the file says; with detection on it reports the configured window. The note text in the UI says this since 1.0.1 (1.0.0 said the window is always reported as 00:10:00).
 - Durations are shown the same way as in the message detail panel (`00:01:00`); empty forward targets show as a dash.
 - No editing: the explorer never changes entities.
 
@@ -357,7 +359,7 @@ public sealed record QueueSummary(string Name, long Total, long Active, long Dea
 | Component | `UnitTests` | Read-only mode hides actions, confirm dialog gating purge, grid rendering, detail panel | bUnit |
 | Integration | `IntegrationTests` | Real emulator via Testcontainers, one shared connection: entity lists and counts, computed subscription count, peek and paging with real messages, dead-letter reason round-trip, send, re-send (selected messages move, unselected stay with delivery count +1, failed send keeps the message), purge, re-send and purge refused on a session-enabled queue, `/health/live`, `/health/ready` healthy and unhealthy, `--healthcheck` exit codes | `Testcontainers.ServiceBus`, `WebApplicationFactory` |
 | Static | `build-test` CI step | `scripts/inspect-code.sh`: ReSharper inspections of severity WARNING and above in `.cs` and `.razor`, so what the IDE flags but the compiler accepts (Razor markup the IDE cannot parse, ambiguous calls, unused usings) fails CI | `dotnet jb inspectcode` (pinned local tool) |
-| Container | CI job in v0.1 | Image builds for both platforms; the full compose stack starts with non-default `EXPLORER_HTTP_PORT` and host ports; the explorer reaches `healthy` and answers `/health/ready` with 200 | docker compose + `docker inspect` + curl from the runner |
+| Container | CI job, since 1.0.0 | Image builds for both platforms; the full compose stack starts with non-default `EXPLORER_HTTP_PORT` and host ports; the explorer reaches `healthy` and answers `/health/ready` with 200 | docker compose + `docker inspect` + curl from the runner |
 
 Conventions:
 
@@ -365,7 +367,7 @@ Conventions:
 - Test names are declarative facts with underscores: `Peek_does_not_change_delivery_count`, `Port_outside_range_fails_startup`.
 - Cancellation via injected `ITestContextAccessor` (`_testContextAccessor.Current.CancellationToken`), never the static `TestContext.Current`.
 - Integration tests seed their own messages into dedicated entities so tests can run in parallel; one emulator container per test assembly via a collection fixture.
-- No coverage percentage gate in v0.1; every acceptance criterion above has at least one test.
+- No coverage percentage gate; every acceptance criterion above has at least one test.
 
 ## Boundaries
 
@@ -429,7 +431,7 @@ These cannot be done from the repository and are needed once. Workflows: `ci.yml
 |---|---|
 | Docker `HEALTHCHECK` endpoint | Liveness |
 | Auto-refresh interval | `EXPLORER_REFRESH_SECONDS`, default 5 |
-| Container-health CI job | Yes, in v0.1 |
+| Container-health CI job | Yes, since 1.0.0 |
 | Formatter | ReSharper CLI 2026.3.0.2 with the maintainer's existing `.editorconfig` and `format-csharp.sh` |
 | Code inspection | `scripts/inspect-code.sh` in the `build-test` job after the build, severity WARNING and above, `.cs` and `.razor`, no build of its own (`--no-build`; restored references are enough). Findings are fixed at the cause; a suppression comment only for a proven false positive, with the reason next to it. Added after the IDE flagged Razor errors the compiler accepted: a literal `"` before `@Name` in markup text makes ReSharper misparse the element (use `&quot;`), and the formatter then writes `</Tag >` |
 | Solution format | `.slnx` |
@@ -442,39 +444,305 @@ These cannot be done from the repository and are needed once. Workflows: `ci.yml
 | Entity properties | Read-only, from the admin API only (not the config file), shown on the queue, subscription and topic pages; the UI says it shows what the emulator reports (task 22a) |
 | Test runner | Microsoft.Testing.Platform, set in `global.json` (`"test": { "runner": "Microsoft.Testing.Platform" }`), because xunit.v3 4.x no longer supports VSTest on the .NET 10+ SDK |
 
-## Planned for 0.2.0: MCP server
+## Versioning
 
-Not part of v0.1. Recorded so the decisions are not lost; it gets its own plan and tasks after 0.1.0 is released.
+- Releases follow semantic versioning and are cut by release-please from the conventional commits on `main`: `fix` raises the patch, `feat` the minor, a breaking change (`!` or a `BREAKING CHANGE` footer) the major.
+- **1.0.0** (2026-12-02) is the first release. It contains everything this document calls phases 1 to 7 and features F1 to F7. The manifest started at `0.0.0` and release-please starts a new project at 1.0.0, so there never was a 0.x release.
+- **1.1.0** is the next planned release: phase 8, the MCP server. It only adds settings and an endpoint that is off by default, so it is a minor release.
+- Image tags per release: the full version (`1.0.0`), the minor line (`1.0`) and `latest`. The README pins the full version and release-please updates that line.
+- What counts as a breaking change for this tool, and therefore needs a major release: renaming or removing a setting or environment variable, changing a default so that an existing compose file behaves differently, changing the port or a health endpoint path, and, from 1.1.0 on, renaming or removing an MCP tool or one of its parameters or result fields.
 
-**Purpose.** Let an AI coding agent on the developer's machine inspect and replay messages on the local emulator, instead of writing throwaway scripts: see which queue holds a message, read why it was dead-lettered, and send it again after the cause is fixed.
+## Phase 8: MCP server (release 1.1.0)
 
-**Decisions.**
-- Transport: an HTTP MCP endpoint (`/mcp`) on the running explorer. It reuses `IEntityService`, `IMessageService`, the write guard and the explorer's single AMQP connection. No stdio mode and no second runtime.
-- Write tools follow read-only mode: with `EXPLORER_READONLY=true` only the read tools exist. One setting controls the UI and the MCP tools.
-- Emulator only, by construction: the app builds its connection strings from host and ports with `UseDevelopmentEmulator=true`; there is no way to pass a connection string.
+Status: specified, not planned or built. It gets its own plan and tasks after this section is approved.
 
-**Tools.**
-| Tool | Kind | Notes |
+### Objective
+
+Let an AI coding agent on the developer's machine inspect and replay messages on the local emulator through the explorer, instead of writing throwaway scripts with the Service Bus SDK.
+
+The typical session: a chain of queue-triggered handlers stops; the agent needs to see which queue holds the message, read why it was dead-lettered, and, after the developer fixes the cause, send it again.
+
+User stories:
+- As an agent, I list queues, topics and subscriptions with their active and dead-letter counts, so I know where messages are stuck.
+- As an agent, I peek messages and dead letters with their bodies, properties and dead-letter reasons, without changing anything.
+- As an agent, I re-send a dead-lettered message that I select by message ID, sequence number or a field of its JSON body.
+- As an agent, I send a message and purge a queue or dead-letter queue when the developer asks for it.
+- As a developer, I decide whether the agent may change data at all, with the same read-only switch as the UI, and I can require a token.
+
+Out of scope for this phase:
+- A stdio transport or a separate MCP process. The endpoint lives in the running explorer.
+- MCP resources, prompts, sampling, elicitation and subscriptions. Tools only.
+- OAuth. The optional protection is a static bearer token.
+- Creating, changing or deleting entities; receiving messages other than for re-send and purge.
+- Any target other than the emulator.
+
+### Tech stack additions
+
+| Area | Choice |
+|---|---|
+| MCP SDK | `ModelContextProtocol.AspNetCore` 2.4.0 (Apache-2.0), the official C# SDK. It targets net8.0, net9.0 and net10.0; the explorer on net11.0 uses the net10.0 assets (verified: restore, build and run on net11.0 without warnings). It brings three transitive packages: `ModelContextProtocol`, `ModelContextProtocol.Core` and `Microsoft.Extensions.AI.Abstractions` 10.11.0. A new dependency: approved together with this section. |
+| Transport | Streamable HTTP, one endpoint, `POST /mcp`, registered with `AddMcpServer().WithHttpTransport(...)` and `app.MapMcp("/mcp")`. Stateless mode, set explicitly although it is the SDK default: no sessions, no `Mcp-Session-Id`, GET and DELETE answer 405, and the legacy SSE endpoints stay off. This matches protocol revision 2026-07-28, where protocol-level sessions were removed. |
+| Protocol | Verified in a spike: one stateless server serves clients on 2026-07-28 (the SDK client's default) and on 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05, with no extra configuration. Tests pin one client to 2026-07-28 and one to 2025-06-18. |
+| Services | The tools call the existing `IEntityService`, `IMessageService` and `WriteGuard`. No second `ServiceBusClient`: the explorer still holds exactly one AMQP connection. |
+
+Facts established by a spike against the 2.4.0 packages on net11.0 (a scratch app, the SDK's own client and curl), which the design below relies on:
+
+- **The SDK validates neither `Origin` nor `Host` and has no authentication by default.** A request with a foreign `Origin` or `Host` is served. The checks in "Security" are the explorer's own, added as an endpoint filter on `MapMcp("/mcp")`, which leaves the rest of the app untouched.
+- **In stateless mode nothing in the protocol gates access.** A bare `tools/call` POST with no handshake and no version header is executed. The Host, Origin and token checks are the only gate.
+- **Tool parameter names go out exactly as written in C#.** A serializer naming policy changes result fields only, not the input schema. Tool names are set with `Name`.
+- **Only the hints a tool sets are sent.** Unset hints fall back to the protocol defaults (`destructiveHint` true, `openWorldHint` true), so every tool sets all four explicitly.
+- **A typed result is sent as `structuredContent` plus one text block with the same JSON.**
+- **Errors.** An unexpected exception reaches the client as `isError` with a generic message; its detail goes only to the server log. A missing or wrongly typed argument also gets only the generic message. An `McpException` shows its message to the model but is logged at error level with a stack trace. A returned `CallToolResult` with `IsError` is the quiet form. An unregistered tool name is the protocol error -32602 "Unknown tool".
+- **Logging.** At Information and Debug the SDK logs neither arguments nor results. At Trace it logs every complete result, which for `peek_messages` means message bodies. The category is `ModelContextProtocol.Server.McpServer`.
+- **When `MapMcp` is not called, `/mcp` answers 404.**
+- **No server-side timeout.** A client that disconnects cancels the tool's `CancellationToken`.
+- **The SDK client runs against `WebApplicationFactory` in process** through `HttpClientTransport` with the factory's `HttpClient`, and sends a token through `AdditionalHeaders`.
+
+### Configuration
+
+| Setting (`appsettings.json`) | Environment variable | Default | Purpose |
+|---|---|---|---|
+| `Explorer:McpEnabled` | `EXPLORER_MCP_ENABLED` | `false` | Maps the `/mcp` endpoint. When false the endpoint is not mapped and answers 404. |
+| `Explorer:McpToken` | `EXPLORER_MCP_TOKEN` | empty | When set, every MCP request must carry `Authorization: Bearer <token>`. When empty, the endpoint is as open as the UI. |
+| `Explorer:McpAllowedHosts` | `EXPLORER_MCP_ALLOWED_HOSTS` | `localhost;127.0.0.1;[::1]` | Host names accepted in the `Host` header and as the host of the `Origin` header of MCP requests; the port is not compared. Add the compose service name when another container calls the endpoint. |
+
+- The same layering and startup validation as the other settings. A token that is set but shorter than 32 characters stops the explorer with a message naming the setting; the README shows `openssl rand -hex 32`.
+- `Explorer:McpToken` is a sensitive key for the config guard: it stays empty in `appsettings.json`, and the token comes from the environment or user secrets only.
+- `EXPLORER_READONLY=true` means the three write tools are not registered at all, and the service refuses writes as it does for the UI. There is no separate MCP write switch.
+- Options records keep every member `required`; the README table and its test gain the three rows.
+- `docker-compose.explorer.yaml` passes the three variables through, and the README `.env` section lists them in the optional block:
+
+```dotenv
+EXPLORER_MCP_ENABLED=true
+# optional; generate with: openssl rand -hex 32
+EXPLORER_MCP_TOKEN=<random value>
+```
+
+### Security
+
+The endpoint reads message bodies and can change data. These rules apply whenever it is enabled:
+
+- **Emulator only, by construction.** The app builds its connection strings from host and ports with `UseDevelopmentEmulator=true`. No tool takes a connection string, a host or a port.
+- **One request guard, as an endpoint filter on `/mcp`.** It runs the Host, Origin and token checks below, in that order, before the SDK sees the request.
+- **Origin check** (a MUST in the MCP specification; the SDK does not do it). A request whose `Origin` header is present and whose host is not one of the allowed hosts, including `Origin: null`, is answered with 403. A request without `Origin`, which is what command-line agents send, is accepted.
+- **Host check** (the SDK does not do it). A request whose `Host` header is not one of the allowed hosts is answered with 403. This and the Origin check are the DNS-rebinding protection. They apply to `/mcp` only, so the UI and the health endpoints keep working behind any host name.
+- **Token.** When `Explorer:McpToken` is set, a missing or wrong token gets 401 with `WWW-Authenticate: Bearer`. The comparison is constant-time. The token is accepted only in the `Authorization` header, never in the query string. It is never logged and never returned by a tool.
+- **Reachability.** From source the explorer listens on localhost only. In a container the published port decides; the README snippet publishes on `127.0.0.1`. The README says that binding to localhost is not authentication and recommends the token whenever the endpoint is enabled.
+- **Write tools follow read-only mode,** enforced in `WriteGuard`, not only by hiding the tools.
+- **No message content in logs.** Tool calls are logged with tool name, entity, counts and outcome. Bodies, application property values and selector values are never logged, at any level. Two measures make that hold: the SDK's log categories (`ModelContextProtocol.*`) are capped at Debug by a logging filter that configuration cannot lower, because at Trace the SDK logs complete results; and no exception message ever contains message content, because the SDK logs exception messages.
+- **Hints are not controls.** Tool annotations tell a client which tools are read-only or destructive so it can ask the user; the specification tells clients not to trust them from unknown servers. The explorer's own protection is the read-only switch and the token.
+
+### Tools
+
+Tool names use lower case with underscores. Parameter and result field names are camelCase, because the SDK sends parameter names exactly as written in C#; snake_case parameters would need C# parameters that break the naming rules. Every tool takes the entity as `queue`, or as `topic` together with `subscription`; exactly one form must be given.
+
+| Tool | Annotations | Purpose |
 |---|---|---|
-| `list_entities` | read-only | Queues, topics and subscriptions with active and dead-letter counts, computed by peeking and reported as lower bounds (`1000+`) |
-| `peek_messages` | read-only | Entity, sub-queue, max count, optional from-sequence-number. Never locks or removes. Body, ids, times, delivery count, properties, dead-letter reason and description |
-| `resend_dead_letter` | changes state | Selector: message id, sequence number, or a JSON body field equal to a value. Copy first, original completed only after the send succeeded |
-| `send_message` | changes state | Same limits as the UI: 256 KB, time to live at most 1 hour |
-| `purge` | destructive | Entity and sub-queue; returns the number removed |
+| `list_entities` | read-only | Queues, topics and subscriptions with status, requires-session and counts |
+| `peek_messages` | read-only | Messages or dead letters of one entity, without locking or removing |
+| `resend_dead_letter` | changes state, not destructive, not idempotent | Sends a copy of selected dead letters to the main entity and removes the originals |
+| `send_message` | changes state, not destructive, not idempotent | Sends one message to a queue or topic |
+| `purge` | destructive, idempotent | Removes every receivable message of a queue, subscription or dead-letter queue |
 
-**Behaviour to keep.**
-- Tools carry MCP annotations: read-only hint on list and peek, destructive hint on purge.
-- Re-send keeps the original message id by default, with an option for a new id, and the result warns when the entity has duplicate detection enabled (a copy with the same id can be dropped silently).
-- Messages that were received but not selected are released before the tool returns.
-- A selector that matches nothing is a clear "not found" with the number of messages scanned. A selector that matches several re-sends none unless an explicit all-matches flag is set.
-- A re-send from a subscription's dead-letter queue goes to the topic and reaches every matching subscription; the tool description says so.
-- Body output: parsed JSON when it is JSON, text otherwise, base64 for binary, with a size limit and a "truncated" marker.
-- Message bodies are returned to the caller and never written to the server's logs.
+Every tool sets all four hints explicitly, because the SDK sends only the hints that are set and the protocol defaults for the others are `destructive` and `open world`. All five set the open-world hint to false: they touch only the local emulator. Server identity is set explicitly to `servicebus-emulator-explorer` with the release version.
 
-**To settle in the 0.2.0 plan.**
-- The endpoint changes data without a credential. From source the app listens on localhost only; in a container the published port must not be exposed beyond the developer's machine. Decide between documenting this and an optional token.
-- The MCP package for ASP.NET Core and its .NET 11 support (a new dependency: ask first).
-- Tests against a real emulator container for every tool, including re-send with duplicate detection on, re-send when the send fails, a selector with no match, and read-only mode.
+**`list_entities`**
+- Parameter: `includeCounts` (default true).
+- Returns queues, and topics with their subscriptions. Counts are the explorer's peek-based counts: `active`, `scheduled` and `deadLetter`, each with `atLeast` true when the cap of 1000 was reached. Entities are counted one at a time.
+
+**`peek_messages`**
+- Parameters: the entity, `subQueue` (`active` or `dead-letter`, default `active`), `maxCount` (1 to 100, default 10), `fromSequenceNumber` (optional), `maxBodyBytes` (default 16384, at most 262144).
+- Returns per message: sequence number, message ID, state, enqueued time, delivery count, content type, subject, correlation ID, session ID, time to live, application properties, the dead-letter reason, description and source, and the body.
+- Body form: `bodyJson` when the body is valid JSON, `bodyText` when it is strict UTF-8 text, `bodyBase64` otherwise. `bodyBytes` is the full size, and `bodyTruncated` is true when the body was cut at `maxBodyBytes`. A truncated JSON body is returned as text.
+- Also returns `nextSequenceNumber` for the following call, or null at the end.
+- Works on session-enabled entities. Never changes delivery counts.
+
+**`resend_dead_letter`**
+- Parameters: the entity whose dead-letter queue is read; exactly one selector, which is `messageId`, `sequenceNumber`, or `bodyField` with `bodyValue` (a dot-separated path into a JSON body, compared as a string); `allMatches` (default false); `newMessageId` (default false).
+- Order: the copy is sent first, and the dead-lettered original is completed only after the send succeeded. A failed send leaves the original in place.
+- The copy keeps the body bytes, content type, subject, correlation ID, session ID and application properties. The dead-letter reason and description properties are removed. The message ID follows the rule below.
+- Message ID rule. Measured on the emulator: on an entity with duplicate detection, a copy that keeps the ID of a dead-lettered message is dropped silently while the send succeeds, as long as the ID is inside the detection window. Completing the original after such a send would lose the message. Therefore:
+  - `newMessageId` has three states: not given (automatic), true, false.
+  - Automatic: the copy gets a new ID when the target entity has duplicate detection enabled, and keeps the original ID otherwise. The result says which was done, and returns the old and the new ID.
+  - True: always a new ID.
+  - False on an entity with duplicate detection: the copy keeps the ID, and the original is completed only after the copy was seen on the target by a peek within 10 seconds. If it is not seen, the original stays dead-lettered and the outcome says the broker dropped the copy as a duplicate and names `newMessageId`. For a topic the copy cannot be peeked, so this combination is refused with that explanation.
+  - The original ID is kept in the application property `OriginalMessageId` whenever the copy gets a new one.
+- No match: a result with `resent` 0, `notFound` true and `scanned`, the number of dead letters examined. It is not an empty success.
+- Several matches without `allMatches`: nothing is re-sent. The result lists the matching sequence numbers and says how to proceed.
+- Every message that was received but not selected is released before the tool returns, so a second call right after does not find it locked.
+- From a subscription the copy goes to the topic and reaches every matching subscription. The tool description says so.
+- Per-message outcomes use the same statuses as the UI: re-sent, re-sent with the original kept, failed, not found, not processed.
+- Refused on session-enabled entities, as in the UI.
+
+**`send_message`**
+- Parameters: `queue` or `topic`; `body`; optional `contentType`, `subject`, `messageId`, `correlationId`, `sessionId`, `applicationProperties` (string values), `timeToLiveSeconds`, `scheduledEnqueueTimeUtc`.
+- The same checks as the UI before the broker is called: at most 256 KB, a time to live of at most 1 hour, a JSON content type requires a valid JSON body, and a session-enabled queue requires a session ID.
+- Returns the message ID, and the sequence number when the message was scheduled.
+
+**`purge`**
+- Parameters: the entity and `subQueue` (`active` or `dead-letter`). There is no default; the caller must name it.
+- Returns the number removed and whether the purge was complete. Scheduled and deferred messages stay. The emulator-lag handling of the UI purge applies.
+- Refused on session-enabled entities.
+
+**Results and errors**
+- Each tool returns structured content with an output schema, and the same JSON as text for clients that read only text.
+- A refusal or a failure the agent can act on (unknown entity, invalid arguments, a limit exceeded, a session entity, the emulator not answering) is a tool result with `isError` true and a short message that names the cause and, where there is one, the fix.
+- How: one call-tool filter turns the explorer's own refusal and argument exceptions (`WriteRefusedException`, a new `ToolArgumentException`, the emulator-unreachable case) into an error result. That keeps typed results on the tools, avoids the SDK's "An error occurred invoking" prefix, and keeps expected refusals out of the error log.
+- Every tool validates its own arguments and names the offending one, because the SDK reports a missing or wrongly typed argument only as a generic failure. Unknown extra arguments are ignored by the SDK.
+- Anything unexpected stays generic for the client (`isError` with the SDK's generic text) and is logged on the server.
+- An unknown tool is the SDK's protocol error -32602. That is also what a write tool returns in read-only mode, because it is not registered; the descriptions of the two read tools say that the write tools are absent in read-only mode.
+- A cancelled call (the client disconnected) follows the UI's rules: purge reports what it removed so far, and re-send finishes the message it had started.
+- Tool descriptions state what the tool changes, that counts are lower bounds, the topic behaviour of re-send, and that the server is for the local emulator only.
+
+### Project structure additions
+
+```
+src/ServiceBusEmulatorExplorer/
+├── Mcp/
+│   ├── McpEndpoint.cs            # registration, MapMcp("/mcp"), enabled check, write tools only when not read-only
+│   ├── McpRequestGuard.cs        # endpoint filter: Host, Origin and token checks for /mcp
+│   ├── ToolErrorFilter.cs        # call-tool filter: refusals and argument errors become error results
+│   ├── ToolArguments.cs          # argument validation shared by the tools
+│   ├── EntityTools.cs            # list_entities
+│   ├── MessageTools.cs           # peek_messages
+│   ├── WriteTools.cs             # resend_dead_letter, send_message, purge
+│   └── Models/                   # tool input and output records
+tests/ServiceBusEmulatorExplorer.UnitTests/Mcp/
+tests/ServiceBusEmulatorExplorer.IntegrationTests/Mcp/
+docs/mcp-server.md                # tool reference and client setup
+```
+
+Selecting dead letters by message ID or body field is added to `IMessageService`, so the UI and the tools share one implementation.
+
+### Change to the UI re-send (F4)
+
+Release 1.0.0 always keeps the message ID when it re-sends, and completes the original as soon as the send returns. On an entity with duplicate detection, inside the window, that loses the message: the broker drops the copy silently and the explorer then removes the original. The message ID rule above is implemented in `IMessageService` and therefore fixes the UI too:
+
+- The UI uses the automatic mode. The confirmation dialog says when the target has duplicate detection and that the copies get new message IDs, with the original ID kept in `OriginalMessageId`.
+- This is a bug fix and does not wait for the rest of the phase: it is the first task of the plan and can ship on its own as 1.0.1.
+
+### Commands
+
+```bash
+# Run with the endpoint on
+EXPLORER_MCP_ENABLED=true dotnet run --project src/ServiceBusEmulatorExplorer
+
+# Register it in an MCP client (the README also shows the token variant)
+claude mcp add --transport http servicebus-explorer http://localhost:5400/mcp
+
+# MCP tests only
+dotnet test ServiceBusEmulatorExplorer.slnx --filter "FullyQualifiedName~Mcp"
+```
+
+### Code style
+
+The existing rules apply. Tools are thin: validate the arguments, call a service, map the result. One sample:
+
+```csharp
+[McpServerToolType]
+public sealed class MessageTools(IMessageService messages)
+{
+    /// <summary>
+    /// Peeks messages without locking or removing them.
+    /// </summary>
+    [McpServerTool(Name = "peek_messages", Title = "Peek messages", ReadOnly = true, Destructive = false,
+        Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Reads messages or dead letters of a queue or subscription on the local emulator. Never locks, " +
+                 "removes or changes a message.")]
+    public async Task<PeekResult> PeekAsync(
+        [Description("Queue name. Give this, or topic and subscription.")] string? queue = null,
+        [Description("Topic name, together with subscription.")] string? topic = null,
+        [Description("Subscription name, together with topic.")] string? subscription = null,
+        [Description("active or dead-letter. Default active.")] string? subQueue = null,
+        [Description("1 to 100. Default 10.")] int? maxCount = null,
+        CancellationToken cancellationToken = default)
+    {
+        EntityAddress entity = ToolArguments.Entity(queue, topic, subscription);
+        IReadOnlyList<MessageDetail> page = await messages.PeekDetailsAsync(
+            entity, ToolArguments.SubQueue(subQueue), null, ToolArguments.Count(maxCount), cancellationToken);
+        return PeekResult.From(page);
+    }
+}
+```
+
+### Testing strategy
+
+| Level | What | How |
+|---|---|---|
+| Unit | Argument validation for every tool; body form and truncation; selector matching, including nested JSON paths; the Host, Origin and token checks with every combination of present, absent, valid and invalid; token length validation; write tools absent from the list in read-only mode; every tool sets all four hints; the log filter caps the SDK categories | xUnit v3, NSubstitute for the services |
+| Integration | Each tool end to end over HTTP, with the SDK's MCP client (`HttpClientTransport` over the factory's `HttpClient`) against `WebApplicationFactory` and the emulator container | The shared emulator fixture; every test owns its entities |
+
+Integration cases that must exist:
+- `list_entities` returns the fixture's entities with counts that match what the test sent.
+- `peek_messages` returns every field, the three body forms and a truncated body, and leaves delivery counts unchanged.
+- `resend_dead_letter`:
+  - by message ID, by sequence number and by body field;
+  - on a queue with duplicate detection: automatic mode gives the copy a new ID and it arrives; `newMessageId` false inside the window leaves the original dead-lettered and reports the drop; `newMessageId` false after the window re-sends with the original ID;
+  - when the send fails (substituted sender), where the original stays;
+  - with no match, returning the scanned count;
+  - with several matches, with and without `allMatches`;
+  - from a subscription, where every matching subscription receives the copy.
+- `send_message` round-trips through peek, and each limit is refused before the broker is called.
+- `purge` removes the receivable messages of one sub-queue and leaves the other.
+- Read-only mode: the tool list has two tools, and a direct call of a write tool gets the protocol error "Unknown tool".
+- Endpoint off: `/mcp` answers 404. Wrong Host or Origin: 403, while `/` and `/health/live` still answer with that Host. Token set: 401 without it or with a wrong one, success with it. A bare `tools/call` without a handshake is held to the same checks.
+- A client pinned to protocol 2026-07-28 and a client pinned to 2025-06-18 both complete a tool call.
+- A log-capturing test asserts that no log line contains a message body, for one peek and one re-send, with the minimum level configured as Trace.
+
+The emulator fixture gets a queue and a topic with duplicate detection and a short window (PT20S), so the after-the-window case stays fast. An experiment confirmed that emulator 2.0.1 honours duplicate detection with the configured window.
+
+### Boundaries (additions)
+
+Always:
+- Keep tools and UI on the same services and the same `WriteGuard`; no tool-only write path.
+- Return refusals as tool errors the agent can read, never as a silent empty success.
+
+Ask first:
+- Adding a tool or a transport, or any tool that receives or removes messages beyond re-send and purge.
+- Upgrading the MCP SDK to a new major version.
+
+Never:
+- Accept a connection string, host or port as a tool argument, or reach anything but the configured emulator.
+- Log or persist message bodies, application property values, selector values or the token.
+- Enable the endpoint by default, or accept the token anywhere but the `Authorization` header.
+
+### Success criteria
+
+1. With `EXPLORER_MCP_ENABLED=true`, registering the server with `claude mcp add --transport http servicebus-explorer http://localhost:5400/mcp` and asking "why is the orders queue stuck?" lets an agent list the entities and read a dead letter's reason and body.
+2. An agent re-sends one dead-lettered message selected by a body field. The message is on the main entity and gone from the dead-letter queue, and a second call right after finds nothing locked.
+3. On a queue with duplicate detection, a re-send with default arguments arrives under a new message ID, and no re-send ever removes a dead letter whose copy the broker dropped.
+4. With `EXPLORER_READONLY=true` the client sees two tools, and no write is possible.
+5. With a token set, a request without it gets 401. A request with a foreign `Origin` or `Host` gets 403.
+6. With the setting off, `/mcp` does not exist and the 1.0.0 behaviour is unchanged.
+7. Every integration case above passes in CI, and no log line contains a message body.
+8. The README has a short section: what the server is for, the one-command registration, the tool list with read-only, changing and destructive marks, and the security note. `docs/mcp-server.md` has the full tool reference.
+
+### Decisions
+
+| Topic | Decision |
+|---|---|
+| Release | 1.1.0, the first release after 1.0.0 |
+| Transport | Streamable HTTP on the running explorer, stateless; no stdio |
+| Default | Off; `EXPLORER_MCP_ENABLED=true` turns it on |
+| Access | Optional bearer token (`EXPLORER_MCP_TOKEN`); Host and Origin checks always on |
+| Write tools | Follow `EXPLORER_READONLY` |
+| Re-send message ID | Automatic by default: a new ID on entities with duplicate detection, the original ID elsewhere. Keeping the ID on such an entity is verified by a peek before the original is removed |
+| Dead letters received but not selected | Released before the tool returns |
+| Counts | The explorer's peek-based lower bounds |
+| Write tools in read-only mode | Not registered at startup; no list or call filter. A spike showed a list filter alone leaves a hidden tool callable |
+| Request checks | One endpoint filter on `/mcp` for Host, Origin and token; the SDK has none |
+| Names | Tool names snake_case; parameters and result fields camelCase, as the SDK sends C# names unchanged |
+| Expected errors | A call-tool filter maps refusals to error results; tools validate their own arguments |
+| SDK logging | `ModelContextProtocol.*` capped at Debug, because Trace logs complete results |
+
+### Open questions for the plan
+
+None.
+
+Answered since the first draft:
+- Emulator 2.0.1 honours duplicate detection on queues and topics, with the configured window (at most 5 minutes), and drops duplicates silently. A copy of a dead-lettered message with the same ID is dropped; with a new ID it arrives (experiment against a throwaway emulator container, single run).
+- One stateless server serves 2026-07-28 clients and older ones without extra configuration (spike).
+- Write tools are hidden in read-only mode by not registering them (decision, backed by the spike).
 
 ## Open Questions
 

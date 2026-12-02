@@ -352,3 +352,15 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 - [ ] All 10 spec success criteria pass (1–8 and 10 verified locally; 8 on GitHub and 9 wait for the first push and release)
 - [ ] Image pulls without login, both platforms (waits for the release)
 - [ ] README compose snippet works on a machine with only Docker (verified with the local image tagged as the published name; the real pull waits for the release)
+
+## Release 1.0.1: re-send on entities with duplicate detection
+
+- [x] **Fix: re-sent copies get a new message ID on entities with duplicate detection** (issue #4)
+  - Acceptance:
+    - On a queue, or a subscription's topic, with duplicate detection, a re-sent copy gets a new message ID and keeps the original in `OriginalMessageId` (the earliest value when one is already there); without duplicate detection it keeps the message ID. The dead-letter reason and description are still removed.
+    - The target's setting is read once per re-send through `IEntityService`; when it cannot be read the re-send is refused before anything is received.
+    - Each outcome carries the new ID; the confirmation explains the new IDs only when the target has duplicate detection; the result says "re-sent as <id>".
+    - The Properties note says the 00:10:00 window is reported only for entities without duplicate detection.
+  - Verify: integration tests on a duplicate-detection queue (PT20S) and topic: the emulator drops a same-ID message inside the window; a re-send inside the window arrives with a new ID and `OriginalMessageId`; a subscription re-send reaches every subscription; a second re-send keeps the earliest ID; queues without duplicate detection keep the ID. Unit and bUnit tests for the ID rule, the refusal and the wording. Browser check on a scratch stack.
+  - Files: `Services/ResendCopy.cs` (new), `Services/MessageService.cs`, `Services/IEntityService.cs`, `Services/EntityService.cs`, `Services/WriteGuard.cs`, `Models/WriteResults.cs`, `Components/Pages/Explorer.razor`, `Components/Shared/EntityPropertiesSection.razor`, tests, `emulator-config.json` (tests), `README.md`, `tasks/spec.md`
+  - Commits: `fix: give re-sent copies a new message id on entities with duplicate detection`, `fix: correct the duplicate detection note in entity properties`

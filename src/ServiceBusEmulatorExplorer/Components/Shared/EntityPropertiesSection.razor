@@ -4,7 +4,8 @@
     <FluentAccordionItem Header="@Header">
         <p class="properties-note">
             What the emulator reports through its admin API. This can differ from the emulator's config file: for
-            example, it reports the duplicate detection window as 00:10:00 whatever the file says.
+            example, for an entity without duplicate detection it reports the duplicate detection window as 00:10:00
+            whatever the file says; with duplicate detection on, it reports the configured window.
         </p>
         @if (Error is not null)
         {
