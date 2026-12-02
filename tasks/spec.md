@@ -51,7 +51,7 @@ It is distributed as a Docker image, `ghcr.io/wondertalik/servicebus-emulator-ex
 | Formatting | `JetBrains.ReSharper.GlobalTools` 2026.3.0.2 as a local tool in `.config/dotnet-tools.json`; the maintainer's existing `.editorconfig` rules; `scripts/format-csharp.sh` with generic examples. Verified in task 2: it formats `net11.0` projects, both `.cs` and `.razor` (markup and `@code`); it does not touch `.csproj`. The CI check covers `.cs` and `.razor`. |
 | Packages | Central Package Management (`Directory.Packages.props`), `packages.lock.json` per project, locked restore in CI |
 | Container | Multi-stage `Dockerfile`, runtime on `mcr.microsoft.com/dotnet/aspnet:11.0.0-resolute-chiseled`, build on `mcr.microsoft.com/dotnet/sdk:11.0.100-resolute` (picked in task 12), non-root, linux/amd64 + linux/arm64 |
-| CI/CD | GitHub Actions; release-please creates the release (the manifest started at `0.0.0`; the first release came out as 1.0.0, see "Versioning"), and a job in the same workflow, gated on `release_created`, builds and pushes the image to GHCR. A separate tag-triggered workflow would not run because tags created with `GITHUB_TOKEN` do not trigger workflows. Dependabot for nuget, docker and github-actions |
+| CI/CD | GitHub Actions; release-please creates the release (the manifest started at `0.0.0`; the first release came out as 1.0.0, see "Versioning"), and a job in the same workflow, gated on `release_created`, builds and pushes the image to GHCR, so the release and its image come from one run. Release-please writes with a GitHub App token, so its release PR runs the checks without approval (see "Maintainer Setup"). Dependabot for nuget, docker and github-actions |
 
 ## Configuration
 
@@ -295,7 +295,7 @@ servicebus-emulator-explorer/
 ├── .codex/config.toml                     # Sandbox deny profile
 ├── .github/
 │   ├── hooks/deny-secrets.json            # Copilot preToolUse hook
-│   ├── workflows/ci.yml                   # Format check, build, unit + integration tests, container health job
+│   ├── workflows/build-and-test.yml       # Format check, build, unit + integration tests, container health job
 │   ├── workflows/release-please.yml       # Release PR, tag, then image build + push to GHCR
 │   ├── workflows/agent-config-check.yml
 │   ├── workflows/config-secret-guard.yml
@@ -411,15 +411,18 @@ Conventions:
 
 ## Maintainer Setup (manual, on GitHub)
 
-These cannot be done from the repository and are needed once. Workflows: `ci.yml` (jobs `build-test`, `container`), `agent-config-check.yml` (job `agent-config-check`), `config-secret-guard.yml` (job `config-secret-guard`), `release-please.yml` (jobs `release-please`, `image`, `image-dry-run`), and `.github/dependabot.yml`.
+These cannot be done from the repository and are needed once. Workflows: `build-and-test.yml` (jobs `build-test`, `container`), `agent-config-check.yml` (job `agent-config-check`), `config-secret-guard.yml` (job `config-secret-guard`), `release-please.yml` (jobs `release-please`, `image`, `image-dry-run`), and `.github/dependabot.yml`.
 
 1. **Create the repository** `wondertalik/servicebus-emulator-explorer` (public) and push `main`.
 2. **Workflow permissions**: Settings → Actions → General → Workflow permissions:
    - Keep the default token read-only ("Read repository contents and packages permissions"); every workflow declares what it needs per job.
-   - Enable "Allow GitHub Actions to create and approve pull requests". Without it release-please cannot open its PR.
+   - "Allow GitHub Actions to create and approve pull requests" can stay off: release-please opens its PR with the GitHub App token (step 4), not with `GITHUB_TOKEN`.
    - If the repository restricts which actions may run, allow `actions/*`, `docker/*` and `googleapis/release-please-action` (all are pinned to commit SHAs).
 3. **Protect `main`** with a ruleset or branch protection: require pull requests and these status checks, by job name: `build-test`, `container`, `agent-config-check`, `config-secret-guard`. Renaming a job breaks its required check.
-4. **Release PRs and CI**: release-please opens its PR with the workflow's `GITHUB_TOKEN`, and pull requests opened that way do not trigger other workflows, so the required checks never start on it. Close and reopen the release PR (or push an empty commit to its branch) to run them, or merge it through the ruleset's admin bypass; it only changes the changelog, `version.txt` and the manifest.
+4. **Release PRs and CI**: a pull request opened with the workflow's `GITHUB_TOKEN` does not run its checks without a manual approval, so release-please writes through a GitHub App instead, and the required checks run on the release PR like on any other.
+   - Create a GitHub App on the owner account (Settings → Developer settings → GitHub Apps): webhook off, installable only on this account, repository permissions Contents, Issues and Pull requests read and write, nothing else.
+   - Generate a private key and install the App on this repository only.
+   - Repository Settings → Secrets and variables → Actions: variable `RELEASE_PLEASE_APP_CLIENT_ID` (the App's Client ID) and secret `RELEASE_PLEASE_APP_PRIVATE_KEY` (the whole `.pem`). Delete the downloaded key afterwards.
 5. **Dry-run the image** once before the first release: Actions → release-please → Run workflow on `main` (job `image-dry-run` builds linux/amd64 and linux/arm64 without logging in or pushing).
 6. **Make the image public** after the first release: the first GHCR push creates the package as private. Package settings → Change visibility → Public. The package is linked to the repository through the `org.opencontainers.image.source` label.
 7. **Publish permission**: only the `image` job has `packages: write`, through the workflow's `GITHUB_TOKEN`; no personal token or secret is needed.
