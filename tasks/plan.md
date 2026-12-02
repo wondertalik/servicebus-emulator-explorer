@@ -147,3 +147,111 @@ The plan is written for one session at a time. If split:
 ## Open Questions
 
 None.
+
+---
+
+# Implementation Plan: Phase 8, MCP server (release 1.1.0)
+
+Requirements: [`spec.md`](spec.md), section "Phase 8: MCP server (release 1.1.0)". Tasks: [`todo.md`](todo.md), section "Phase 8".
+
+## Overview
+
+Add an MCP endpoint to the running explorer so an AI agent can list entities, peek messages and, unless read-only mode is on, re-send, send and purge on the local emulator. The work is 10 tasks (28 to 37) in three steps: a guarded endpoint with the two read tools, the three write tools, then documentation and the container check. Each task leaves `main`-quality code: formatted, inspected, built from a fresh clone and green.
+
+## Architecture decisions
+
+- **The endpoint is part of the app, not a second host.** `AddMcpServer().WithHttpTransport(stateless)` in the existing `Program.cs`; `MapMcp("/mcp")` only when `Explorer:McpEnabled` is true. Off means the route does not exist.
+- **One request guard.** `McpRequestGuard` is an endpoint filter on the `/mcp` route: Host, then Origin, then token. It runs before the SDK and touches nothing else in the app. The SDK has no such checks.
+- **Tools are thin adapters.** Three tool classes under `Mcp/` call `IEntityService` and `IMessageService`. Anything the UI and the tools both need (peeking full details, selecting dead letters, the message ID modes) goes into the services, so there is one implementation and one `WriteGuard`.
+- **Write tools exist or they do not.** `WriteTools` is registered only when `Explorer:ReadOnly` is false. No list or call filters for visibility.
+- **Errors in one place.** `ToolErrorFilter`, a call-tool filter, turns the explorer's refusal and argument exceptions into error results. Tools validate their own arguments through `ToolArguments` and never put message content into an exception message.
+- **Names.** Tool names are snake_case through `Name`. Parameters and result fields are camelCase, written that way in C#.
+- **Logging cap in code.** The `ModelContextProtocol.*` categories never log below Debug, whatever the configuration says, because the SDK logs complete results at Trace.
+- **Tests talk MCP.** Integration tests use the SDK's `McpClient` over `HttpClientTransport` with the `WebApplicationFactory` client, against the shared emulator fixture. A small test helper owns client creation, so each test is a tool call and assertions.
+
+## Dependency graph
+
+```
+Settings (McpEnabled, McpToken, McpAllowedHosts) + package
+    └── Endpoint skeleton: AddMcpServer, MapMcp when enabled, server identity, log cap      [28]
+          ├── Request guard: Host, Origin, token                                           [29]
+          └── Tool foundation: ToolArguments, ToolErrorFilter, MCP test helper             [30]
+                ├── list_entities                                                          [30]
+                ├── peek_messages  ◄── IMessageService.PeekDetailsAsync, body forms        [31]
+                │        ── Checkpoint H: read-only server, tried with a real agent ──
+                └── Write tools registered when not read-only                              [32]
+                      ├── send_message                                                     [32]
+                      ├── purge                                                            [33]
+                      └── resend_dead_letter
+                            ├── Dead-letter selection in IMessageService                   [34]
+                            └── Message ID modes: automatic, new, keep with verification   [35]
+                                 ── Checkpoint I: all five tools ──
+Compose overlay, README, docs/mcp-server.md, CLAUDE.md                                     [36]
+Container job exercises /mcp                                                               [37]
+                                 ── Checkpoint J: release 1.1.0 ──
+```
+
+Task 29 and tasks 30 to 31 both depend only on 28. The guard goes first on purpose: no tool that returns message bodies exists before the endpoint is protected.
+
+## Phases
+
+### Phase 8a: Guarded endpoint and read tools (tasks 28–31)
+
+**Checkpoint H**
+- [ ] `dotnet test --filter "FullyQualifiedName~Mcp"` green from a fresh clone; code inspection clean
+- [ ] With the endpoint off, the explorer behaves exactly as 1.0.1: `/mcp` is 404
+- [ ] Risks R14, R16, R17 and R21 have a recorded outcome in this file
+- [ ] A real agent connects: the server is registered in Claude Code against the local stack, lists entities and reads a dead letter's reason and body (success criterion 1); the result of R15 is recorded
+- [ ] Maintainer review
+
+### Phase 8b: Write tools (tasks 32–35)
+
+**Checkpoint I**
+- [ ] Success criteria 2, 3, 4 and 5 pass against the local stack with a real agent
+- [ ] In read-only mode the agent sees two tools
+- [ ] The full suite passes three times in a row; no log line contains a message body with the level set to Trace
+- [ ] Maintainer review
+
+### Phase 8c: Documentation and container check (tasks 36–37)
+
+**Checkpoint J: release 1.1.0**
+- [ ] All 8 success criteria of phase 8 pass
+- [ ] CI green on the pull request, including the container job's MCP step
+- [ ] The README registration command works as written against the published `1.1.0` image
+- [ ] Release pull request merged by the maintainer; image tags `1.1.0`, `1.1`, `latest`
+
+## Parallelization
+
+Written for one session at a time. If split:
+- Task 29 (guard) and tasks 30 to 31 (read tools) only share the endpoint registration from task 28.
+- Task 33 (purge) is independent of tasks 34 to 35 (re-send) once task 32 is done.
+- Task 36 (documentation) needs the final tool shapes, so it comes last; task 37 needs the compose pass-through from task 36.
+
+## Risks and mitigations
+
+| # | Risk | Impact | Mitigation | Retired in |
+|---|---|---|---|---|
+| R14 | The MCP package breaks the locked restore or the Docker restore layer (as the web-assets reference did in task 12), or the chiseled image | Medium | Task 28 regenerates the lock files, builds the image and checks its health, not only the local build. | Task 28 |
+| R15 | A third-party client (Claude Code) behaves differently from the SDK's own client, which is all the spike used: handshake, headers, how a token is sent | Medium | Checkpoint H tries a real agent before any write tool is built. Fallback: adjust transport options, record the client's requirements in the docs. | Checkpoint H |
+| R16 | The output schema cannot express a body that is arbitrary JSON, or the SDK rejects the result against its own schema | Medium | Task 31 starts with the result record and a test for the three body forms. Fallback: the JSON body as a string field plus a `bodyIsJson` flag. | Task 31 |
+| R17 | Optional entity parameters (`queue`, or `topic` with `subscription`) and the SDK's generic argument errors make the tools hard for an agent to use | Medium | `ToolArguments` validates and names the offending argument; task 30 tests the messages an agent would see, including every wrong combination. | Task 30 |
+| R18 | Tests that wait for a duplicate-detection window are slow or flaky | Low | A 20-second window on dedicated entities; one test waits for it, the rest stay inside it. The fix for 1.0.1 already runs such tests. | Task 35 |
+| R19 | The Host check refuses legitimate callers: another container using the service name, or a client that sends a port or IPv6 form | Medium | Host names are compared without the port; the allowed list is a setting; tests cover `localhost`, `127.0.0.1`, `[::1]`, with and without port, and a service name. | Task 29 |
+| R20 | The SDK's attributes or generated code trip the analyzers or the code inspection | Low | Task 28 runs the inspection on the first tool-less build; fixes at the cause, as the rule says. | Task 28 |
+| R21 | A logging configuration lowers an SDK category to Trace despite the cap, because the most specific logging rule wins | High (message bodies in logs) | Task 28 implements the cap so that configuration cannot override it and proves it with a test that sets the exact category to Trace. If the logging filter rules cannot guarantee it, the cap is enforced in a logger provider wrapper instead. | Task 28 |
+| R22 | A cancelled tool call (the agent disconnects) leaves messages locked or half re-sent | Medium | The service rules from 1.0.0 apply unchanged; tasks 33 and 35 each have a cancellation test through the MCP client. | Tasks 33, 35 |
+
+## Outside this plan
+
+- The release itself (merging the release pull request) and branch protection on `main`: the maintainer's.
+- Issue #3 (`actionlint` in CI) and issue #5 (sample queue with duplicate detection): separate small pull requests. Issue #5 is useful before checkpoint I, because the manual check of success criterion 3 needs such a queue.
+- A stdio transport, OAuth, resources and prompts: out of scope in the spec.
+
+## Order and commits
+
+- One commit per task with the suggested message, made by the control session after review, on `feat/mcp-server`. The maintainer pushes.
+- One pull request for the phase, merged with a merge commit so each tool has its own changelog line. The `feat:` commits make the release 1.1.0.
+
+## Open questions
+
+None.
