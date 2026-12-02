@@ -481,7 +481,7 @@ Out of scope for this phase:
 | Area | Choice |
 |---|---|
 | MCP SDK | `ModelContextProtocol.AspNetCore` 2.4.0 (Apache-2.0), the official C# SDK. It targets net8.0, net9.0 and net10.0; the explorer on net11.0 uses the net10.0 assets (verified: restore, build and run on net11.0 without warnings). It brings three transitive packages: `ModelContextProtocol`, `ModelContextProtocol.Core` and `Microsoft.Extensions.AI.Abstractions` 10.11.0. A new dependency: approved together with this section. |
-| Transport | Streamable HTTP, one endpoint, `POST /mcp`, registered with `AddMcpServer().WithHttpTransport(...)` and `app.MapMcp("/mcp")`. Stateless mode, set explicitly although it is the SDK default: no sessions, no `Mcp-Session-Id`, GET and DELETE answer 405, and the legacy SSE endpoints stay off. This matches protocol revision 2026-07-28, where protocol-level sessions were removed. |
+| Transport | Streamable HTTP, one endpoint, `POST /mcp`, registered with `AddMcpServer().WithHttpTransport(...)` and `app.MapMcp("/mcp")`. Stateless mode, set explicitly although it is the SDK default: no sessions, no `Mcp-Session-Id`, GET and DELETE answer 405, and the legacy SSE endpoints stay off. The switch for those endpoints (`EnableLegacySse`) is obsolete in 2.4.0 and is not set; stateless mode leaves `/sse` and `/message` unmapped. This matches protocol revision 2026-07-28, where protocol-level sessions were removed. |
 | Protocol | Verified in a spike: one stateless server serves clients on 2026-07-28 (the SDK client's default) and on 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05, with no extra configuration. Tests pin one client to 2026-07-28 and one to 2025-06-18. |
 | Services | The tools call the existing `IEntityService`, `IMessageService` and `WriteGuard`. No second `ServiceBusClient`: the explorer still holds exactly one AMQP connection. |
 
@@ -494,7 +494,7 @@ Facts established by a spike against the 2.4.0 packages on net11.0 (a scratch ap
 - **A typed result is sent as `structuredContent` plus one text block with the same JSON.**
 - **Errors.** An unexpected exception reaches the client as `isError` with a generic message; its detail goes only to the server log. A missing or wrongly typed argument also gets only the generic message. An `McpException` shows its message to the model but is logged at error level with a stack trace. A returned `CallToolResult` with `IsError` is the quiet form. An unregistered tool name is the protocol error -32602 "Unknown tool".
 - **Logging.** At Information and Debug the SDK logs neither arguments nor results. At Trace it logs every complete result, which for `peek_messages` means message bodies. The category is `ModelContextProtocol.Server.McpServer`.
-- **When `MapMcp` is not called, `/mcp` answers 404.**
+- **When `MapMcp` is not called, `/mcp` answers 404** in a bare app. In the explorer that does not hold: the Razor components' catch-all route takes the path (a POST gets 400, a GET the not-found page, and with the endpoint on a GET also falls through to it). The explorer therefore answers `/mcp` explicitly: 404 for every method when the endpoint is off, and 405 with `Allow: POST` for GET and DELETE when it is on.
 - **No server-side timeout.** A client that disconnects cancels the tool's `CancellationToken`.
 - **The SDK client runs against `WebApplicationFactory` in process** through `HttpClientTransport` with the factory's `HttpClient`, and sends a token through `AdditionalHeaders`.
 
@@ -529,7 +529,7 @@ The endpoint reads message bodies and can change data. These rules apply wheneve
 - **Token.** When `Explorer:McpToken` is set, a missing or wrong token gets 401 with `WWW-Authenticate: Bearer`. The comparison is constant-time. The token is accepted only in the `Authorization` header, never in the query string. It is never logged and never returned by a tool.
 - **Reachability.** From source the explorer listens on localhost only. In a container the published port decides; the README snippet publishes on `127.0.0.1`. The README says that binding to localhost is not authentication and recommends the token whenever the endpoint is enabled.
 - **Write tools follow read-only mode,** enforced in `WriteGuard`, not only by hiding the tools.
-- **No message content in logs.** Tool calls are logged with tool name, entity, counts and outcome. Bodies, application property values and selector values are never logged, at any level. Two measures make that hold: the SDK's log categories (`ModelContextProtocol.*`) are capped at Debug by a logging filter that configuration cannot lower, because at Trace the SDK logs complete results; and no exception message ever contains message content, because the SDK logs exception messages.
+- **No message content in logs.** Tool calls are logged with tool name, entity, counts and outcome. Bodies, application property values and selector values are never logged, at any level. Two measures make that hold: the SDK's log categories (`ModelContextProtocol.*`) are capped at Debug, because at Trace the SDK logs complete results; and no exception message ever contains message content, because the SDK logs exception messages. The cap is enforced in the logger factory, by a decorator that wraps every logger of those categories, not by a logging filter: the most specific configured rule wins (a provider-specific rule beats any rule added in code), so a filter could be lowered by configuration.
 - **Hints are not controls.** Tool annotations tell a client which tools are read-only or destructive so it can ask the user; the specification tells clients not to trust them from unknown servers. The explorer's own protection is the read-only switch and the token.
 
 ### Tools
@@ -544,7 +544,7 @@ Tool names use lower case with underscores. Parameter and result field names are
 | `send_message` | changes state, not destructive, not idempotent | Sends one message to a queue or topic |
 | `purge` | destructive, idempotent | Removes every receivable message of a queue, subscription or dead-letter queue |
 
-Every tool sets all four hints explicitly, because the SDK sends only the hints that are set and the protocol defaults for the others are `destructive` and `open world`. All five set the open-world hint to false: they touch only the local emulator. Server identity is set explicitly to `servicebus-emulator-explorer` with the release version.
+Every tool sets all four hints explicitly, because the SDK sends only the hints that are set and the protocol defaults for the others are `destructive` and `open world`. All five set the open-world hint to false: they touch only the local emulator. Server identity is set explicitly to `servicebus-emulator-explorer` with the release version, which comes from `version.txt` through the build (`<Version>` in `Directory.Build.props`; the Dockerfile copies the file).
 
 **`list_entities`**
 - Parameter: `includeCounts` (default true).

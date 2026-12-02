@@ -373,7 +373,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
 
 ### Phase 8a: Guarded endpoint and read tools
 
-- [ ] **Task 28: MCP endpoint, off by default**
+- [x] **Task 28: MCP endpoint, off by default**
   - Acceptance:
     - `ModelContextProtocol.AspNetCore` 2.4.0 is in `Directory.Packages.props`; lock files regenerated; the Docker image still builds with the locked restore and reports healthy.
     - `Explorer:McpEnabled` / `EXPLORER_MCP_ENABLED` (default `false`) follows the existing settings pattern: options record, validator, flat variable, `appsettings.json`, README table row and its test.
@@ -384,7 +384,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Depends: none. Size: M.
   - Commit: `feat: mcp endpoint behind a setting`
 
-- [ ] **Task 29: Request guard: host, origin and token**
+- [x] **Task 29: Request guard: host, origin and token**
   - Acceptance:
     - `Explorer:McpToken` / `EXPLORER_MCP_TOKEN` (default empty; when set, at least 32 characters or the explorer stops at startup naming the setting) and `Explorer:McpAllowedHosts` / `EXPLORER_MCP_ALLOWED_HOSTS` (default `localhost;127.0.0.1;[::1]`) follow the settings pattern. The token stays empty in `appsettings.json`, and the config guard treats the key as sensitive.
     - One endpoint filter on `/mcp` checks, in order: `Host` not in the allowed hosts → 403; `Origin` present and its host not allowed, including `Origin: null` → 403; token configured and the `Authorization: Bearer` value missing or wrong → 401 with `WWW-Authenticate: Bearer`. The comparison is constant-time, the port is not compared, and a token in the query string is never accepted.
@@ -395,7 +395,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Depends: 28. Size: M.
   - Commit: `feat: host, origin and token checks for the mcp endpoint`
 
-- [ ] **Task 30: `list_entities` and tool error handling**
+- [x] **Task 30: `list_entities` and tool error handling**
   - Acceptance:
     - `list_entities` (read-only, not destructive, idempotent, closed world; all four hints set) returns queues, and topics with their subscriptions, with status, requires-session and, unless `includeCounts` is false, the peek-based counts `active`, `scheduled` and `deadLetter`, each with `atLeast`. Entities are counted one at a time.
     - The result is structured content with an output schema, plus the same JSON as text.
@@ -407,7 +407,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Depends: 28. Size: M.
   - Commit: `feat: list_entities tool`
 
-- [ ] **Task 31: `peek_messages`**
+- [x] **Task 31: `peek_messages`**
   - Acceptance:
     - `IMessageService.PeekDetailsAsync` returns full message details for a page (the UI keeps using summaries); peeking still changes nothing and works on session entities.
     - `peek_messages` takes the entity, `subQueue` (`active` or `dead-letter`, default `active`), `maxCount` (1 to 100, default 10), `fromSequenceNumber` and `maxBodyBytes` (default 16384, at most 262144), and returns per message every field listed in the spec plus `nextSequenceNumber`.
@@ -419,8 +419,8 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Commit: `feat: peek_messages tool`
 
 #### Checkpoint H: read-only MCP server
-- [ ] MCP tests green from a fresh clone; inspection clean; endpoint off equals 1.0.1
-- [ ] R14, R16, R17, R19, R20 and R21 recorded in `plan.md`
+- [x] MCP tests green from a fresh clone; inspection clean; endpoint off equals 1.0.1 (except that every method on `/mcp` now answers 404)
+- [x] R14, R16, R17, R19, R20 and R21 recorded in `plan.md`
 - [ ] A real agent (Claude Code) registered against the local stack lists entities and reads a dead letter's reason and body; R15 recorded
 - [ ] Maintainer review
 

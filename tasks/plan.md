@@ -198,10 +198,10 @@ Task 29 and tasks 30 to 31 both depend only on 28. The guard goes first on purpo
 ### Phase 8a: Guarded endpoint and read tools (tasks 28–31)
 
 **Checkpoint H**
-- [ ] `dotnet test --filter "FullyQualifiedName~Mcp"` green from a fresh clone; code inspection clean
-- [ ] With the endpoint off, the explorer behaves exactly as 1.0.1: `/mcp` is 404
-- [ ] Risks R14, R16, R17 and R21 have a recorded outcome in this file
-- [ ] A real agent connects: the server is registered in Claude Code against the local stack, lists entities and reads a dead letter's reason and body (success criterion 1); the result of R15 is recorded
+- [x] `dotnet test --filter "FullyQualifiedName~Mcp"` green from a fresh clone; code inspection clean
+- [x] With the endpoint off, the explorer behaves as 1.0.1 everywhere else, and every method on `/mcp` answers 404 (1.0.1 sent a POST there to the Razor components' catch-all, which answered 400)
+- [x] Risks R14, R16, R17 and R21 have a recorded outcome in this file (also R19 and R20)
+- [ ] A real agent connects: the server is registered in Claude Code against the local stack, lists entities and reads a dead letter's reason and body (success criterion 1); the result of R15 is recorded. Waits for the maintainer (morning).
 - [ ] Maintainer review
 
 ### Phase 8b: Write tools (tasks 32–35)
@@ -240,6 +240,15 @@ Written for one session at a time. If split:
 | R20 | The SDK's attributes or generated code trip the analyzers or the code inspection | Low | Task 28 runs the inspection on the first tool-less build; fixes at the cause, as the rule says. | Task 28 |
 | R21 | A logging configuration lowers an SDK category to Trace despite the cap, because the most specific logging rule wins | High (message bodies in logs) | Task 28 implements the cap so that configuration cannot override it and proves it with a test that sets the exact category to Trace. If the logging filter rules cannot guarantee it, the cap is enforced in a logger provider wrapper instead. | Task 28 |
 | R22 | A cancelled tool call (the agent disconnects) leaves messages locked or half re-sent | Medium | The service rules from 1.0.0 apply unchanged; tasks 33 and 35 each have a cancellation test through the MCP client. | Tasks 33, 35 |
+
+### Outcomes (phase 8a)
+
+- **R14, retired (task 28).** `ModelContextProtocol.AspNetCore` 2.4.0 restores in locked mode in all three projects after `dotnet restore --force-evaluate` (transitive: `ModelContextProtocol`, `ModelContextProtocol.Core`, `Microsoft.Extensions.AI.Abstractions`). The Docker image builds with the locked restore layer unchanged (13 s with cached base images), runs on the chiseled runtime, reports `healthy` in about 8 s, and answers `POST /mcp` with server info `servicebus-emulator-explorer` `1.0.0`. The version now comes from `version.txt` through `<Version>` in `Directory.Build.props` (only when the file exists); the Dockerfile copies `version.txt` after the restore layer, so a release does not invalidate it.
+- **R16, retired (task 31), no fallback.** `peek_messages` has a real output schema (`type: object` with `messages`); `bodyJson` is a `JsonElement?`, which the schema allows as any JSON. Objects with nested arrays, numbers, booleans and null, a text body and a binary body all round-trip through the SDK client as structured content plus the same JSON as text.
+- **R17, retired (task 30).** `ToolArguments` names the offending argument for every wrong entity form (none, queue with topic or subscription, topic alone, subscription alone, blank values) and for every range (`subQueue`, `maxCount`, `fromSequenceNumber`, `maxBodyBytes`). `ToolErrorFilter` returns these messages unchanged (no "An error occurred invoking" prefix), and also turns an unknown entity and an unreachable emulator into error results with the fix. `ToolArgumentException` derives from `Exception`, not `ArgumentException`, which would append "(Parameter 'x')" to the message.
+- **R19, retired (task 29).** Hosts are compared without port and without case through `HostString`; tests cover `localhost`, `127.0.0.1` and `[::1]` with and without port, upper case, near misses (`localhost.evil.example`, `127.0.0.2`, `[::2]`), a service name refused by default and accepted once added to `Explorer:McpAllowedHosts`, and a setting entry written with a port. The UI, `/health/live` and `/health/ready` answer the same behind a foreign host.
+- **R20, retired (tasks 28 to 31).** Two findings, both fixed at the cause: `HttpServerTransportOptions.EnableLegacySse` is obsolete in 2.4.0 (MCP9004, an error under warnings-as-errors), so it is not set; stateless mode leaves `/sse` and `/message` unmapped, which a test proves. The inspection flags the positional properties of the tool result records as never accessed; they are read by the JSON serializer through reflection, so `.editorconfig` turns that one inspection off for `Mcp/Models/*.cs` only, with the reason.
+- **R21, retired (task 28), with the fallback.** Filter rules cannot guarantee the cap: a provider-specific rule (`Logging:<Provider>:LogLevel:<category>`) beats any rule added in code. The cap is in a logger factory decorator (`McpLogging.AddMcpLogCap`) that wraps every logger of a `ModelContextProtocol*` category and drops anything below Debug, whatever the configuration or provider. Proven by a unit test and by an integration test that sets `ModelContextProtocol.Server.McpServer` to Trace globally and for the capturing provider, calls a test tool returning a marker, and finds Trace entries from other categories, Debug entries from the SDK, and no marker. With the cap removed the same test fails (the SDK logs the result at Trace). The peek log test does the same for a body and a property value.
 
 ## Outside this plan
 
