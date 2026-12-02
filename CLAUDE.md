@@ -23,22 +23,27 @@ scripts/format-csharp.sh                                          # format every
 scripts/format-csharp.sh -p "ServiceBusEmulatorExplorer"          # format the projects you changed
 scripts/format-csharp.sh && git diff --exit-code -- '*.cs' '*.razor'   # format check (CI)
 scripts/inspect-code.sh                  # code inspection (CI): .cs and .razor, fails on any warning
+dotnet test ServiceBusEmulatorExplorer.slnx --filter "FullyQualifiedName~Mcp"   # MCP tests only
 dotnet build ServiceBusEmulatorExplorer.slnx --configuration Release   # as CI; run from a fresh clone, the working copy may skip analyzer rules
 
 docker compose up -d                     # SQL Server + emulator; needs the hand-made .env (see README)
 dotnet run --project src/ServiceBusEmulatorExplorer
+EXPLORER_MCP_ENABLED=true dotnet run --project src/ServiceBusEmulatorExplorer   # + MCP endpoint on http://localhost:8080/mcp
 docker compose down
 docker build -f src/ServiceBusEmulatorExplorer/Dockerfile -t servicebus-emulator-explorer:local .
 docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build   # + explorer on :5400
 docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
 ```
 
+- The plain `docker compose` commands above are for the maintainer; agents follow the compose rule under Boundaries.
 - Tests run on Microsoft.Testing.Platform (set in `global.json`). A `--filter` that matches nothing exits with code 8.
 - The formatter covers `.cs` and `.razor`; it does not touch `.csproj`.
 
 ## Structure
 
 - `src/ServiceBusEmulatorExplorer/`: the only app project (listed at the solution root, no `src` solution folder).
+- `Mcp/` in the app project: the MCP server; tools are thin (validate, call the services, map).
+- `docs/mcp-server.md`: tool reference and client setup; keep it in step with tool parameters and result fields.
 - `scripts/inspect-code.sh`: ReSharper inspections;
   fix findings at the cause, suppress only a proven false positive with the reason.
 - `docs/`: guard guides (`agent-secret-access.md`, `config-secret-guard.md`) and `images/`
@@ -57,6 +62,10 @@ docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
 - Options records: every member `required`.
 - Logs: short fragments, no trailing period, structured placeholders.
 - XML docs always multi-line; comments one or two lines, no spec references in code.
+- MCP tools: names snake_case through `Name`; parameters and result fields camelCase, written that way in C#;
+  every parameter optional with a default and validated by the tool through `ToolArguments`, naming the offending
+  argument; all four hints set explicitly on every tool.
+- Renaming or removing an MCP tool, a parameter or a result field is a breaking change (major release).
 
 ## Testing
 
@@ -82,5 +91,9 @@ Never:
 - Push, tag or switch branches; the maintainer does that. Commit only on a feature branch, one commit per reviewed task, never on `main`.
 - Read, create or edit `.env` / `.env.*`, `appsettings.*.json`, `certs/`, `*.pfx`, `*.key`, `*.pem` or the user-secrets store; never run `dotnet user-secrets`.
 - Put secrets or real connection strings in any file (the emulator's public `SAS_KEY_VALUE` is the only allowed key).
+- Put message content (bodies, application property values, selector values) or the MCP token into a log line or
+  an exception message, at any level. Tests at Trace level assert this.
+- Run `docker compose` without `--env-file /dev/null` and an own `COMPOSE_PROJECT_NAME`: compose otherwise loads
+  the hand-made env file. Pass the values it needs on the command line.
 - Use "Azure" or Microsoft branding in the project or image name, or imply Microsoft affiliation.
 - Remove or skip a failing test without approval.
