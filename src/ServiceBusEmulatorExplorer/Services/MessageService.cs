@@ -194,6 +194,7 @@ public sealed class MessageService(
         int removed = 0;
         bool cancelled = false;
         bool incomplete = false;
+        string? error = null;
         await using ReceiverLease lease = new(CreateReceiver(entity, ToSubQueue(subQueue)), logger);
         ServiceBusReceiver receiver = lease.Receiver;
         try
@@ -232,11 +233,20 @@ public sealed class MessageService(
         {
             cancelled = true;
         }
+        catch (Exception exception) when (removed > 0)
+        {
+            // Messages are already gone: report them instead of turning the whole purge into an error.
+            logger.LogWarning(exception, "Purge of {Entity} {SubQueue} stopped on an error after {Removed} messages",
+                entity, subQueue, removed);
+            error = exception.Message;
+        }
 
         logger.LogInformation("Purged {Removed} messages from {Entity} {SubQueue}{Outcome}", removed, entity,
             subQueue,
-            cancelled ? " before it was cancelled" : incomplete ? "; the emulator stopped handing out the rest" : "");
-        return new PurgeResult(removed, cancelled, incomplete);
+            cancelled ? " before it was cancelled"
+            : error is not null ? " before it stopped on an error"
+            : incomplete ? "; the emulator stopped handing out the rest" : "");
+        return new PurgeResult(removed, cancelled, incomplete, error);
     }
 
     public async Task<ResendResult> ResendDeadLettersAsync(
@@ -326,6 +336,10 @@ public sealed class MessageService(
         List<ServiceBusReceivedMessage> toRelease = [];
         HashSet<long> seen = [];
         bool cancelled = false;
+        string? error = null;
+        // Verifying a kept ID can take 10 seconds a message, so only one lock is taken at a time: a lock that
+        // expired before its turn would let the copy go out while the original can no longer be removed.
+        int batchSize = verifyKeptId ? 1 : ReceiveBatchSize;
 
         await using ReceiverLease lease = new(CreateReceiver(entity, SubQueue.DeadLetter), logger);
         ServiceBusReceiver receiver = lease.Receiver;
@@ -339,12 +353,12 @@ public sealed class MessageService(
             while (wanted.Count > 0 && !wrapped && !cancelled)
             {
                 IReadOnlyList<ServiceBusReceivedMessage> batch =
-                    await receiver.ReceiveMessagesAsync(ReceiveBatchSize, ReceiveWait, cancellationToken);
+                    await receiver.ReceiveMessagesAsync(batchSize, ReceiveWait, cancellationToken);
                 if (batch.Count == 0)
                 {
                     // Empty can mean the emulator lags: go on while a selected message is still there to receive.
-                    bool selectedRemain = await AnyPeekedAsync(entity, SubQueueKind.DeadLetter,
-                        message => wanted.Contains(message.SequenceNumber), cancellationToken);
+                    bool selectedRemain =
+                        (await StillDeadLetteredAsync(entity, wanted, cancellationToken)).Count > 0;
                     if (!selectedRemain || DateTimeOffset.UtcNow - lastProgress > StallLimit)
                     {
                         break;
@@ -365,9 +379,15 @@ public sealed class MessageService(
                     }
                     else if (!cancelled && wanted.Remove(message.SequenceNumber))
                     {
-                        outcomes[message.SequenceNumber] =
-                            await ResendOneAsync(receiver, sender, message, newMessageIds,
-                                verifyKeptId ? entity : null);
+                        ResendOutcome outcome = await ResendOneAsync(receiver, sender, message, newMessageIds,
+                            verifyKeptId ? entity : null);
+                        outcomes[message.SequenceNumber] = outcome;
+                        if (outcome.Status != ResendStatus.Resent)
+                        {
+                            // Still dead-lettered: held like the unselected ones, or it would be received again at
+                            // once and end the pass as a message that came round.
+                            toRelease.Add(message);
+                        }
                     }
                     else
                     {
@@ -380,6 +400,13 @@ public sealed class MessageService(
         {
             cancelled = true;
         }
+        catch (Exception exception) when (outcomes.Count > 0)
+        {
+            // Messages were already handled: keep their outcomes instead of turning the whole call into an error.
+            logger.LogWarning(exception, "Re-send from {Entity} stopped on an error after {Handled} messages", entity,
+                outcomes.Count);
+            error = exception.Message;
+        }
         finally
         {
             // Held until the pass ends so they are not received twice; abandoning raises their delivery count by one.
@@ -389,21 +416,109 @@ public sealed class MessageService(
             }
         }
 
-        ResendStatus missing = cancelled ? ResendStatus.NotProcessed : ResendStatus.NotFound;
-        ResendResult result = new(
-            sequenceNumbers
-                .Distinct()
-                .Select(sequence => outcomes.GetValueOrDefault(sequence) ?? new ResendOutcome(sequence, missing))
-                .ToList(),
-            cancelled);
+        foreach (ResendOutcome outcome in await UnhandledOutcomesAsync(entity, wanted, cancelled, error is not null,
+                     cancellationToken))
+        {
+            outcomes[outcome.SequenceNumber] = outcome;
+        }
+
+        ResendResult result = new([.. sequenceNumbers.Distinct().Select(sequence => outcomes[sequence])], cancelled,
+            error);
         logger.LogInformation(
-            "Re-sent {Resent} of {Selected} dead-lettered messages from {Entity}; {Released} released{Cancelled}",
+            "Re-sent {Resent} of {Selected} dead-lettered messages from {Entity}; {Released} released{Outcome}",
             result.Resent,
             result.Outcomes.Count,
             entity,
             toRelease.Count,
-            cancelled ? "; cancelled before the rest" : "");
+            cancelled ? "; cancelled before the rest" : error is not null ? "; stopped on an error" : "");
         return result;
+    }
+
+    /// <summary>
+    /// What to report for the selected messages the pass did not receive. Not found only when a peek at the
+    /// sequence number no longer finds the message; one that is still there was not processed and can be re-sent
+    /// by calling again.
+    /// </summary>
+    private async Task<IReadOnlyList<ResendOutcome>> UnhandledOutcomesAsync(EntityAddress entity,
+        IReadOnlySet<long> unhandled, bool cancelled, bool stoppedOnError, CancellationToken cancellationToken)
+    {
+        if (unhandled.Count == 0)
+        {
+            return [];
+        }
+
+        if (cancelled)
+        {
+            return [.. unhandled.Select(sequence => new ResendOutcome(sequence, ResendStatus.NotProcessed))];
+        }
+
+        if (stoppedOnError)
+        {
+            return
+            [
+                .. unhandled.Select(sequence => new ResendOutcome(sequence, ResendStatus.NotProcessed,
+                    "The re-send stopped on an error before this message; nothing was sent for it."))
+            ];
+        }
+
+        IReadOnlySet<long> stillThere;
+        try
+        {
+            stillThere = await StillDeadLetteredAsync(entity, unhandled, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Could not check {Count} unreceived dead letters of {Entity}",
+                unhandled.Count, entity);
+            return
+            [
+                .. unhandled.Select(sequence => new ResendOutcome(sequence, ResendStatus.NotProcessed,
+                    "Not received, and whether it is still dead-lettered could not be checked. Nothing was sent " +
+                    "for it; peek the dead-letter queue and re-send it again if it is there."))
+            ];
+        }
+
+        return
+        [
+            .. unhandled.Select(sequence => stillThere.Contains(sequence)
+                ? new ResendOutcome(sequence, ResendStatus.NotProcessed,
+                    "Not received before the pass ended, and still dead-lettered: it may be locked by another " +
+                    "receiver, or the pass took longer than the message locks. Nothing was sent for it; re-send " +
+                    "it again.")
+                : new ResendOutcome(sequence, ResendStatus.NotFound))
+        ];
+    }
+
+    /// <summary>
+    /// Which of the sequence numbers are in the dead-letter queue now. A peek from a sequence number is exact,
+    /// wherever the message sits in the queue.
+    /// </summary>
+    private async Task<IReadOnlySet<long>> StillDeadLetteredAsync(EntityAddress entity,
+        IReadOnlySet<long> sequenceNumbers, CancellationToken cancellationToken)
+    {
+        HashSet<long> found = [];
+        await using ServiceBusReceiver peeker = CreateReceiver(entity, SubQueue.DeadLetter);
+        // Every sequence number up to this one is settled by the peeks so far.
+        long covered = -1;
+        foreach (long sequenceNumber in sequenceNumbers.Order())
+        {
+            if (sequenceNumber <= covered)
+            {
+                continue;
+            }
+
+            IReadOnlyList<ServiceBusReceivedMessage> batch =
+                await peeker.PeekMessagesAsync(PeekBatchSize, sequenceNumber, cancellationToken);
+            found.UnionWith(batch.Select(message => message.SequenceNumber).Where(sequenceNumbers.Contains));
+            if (batch.Count == 0)
+            {
+                break;
+            }
+
+            covered = batch[^1].SequenceNumber;
+        }
+
+        return found;
     }
 
     /// <summary>
@@ -434,7 +549,8 @@ public sealed class MessageService(
     /// Sends the copy, then completes the original. Both run on their own timeout, not the caller's token: once the
     /// copy may have gone out, leaving the page must not skip the completion and leave a duplicate. With
     /// <c>verifyOn</c> set, the copy kept its ID on that queue with duplicate detection, and the original is removed
-    /// only after the copy was seen there.
+    /// only after the copy was seen there. A message that stays dead-lettered keeps its lock: the pass releases it
+    /// when it ends.
     /// </summary>
     private async Task<ResendOutcome> ResendOneAsync(
         ServiceBusReceiver receiver,
@@ -458,7 +574,6 @@ public sealed class MessageService(
                 logger.LogWarning(exception,
                     "Message {SequenceNumber} was not re-sent: the queue could not be peeked to verify the kept ID",
                     message.SequenceNumber);
-                await AbandonQuietlyAsync(receiver, message);
                 return new ResendOutcome(message.SequenceNumber, ResendStatus.Failed,
                     $"Not re-sent: the queue could not be peeked to verify the copy afterwards ({exception.Message}). " +
                     "The dead letter stays.");
@@ -474,7 +589,6 @@ public sealed class MessageService(
         {
             logger.LogWarning(exception, "Re-sending message {SequenceNumber} failed; it stays dead-lettered",
                 message.SequenceNumber);
-            await AbandonQuietlyAsync(receiver, message);
             return new ResendOutcome(message.SequenceNumber, ResendStatus.Failed, exception.Message);
         }
 
@@ -491,7 +605,6 @@ public sealed class MessageService(
                 logger.LogWarning(exception,
                     "The copy of message {SequenceNumber} was sent but could not be verified; it stays dead-lettered",
                     message.SequenceNumber);
-                await AbandonQuietlyAsync(receiver, message);
                 return new ResendOutcome(message.SequenceNumber, ResendStatus.ResentOriginalKept,
                     $"The copy was sent but could not be verified on the queue ({exception.Message}). The dead " +
                     "letter stays, and the queue may now hold the copy too.", sentAs);
@@ -502,7 +615,6 @@ public sealed class MessageService(
                 logger.LogWarning(
                     "The copy of message {SequenceNumber} kept its message ID and was not seen; it stays dead-lettered",
                     message.SequenceNumber);
-                await AbandonQuietlyAsync(receiver, message);
                 return new ResendOutcome(message.SequenceNumber, ResendStatus.DroppedAsDuplicate,
                     "The copy was not seen on the queue within 10 seconds: either the broker dropped it as a " +
                     "duplicate (it kept the message ID, inside the duplicate detection window), or a consumer " +

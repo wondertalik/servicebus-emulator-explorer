@@ -176,7 +176,7 @@ Re-sends dead letters of a queue or subscription and removes them from the dead-
 | `allMatches` | boolean | `false` | Re-send every match when several match |
 | `newMessageId` | boolean | not given | The message ID rule below |
 
-Give exactly one selector. Matches are found by peeking the whole dead-letter queue, which locks nothing. When nothing matches, the result has `notFound` true and `scanned`, the number of dead letters examined. When several match and `allMatches` is false, nothing is re-sent and `matches` lists their sequence numbers. Dead letters read but not selected are released before the call returns, so a second call right after finds nothing locked.
+Give exactly one selector. Matches are found by peeking the whole dead-letter queue, which locks nothing. When nothing matches, the result has `notFound` true and `scanned`, the number of dead letters examined. When several match and `allMatches` is false, nothing is re-sent and `matches` lists their sequence numbers. Dead letters read but not selected, and selected ones that stay dead-lettered (`failed`, `droppedAsDuplicate`), are held until the call ends and released before it returns, so a second call right after finds nothing locked. If the emulator fails in the middle of a call, the result still lists what was done: `note` says the call stopped on an error and the rest are `notProcessed`. Only an error before anything was handled is returned as an error.
 
 **Message ID rule.** On an entity with duplicate detection, a copy that keeps the dead letter's message ID is dropped silently by the broker while the send succeeds, as long as the ID is inside the detection window. Removing the dead letter after such a send would lose the message. So:
 
@@ -185,15 +185,15 @@ Give exactly one selector. Matches are found by peeking the whole dead-letter qu
 - `false`: keep the ID. On a queue with duplicate detection the dead letter is removed only after the copy was seen on the queue by a peek within 10 seconds. If it is not seen, the dead letter stays and the outcome is `droppedAsDuplicate`: either the broker dropped the copy as a duplicate, or a consumer (your running app) already received it. Check which before re-sending with `newMessageId` true, which would otherwise process the message twice. If the check cannot run before the send, nothing is sent (`failed`); if it fails after the send, the dead letter stays and the outcome is `resentOriginalKept`, because the queue may now hold the copy. On a topic with duplicate detection, `false` is refused: a copy sent to a topic cannot be checked by a peek.
 - Whenever the copy gets a new ID, the original ID is kept in the application property `OriginalMessageId`; a copy of a copy keeps the first ID.
 
-Result: `entity`, `target` (where the copies went), `resent` (the number of copies sent: outcomes with status `resent` and those with `resentOriginalKept`), `notFound`, `scanned`, `matches`, `messageIdMode` (`automatic`, `new` or `keep`), `newMessageIds`, `note` (how to go on, when nothing was re-sent or the call was stopped) and `outcomes[]` with `sequenceNumber`, `status`, `originalMessageId`, `newMessageId` and `error`. A status is one of:
+Result: `entity`, `target` (where the copies went), `resent` (the number of copies sent: outcomes with status `resent` and those with `resentOriginalKept`), `notFound`, `scanned`, `matches`, `messageIdMode` (`automatic`, `new` or `keep`), `newMessageIds`, `note` (how to go on, when nothing was re-sent, the call was stopped or stopped on an error, or messages were left unprocessed) and `outcomes[]` with `sequenceNumber`, `status`, `originalMessageId`, `newMessageId` and `error`. A status is one of:
 
 | Status | Meaning |
 |---|---|
 | `resent` | The copy was sent and the dead letter removed |
 | `resentOriginalKept` | The copy was sent, but the dead letter could not be removed, or the copy could not be verified: it may now be on the entity and still in the dead-letter queue |
 | `failed` | Nothing was sent; the dead letter stays |
-| `notFound` | The dead letter was gone by the time it was received |
-| `notProcessed` | The call was stopped before this message; it stays dead-lettered |
+| `notFound` | The dead letter is no longer in the dead-letter queue: the call did not receive it, and a peek at its sequence number did not find it either |
+| `notProcessed` | Nothing was sent for this message. Either the call was stopped or stopped on an error before it, or the message could not be received although it is still dead-lettered (locked by another receiver, or the call took longer than the message locks); `error` says which. Call again to re-send it |
 | `droppedAsDuplicate` | The copy kept its ID and was not seen on the queue within 10 seconds; the dead letter stays |
 
 Example: `{"queue":"orders","bodyField":"order.id","bodyValue":"ORD-10421"}`.
@@ -207,7 +207,7 @@ Removes every message that can be received from one sub-queue of a queue or subs
 | `queue`, or `topic` and `subscription` | string | | The entity |
 | `subQueue` | string | required | `active` or `dead-letter`; purge never picks one for you |
 
-Result: `entity`, `subQueue`, `removed`, `complete` and `note`. `complete` is false when the emulator stopped handing out messages that a peek still finds, and when the call was stopped (the client gave up); `note` says which, and calling `purge` again removes the rest.
+Result: `entity`, `subQueue`, `removed`, `complete` and `note`. `complete` is false when the emulator stopped handing out messages that a peek still finds, when the call was stopped (the client gave up), and when the emulator failed after some messages were removed; `note` says which, `removed` is what was removed until then, and calling `purge` again removes the rest. An error before anything was removed is returned as an error.
 
 Example: `{"queue":"orders","subQueue":"dead-letter"}`.
 
@@ -228,6 +228,6 @@ A call the client gives up on (it disconnects) stops the tool: `purge` stops bet
 ## Limits
 
 - **Large queues.** `resend_dead_letter` peeks the whole dead-letter queue to find matches, and a kept message ID re-peeks the whole queue every half second for up to 10 seconds per message. Both are unbounded by design; on a very large queue they take long. `list_entities` counts at most 1000 messages per sub-queue.
-- **10 seconds per kept-ID message.** With `newMessageId` false on a queue with duplicate detection, each message can take up to 10 seconds while its copy is looked for.
+- **10 seconds per kept-ID message.** With `newMessageId` false on a queue with duplicate detection, each message can take up to 10 seconds while its copy is looked for, and dead letters are received one at a time. Messages the call holds are locked for the entity's lock duration (a minute by default); when a call outlasts that, a held message comes round again, the call ends, and the messages it did not reach are `notProcessed`. Select fewer messages per call then.
 - **The emulator's limits apply:** 256 KB per message, a time to live of at most an hour, no persistence across a restart, and duplicate detection windows of at most 5 minutes.
 - **Tools only.** No resources, prompts or notifications; the endpoint is stateless.

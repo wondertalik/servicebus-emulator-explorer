@@ -84,7 +84,9 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
         "them from the dead-letter queue. Select with exactly one of: messageId, sequenceNumber, or bodyField with " +
         "bodyValue (a dot-separated path into a JSON body, such as order.id, compared as text). When several dead " +
         "letters match, nothing is re-sent unless allMatches is true; the result lists the matching sequence " +
-        "numbers. No match returns notFound with the number of dead letters examined. Each copy keeps the body and " +
+        "numbers. No match returns notFound with the number of dead letters examined. An outcome with status " +
+        "notFound means the dead letter is no longer there; notProcessed means it was not handled (the outcome's " +
+        "error says why) and the call can be repeated. Each copy keeps the body and " +
         "properties without the dead-letter reason; it is sent first and the dead letter is removed only after the " +
         "send succeeded. newMessageId left out (automatic): the copy gets a new message ID when the target has " +
         "duplicate detection, and keeps it otherwise; true: always a new ID; false: keep the ID, and on a queue with " +
@@ -137,6 +139,12 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
             > 1 when !allMatches => $"{selection.Matches.Count} dead letters match; nothing was re-sent. Call again " +
                                     "with allMatches true to re-send all of them, or select one by sequenceNumber.",
             _ when result.Cancelled => "The re-send was stopped; the remaining dead letters were not processed.",
+            _ when result.Error is { } error =>
+                $"The re-send stopped on an error ({error}). The outcomes say what was done; the dead letters with " +
+                "status notProcessed were not sent. Call again to re-send them.",
+            _ when result.Outcomes.Count(outcome => outcome.Status == ResendStatus.NotProcessed) is > 0 and var left =>
+                $"{left} selected dead {(left == 1 ? "letter was" : "letters were")} not processed (status " +
+                "notProcessed); each outcome's error says why. Call again to re-send.",
             _ => null
         };
         logger.LogInformation(
@@ -163,7 +171,7 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
         "deferred messages stay. The removed messages are gone; there is no undo. Returns the number removed and " +
         "whether the purge was complete; when the emulator stops handing out messages that a peek still finds, " +
         "complete is false and calling purge again removes the rest; complete is also false when the call was " +
-        "stopped. Refused on session-enabled entities. This " +
+        "stopped or stopped on an error after removing some (note says which). Refused on session-enabled entities. This " +
         "server works on the local emulator only.")]
     public async Task<PurgeToolResult> PurgeAsync(
         [Description("Queue name. Give this, or topic and subscription.")]
@@ -182,9 +190,11 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
 
         PurgeResult result = await messages.PurgeAsync(entity, kind, cancellationToken);
         logger.LogInformation("Tool purge: removed {Removed} from {Entity} {SubQueue}, complete {Complete}",
-            result.Removed, entity, ToolArguments.SubQueueName(kind), !result.Cancelled && !result.Incomplete);
+            result.Removed, entity, ToolArguments.SubQueueName(kind), result is { Cancelled: false, Incomplete: false, Error: null });
         string? note = result switch
         {
+            { Error: { } error } => $"The purge stopped on an error after removing {result.Removed} ({error}). Call " +
+                                    "purge again to remove the rest.",
             { Cancelled: true } => "The purge was stopped; messages it had received but not removed come back " +
                                    "once their lock is released or expires.",
             { Incomplete: true } => "The emulator stopped handing out messages that a peek still finds. Call purge " +
@@ -192,6 +202,6 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
             _ => null
         };
         return new PurgeToolResult(ToolArguments.Describe(entity), ToolArguments.SubQueueName(kind), result.Removed,
-            !result.Cancelled && !result.Incomplete, note);
+            result is { Cancelled: false, Incomplete: false, Error: null }, note);
     }
 }

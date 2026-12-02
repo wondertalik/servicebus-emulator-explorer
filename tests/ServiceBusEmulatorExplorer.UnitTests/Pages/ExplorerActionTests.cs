@@ -186,6 +186,59 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Resend_result_says_when_it_stopped_on_an_error_and_why_a_message_was_not_processed()
+    {
+        Messages.PeekAsync(Orders, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(3), Summary(4)]);
+        Messages.ResendDeadLettersAsync(Orders, Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(new ResendResult(
+                [
+                    new ResendOutcome(3, ResendStatus.Resent),
+                    new ResendOutcome(4, ResendStatus.NotProcessed, "still dead-lettered; re-send it again.")
+                ],
+                Error: "Connection lost"));
+        IRenderedComponent<Explorer> page = RenderOrders();
+        page.WaitForAssertion(() => page.FindAll("input.select-message").Count.ShouldBe(2));
+        await page.InvokeAsync(() => page.Find("input[aria-label='Select message 3']").Change(true));
+        await page.InvokeAsync(() => page.Find("input[aria-label='Select message 4']").Change(true));
+        await ClickAsync(page, "Re-send selected (2)");
+
+        await ClickAsync(page, "Re-send", inDialog: true);
+
+        page.WaitForAssertion(() =>
+        {
+            page.Find(".action-result").TextContent.ShouldContain(
+                "Re-send stopped on an error: 1 of 2 messages re-sent to queue orders (Connection lost).");
+            page.FindComponent<Microsoft.FluentUI.AspNetCore.Components.FluentMessageBar>().Instance.Intent
+                .ShouldBe(Microsoft.FluentUI.AspNetCore.Components.MessageBarIntent.Warning);
+            page.FindAll(".resend-outcomes li").Select(item => item.TextContent.Trim()).ShouldBe(
+            [
+                "Message 3: re-sent",
+                "Message 4: not processed: still dead-lettered; re-send it again."
+            ]);
+        });
+    }
+
+    [Fact]
+    public async Task Purge_that_stopped_on_an_error_reports_the_number_removed_as_a_warning()
+    {
+        Messages.PurgeAsync(Orders, SubQueueKind.Main, Arg.Any<CancellationToken>())
+            .Returns(new PurgeResult(40, false, false, "Connection lost"));
+        IRenderedComponent<Explorer> page = RenderOrders();
+        await ClickAsync(page, "Purge");
+
+        await ClickAsync(page, "Purge", inDialog: true);
+
+        page.WaitForAssertion(() =>
+        {
+            page.Find(".action-result").TextContent.ShouldContain(
+                "Purge stopped on an error after removing 40 messages from orders (Connection lost). Purge again to remove the rest.");
+            page.FindComponent<Microsoft.FluentUI.AspNetCore.Components.FluentMessageBar>().Instance.Intent
+                .ShouldBe(Microsoft.FluentUI.AspNetCore.Components.MessageBarIntent.Warning);
+        });
+    }
+
+    [Fact]
     public async Task Resend_confirmation_says_copies_get_new_ids_when_the_target_has_duplicate_detection()
     {
         Entities.GetResendTargetRequiresDuplicateDetectionAsync(Orders, Arg.Any<CancellationToken>()).Returns(true);

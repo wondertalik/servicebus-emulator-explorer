@@ -280,12 +280,14 @@
             PurgeResult result = await Messages.PurgeAsync(Entity, subQueue, cancellationToken);
             _actionInfo = result switch
             {
+                { Error: { } error } =>
+                    $"Purge stopped on an error after removing {Plural(result.Removed)} from {PurgeTargetName(subQueue)} ({error}). Purge again to remove the rest.",
                 { Cancelled: true } =>
                     $"Purge stopped after removing {Plural(result.Removed)} from {PurgeTargetName(subQueue)}. Messages it had received but not yet removed come back once their lock is released or expires.",
                 { Incomplete: true } => $"Removed {Plural(result.Removed)} from {PurgeTargetName(subQueue)}, but the emulator stopped handing out the rest. Purge again.",
                 _ => $"Removed {Plural(result.Removed)} from {PurgeTargetName(subQueue)}."
             };
-            _actionWarning = result.Cancelled || result.Incomplete;
+            _actionWarning = result.Cancelled || result.Incomplete || result.Error is not null;
         });
         _confirmPurge = null;
     }
@@ -325,9 +327,14 @@
         {
             ResendResult result = await Messages.ResendDeadLettersAsync(Entity, selected, cancellationToken);
             _resendOutcomes = result.Outcomes;
-            _actionInfo = result.Cancelled
-                ? $"Re-send stopped: {result.Resent} of {Plural(result.Outcomes.Count)} re-sent to {SendTargetForEntity}."
-                : $"Re-sent {result.Resent} of {Plural(result.Outcomes.Count)} to {SendTargetForEntity}.";
+            _actionInfo = result switch
+            {
+                { Error: { } error } =>
+                    $"Re-send stopped on an error: {result.Resent} of {Plural(result.Outcomes.Count)} re-sent to {SendTargetForEntity} ({error}).",
+                { Cancelled: true } =>
+                    $"Re-send stopped: {result.Resent} of {Plural(result.Outcomes.Count)} re-sent to {SendTargetForEntity}.",
+                _ => $"Re-sent {result.Resent} of {Plural(result.Outcomes.Count)} to {SendTargetForEntity}."
+            };
             _actionWarning = result.Cancelled || !result.AllResent;
         });
         _confirmResend = false;
@@ -428,6 +435,7 @@
             ResendStatus.ResentOriginalKept =>
                 $"{ResentText(outcome)}, but the dead-lettered original could not be removed; it is now on the entity and still in the dead-letter queue ({outcome.Error})",
             ResendStatus.NotFound => "not found in the dead-letter queue; nothing changed",
+            ResendStatus.NotProcessed when outcome.Error is { } reason => $"not processed: {reason}",
             ResendStatus.NotProcessed => "not processed: the re-send was stopped first; it stays dead-lettered",
             _ => $"failed, it stays dead-lettered ({outcome.Error})"
         };

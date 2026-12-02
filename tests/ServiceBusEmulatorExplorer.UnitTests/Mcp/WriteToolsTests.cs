@@ -117,6 +117,72 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
     }
 
     [Fact]
+    public async Task McpPurge_that_stopped_on_an_error_is_not_complete_and_says_how_many_were_removed()
+    {
+        EntityAddress orders = EntityAddress.ForQueue("orders");
+        _messages.PurgeAsync(orders, SubQueueKind.Main, Arg.Any<CancellationToken>())
+            .Returns(new PurgeResult(40, false, false, "Connection lost"));
+
+        PurgeToolResult result = await Tools().PurgeAsync(queue: "orders", subQueue: "active",
+            cancellationToken: CancellationToken);
+
+        result.ShouldBe(new PurgeToolResult("queue orders", "active", 40, false,
+            "The purge stopped on an error after removing 40 (Connection lost). Call purge again to remove the rest."));
+    }
+
+    [Fact]
+    public async Task ResendDeadLetter_that_stopped_on_an_error_keeps_the_outcomes_and_says_so()
+    {
+        EntityAddress orders = EntityAddress.ForQueue("orders");
+        _messages.ResendDeadLettersAsync(orders, Arg.Any<DeadLetterSelector>(), true, MessageIdMode.Automatic,
+                Arg.Any<CancellationToken>())
+            .Returns(new ResendSelection(
+                new ResendResult(
+                    [
+                        new ResendOutcome(3, ResendStatus.Resent),
+                        new ResendOutcome(4, ResendStatus.NotProcessed, "stopped before this message")
+                    ],
+                    Error: "Connection lost"),
+                5, [3, 4], new Dictionary<long, string> { [3] = "m-3", [4] = "m-4" }, false));
+
+        ResendToolResult result = await Tools().ResendDeadLetterAsync(queue: "orders", bodyField: "k",
+            bodyValue: "v", allMatches: true, cancellationToken: CancellationToken);
+
+        result.Resent.ShouldBe(1);
+        result.Note.ShouldBe(
+            "The re-send stopped on an error (Connection lost). The outcomes say what was done; the dead letters " +
+            "with status notProcessed were not sent. Call again to re-send them.");
+        result.Outcomes.ShouldBe(
+        [
+            new ResendToolOutcome(3, "resent", "m-3", null, null),
+            new ResendToolOutcome(4, "notProcessed", "m-4", null, "stopped before this message")
+        ]);
+    }
+
+    [Fact]
+    public async Task ResendDeadLetter_with_messages_it_could_not_receive_says_they_can_be_re_sent_again()
+    {
+        EntityAddress orders = EntityAddress.ForQueue("orders");
+        _messages.ResendDeadLettersAsync(orders, Arg.Any<DeadLetterSelector>(), true, MessageIdMode.Automatic,
+                Arg.Any<CancellationToken>())
+            .Returns(new ResendSelection(
+                new ResendResult(
+                [
+                    new ResendOutcome(3, ResendStatus.Resent),
+                    new ResendOutcome(4, ResendStatus.NotProcessed, "still dead-lettered"),
+                    new ResendOutcome(5, ResendStatus.NotFound)
+                ]),
+                5, [3, 4, 5], new Dictionary<long, string>(), false));
+
+        ResendToolResult result = await Tools().ResendDeadLetterAsync(queue: "orders", bodyField: "k",
+            bodyValue: "v", allMatches: true, cancellationToken: CancellationToken);
+
+        result.Note.ShouldBe(
+            "1 selected dead letter was not processed (status notProcessed); each outcome's error says why. Call " +
+            "again to re-send.");
+    }
+
+    [Fact]
     public async Task McpPurge_without_subQueue_never_calls_the_service()
     {
         ToolArgumentException exception = await Should.ThrowAsync<ToolArgumentException>(() =>
