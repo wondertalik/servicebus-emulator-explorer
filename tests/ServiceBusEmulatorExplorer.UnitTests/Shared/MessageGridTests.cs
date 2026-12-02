@@ -90,20 +90,17 @@ public sealed class MessageGridTests : ExplorerComponentTest
     }
 
     [Fact]
-    public async Task Changing_the_page_size_while_a_peek_runs_does_not_start_a_second_peek()
+    public void Page_size_cannot_be_changed_while_a_peek_runs()
     {
         _module.Setup<string?>("read", _ => true).SetResult(null);
         TaskCompletionSource<IReadOnlyList<MessageSummary>> running = new();
         Messages.PeekAsync(Queue, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()).Returns(running.Task);
         IRenderedComponent<MessageGrid> grid = RenderGrid();
-        grid.WaitForAssertion(() =>
-            Messages.Received(1).PeekAsync(Queue, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()));
 
-        await ChoosePageSizeAsync(grid, 50);
-
-        await Messages.Received(1).PeekAsync(Arg.Any<EntityAddress>(), Arg.Any<SubQueueKind>(), Arg.Any<long?>(),
-            Arg.Any<int>(), Arg.Any<CancellationToken>());
+        grid.WaitForAssertion(() => grid.FindComponent<FluentSelect<int, int>>().Instance.Disabled.ShouldBe(true));
         running.SetResult([]);
+
+        grid.WaitForAssertion(() => grid.FindComponent<FluentSelect<int, int>>().Instance.Disabled.ShouldBe(false));
     }
 
     private static Task ChoosePageSizeAsync(IRenderedComponent<MessageGrid> grid, int size)

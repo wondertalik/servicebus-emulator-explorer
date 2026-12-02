@@ -191,7 +191,9 @@ h1:focus {
     cursor: pointer;
 }
 
-h2 {
+/* Fluent's reboot styles load after this file and zero heading top margins, so a section heading in the content
+   needs the scoped rule; the detail panel and the dialogs keep their own heading spacing. */
+.fluent-layout-item[area="content"] h2:not(.message-detail h2, .dialog h2) {
     margin-block-start: 1.5rem;
 }
 

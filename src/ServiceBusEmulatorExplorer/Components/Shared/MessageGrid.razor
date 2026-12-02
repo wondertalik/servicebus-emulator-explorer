@@ -17,7 +17,8 @@
     </FluentButton>
     <FluentSelect TOption="int" TValue="int" Items="PageSizes" Value="_pageSize" ValueChanged="ChangePageSizeAsync"
                   OptionText="@(size => size.ToString())"
-                  OptionValue="@(size => size)" Label="Page size" LabelPosition="LabelPosition.Before"/>
+                  OptionValue="@(size => size)" Label="Page size" LabelPosition="LabelPosition.Before"
+                  Disabled="_loading"/>
     @if (_loading)
     {
         <FluentSpinner AriaLabel="Peeking"/>
@@ -178,7 +179,7 @@ else
     }
 
     /// <summary>
-    /// A new page size applies at once, as a peek from the start; ignored for the peek while one is running.
+    /// A new page size applies at once, as a peek from the start.
     /// </summary>
     private Task ChangePageSizeAsync(int pageSize)
     {
