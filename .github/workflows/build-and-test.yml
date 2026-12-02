@@ -1,4 +1,4 @@
-name: ci
+name: build-and-test
 
 on:
   pull_request:
@@ -12,7 +12,7 @@ permissions:
 
 # A new push to the same branch or pull request cancels the run it supersedes.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:

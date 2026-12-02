@@ -48,7 +48,7 @@ docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
   fix findings at the cause, suppress only a proven false positive with the reason.
 - `docs/`: guard guides (`agent-secret-access.md`, `config-secret-guard.md`) and `images/`
   (README screenshots: light theme, 1440x900, sample entities and invented data only).
-- `.github/workflows/`: `ci.yml` (`build-test`, `container`), `agent-config-check.yml`,
+- `.github/workflows/`: `build-and-test.yml` (`build-test`, `container`), `agent-config-check.yml`,
   `config-secret-guard.yml`, `release-please.yml` (`release-please`, `image`, `image-dry-run`);
   `.github/dependabot.yml`. Job names are required checks: do not rename them.
 - `release-please-config.json` lists `README.md` as an extra file: keep
