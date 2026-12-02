@@ -1,4 +1,3 @@
-@using System.Globalization
 @implements IDisposable
 @inject UiSettings Settings
 @inject IThemeService ThemeService
@@ -17,11 +16,6 @@
                 <FluentRadioGroup TValue="TimeDisplay" Class="setting" Label="Time" Name="time"
                                   Orientation="Orientation.Vertical" Items="@Times" RadioLabel="@TimeLabel"
                                   Value="@Settings.Time" ValueChanged="@(time => Settings.SetTimeAsync(time))"/>
-                <FluentRadioGroup TValue="int" Class="setting" Label="Default page size" Name="page-size"
-                                  Orientation="Orientation.Vertical" Items="@UiSettings.PageSizes"
-                                  RadioLabel="@(size => size.ToString(CultureInfo.InvariantCulture))"
-                                  Value="@Settings.DefaultPageSize"
-                                  ValueChanged="@(size => Settings.SetDefaultPageSizeAsync(size))"/>
             }
         </ChildContent>
         <ActionTemplate>

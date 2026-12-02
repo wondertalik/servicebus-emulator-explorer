@@ -175,7 +175,7 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         page.WaitForAssertion(() =>
         {
             page.Find("h1").TextContent.ShouldBe("all");
-            page.Find("a[href='topics/events']").TextContent.ShouldBe("events");
+            page.Find("a[href='topics/events']").TextContent.ShouldBe("Topic events");
             SequenceNumbers(page.FindComponents<MessageGrid>()[0]).ShouldBe(["11"]);
         });
     }
@@ -323,24 +323,42 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         page.WaitForAssertion(() => page.FindComponents<MessageDetailPanel>().ShouldBeEmpty());
     }
 
-    [Fact]
-    public void Queue_breadcrumb_links_to_the_queues_list()
+    [Theory]
+    [InlineData("queues/orders")]
+    [InlineData("queues/orders/dead-letter")]
+    public void Queue_page_has_no_breadcrumb_and_no_link_above_its_heading(string url)
     {
-        IRenderedComponent<Explorer> page = RenderAt("queues/orders");
+        IRenderedComponent<Explorer> page = RenderAt(url);
 
-        page.Find(".breadcrumbs a[href='queues']").TextContent.ShouldBe("Queues");
-        page.FindAll(".breadcrumbs a[href='']").ShouldBeEmpty();
+        page.FindAll(".breadcrumbs, .parent-topic").ShouldBeEmpty();
+        page.FindAll("a[href='queues'], a[href='topics'], a[href='']").ShouldBeEmpty();
+        page.Find("h1").TextContent.ShouldBe("orders");
+    }
+
+    [Theory]
+    [InlineData("topics/events/subscriptions/all")]
+    [InlineData("topics/events/subscriptions/all/dead-letter")]
+    public void Subscription_page_has_one_link_to_its_topic_and_no_breadcrumb(string url)
+    {
+        IRenderedComponent<Explorer> page = RenderAt(url);
+
+        page.FindAll(".breadcrumbs").ShouldBeEmpty();
+        page.FindAll("a[href='topics'], a[href='queues']").ShouldBeEmpty();
+        AngleSharp.Dom.IElement topic = page.Find("a.parent-topic");
+        topic.GetAttribute("href").ShouldBe("topics/events");
+        topic.TextContent.Trim().ShouldBe("Topic events");
+        page.FindAll("a[href='topics/events']").Count.ShouldBe(1);
+        page.Markup.ShouldNotContain("/ subscriptions");
+        page.Find("h1").TextContent.ShouldBe("all");
     }
 
     [Fact]
-    public void Subscription_breadcrumb_links_to_the_topics_list_and_the_topic()
+    public void The_topic_link_escapes_the_topic_name()
     {
-        IRenderedComponent<Explorer> page = Render<Explorer>(parameters => parameters
-            .Add(explorer => explorer.TopicName, "events")
-            .Add(explorer => explorer.SubscriptionName, "all"));
+        IRenderedComponent<Explorer> page = RenderAt("topics/events%2Feu/subscriptions/all");
 
-        page.FindAll(".breadcrumbs a").Select(link => (link.GetAttribute("href"), link.TextContent))
-            .ShouldBe([("topics", "Topics"), ("topics/events", "events")]);
+        page.Find("a.parent-topic").GetAttribute("href").ShouldBe("topics/events%2Feu");
+        page.Find("a.parent-topic").TextContent.Trim().ShouldBe("Topic events/eu");
     }
 
     /// <summary>

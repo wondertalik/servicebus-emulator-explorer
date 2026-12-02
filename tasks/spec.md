@@ -115,13 +115,13 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
 ## Features and Acceptance Criteria
 
 ### Layout
-- Phase 9 replaced the header with a navigation bar (Home, Queues, Topics with counts, connection badge, Settings); see "Phase 9" below.
+- Phase 9 replaced the header with a navigation bar (logo and name linking to `/`, Queues and Topics with counts, connection badge, Settings) and removed the breadcrumbs; see "Phase 9" below.
 - A header with the product name, which links to `/`, and the connection badge. No sidebar; the content uses the full width.
 - In every grid the name column takes the remaining width and wraps a long name; numeric columns have fixed widths. The full name is also in the cell's title.
 
 ### F1 Queues and topics page (`/`)
 - Phase 9 split this page into Queues (`/`, `/queues`) and Topics (`/topics`) with one toolbar row and counts that link to the messages; see "Phase 9" below.
-- Heading and page title "Queues and topics"; the emulator's namespace name (admin API) as small secondary text below it, left out when it cannot be read. Breadcrumbs on the other pages link back as "Queues and topics".
+- Heading and page title "Queues and topics"; the emulator's namespace name (admin API) as small secondary text below it, left out when it cannot be read. Breadcrumbs on the other pages link back as "Queues and topics" (phase 9 removed the breadcrumbs: the bar leads back, and a subscription has one link to its topic).
 - Tabs: Queues, Topics. Tab counts shown.
 - Queues grid: name, status, total, active, dead-letter, scheduled, max size (MB), requires session.
 - Topics grid: name, status, subscription count, max size (MB). No scheduled column: the emulator reports 0 and a topic cannot be peeked.
@@ -140,9 +140,9 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
 - Clicking a subscription opens the Explorer.
 
 ### F3 Explorer (`/queues/{queue}`, `/topics/{topic}/subscriptions/{subscription}`)
-- Phase 9 gave the Dead-letter tab its own address (`.../dead-letter`), put the open message in the query (`?message=`), and added time and page-size settings and a Copy button for the body; see "Phase 9" below.
+- Phase 9 gave the Dead-letter tab its own address (`.../dead-letter`), put the open message in the query (`?message=`), and added the time setting, a Page size selector that reloads at once and a Copy button for the body; see "Phase 9" below.
 - Tabs: Messages (count), Dead-letter (count).
-- Peek from start, Peek next, Peek from sequence number. Page size selectable (10, 25, 50, 100; default 25).
+- Peek from start, Peek next, Peek from sequence number. Page size selectable (10, 25, 50, 100; default 25); since phase 9 a change peeks from the start at once (N5).
 - Grid: sequence number, message ID, enqueued time (local and UTC on hover), delivery count, state, body size, subject.
 - Detail panel for the selected message: body (pretty-printed when valid JSON, raw text otherwise, hex preview when not valid UTF-8; display truncated at 64 KB with a "show all" toggle), system properties, application properties, dead-letter reason, description and source.
 - A message without its own time to live shows that the entity's default applies, with that default and the expiry it gives (read from the admin API); never "Never" for a message the entity will expire.
@@ -778,8 +778,9 @@ Where this phase and "Layout", F1, F2 or F3 above disagree, this phase wins. Eve
 
 ### N1 Top navigation bar
 
-- One bar replaces the header, from left to right: logo, product name, Home button, **Queues (n)**, **Topics (n)**; on the right the connection badge and the Settings button.
-- Logo, product name and Home all link to `/`. `/` and `/queues` show the same page.
+- One bar replaces the header, from left to right: logo, product name, **Queues (n)**, **Topics (n)**; on the right the connection badge and the Settings button. There is no Home button.
+- Logo and product name link to `/`. `/` and `/queues` show the same page, so Queues is marked current there.
+- No breadcrumbs: on a queue explorer the bar's Queues leads back, on a topic page its Topics. A subscription explorer has one small link to its topic ("Topic {topic}") above the heading, because the bar cannot reach the topic.
 - Queues and Topics are links to `/queues` and `/topics`, not tabs. The one that matches the current page is marked as current, also on the pages below it (`/queues/{queue}` marks Queues; `/topics/{topic}` and a subscription mark Topics).
 - The numbers are the entity counts from the admin API, read once when the app opens and again on every Refresh and auto-refresh of a list page. While they are unknown, or when the emulator cannot be reached, the labels read "Queues" and "Topics" without a number.
 - The bar is one row, no taller than the current header, and stays one row at 1024 px width.
@@ -821,10 +822,10 @@ Where this phase and "Layout", F1, F2 or F3 above disagree, this phase wins. Eve
 
 ### N5 Settings
 
-- The Settings button in the bar opens a panel with three settings:
+- The Settings button in the bar opens a panel with two settings:
   - **Theme**: System (default), Light, Dark. System follows the operating system, as the app does today.
   - **Time**: Local (default) or UTC. It applies to every time the UI shows; the other form stays in the hover text. Local means the time zone of the browser, not of the machine or container the explorer runs in.
-  - **Default page size**: 10, 25 (default), 50, 100. The page-size selector of the explorer starts at this value; changing it on a page does not change the setting.
+- No page-size setting (maintainer's decision after the browser check): every explorer grid starts at 25. Changing its Page size selector peeks from the start with the new size at once, as "Peek from start" does. A value stored as `explorer.page-size` by an earlier build is not read and left alone.
 - A change applies at once, without a reload, and is stored in the browser (local storage, key prefix `explorer.`). Fluent UI also keeps its own copy of the theme under `fluentui-blazor:theme-settings` and restores it when the app starts. Nothing is stored on the server, and the settings are per browser.
 - The stored theme is applied before the first paint, so a dark-theme user does not see a light flash on load.
 - Unknown or damaged stored values fall back to the defaults.
@@ -861,15 +862,15 @@ Where this phase and "Layout", F1, F2 or F3 above disagree, this phase wins. Eve
 - From the queues list, one click on a dead-letter count shows that queue's dead letters.
 - A copied URL of a dead-letter tab with an open message shows the same tab and message in a new browser tab.
 - With 41 queues at 1440x900, at least five more rows are visible without scrolling than in 1.1.0.
-- Theme, time and page size survive a reload and a restart of the explorer.
+- Theme and time survive a reload and a restart of the explorer.
 - All tests, the format check and the code inspection pass; the README shows the new screens.
 
 ### Decisions
 
 | Question | Decision |
 |---|---|
-| Home | `/` is the Queues list; no separate overview page |
-| Settings in this phase | Theme, time display, default page size; no density setting |
+| Home | `/` is the Queues list; no separate overview page and no Home button: logo and name link to `/` |
+| Settings in this phase | Theme and time display; no page-size setting (removed after the browser check) and no density setting |
 | Tab and message in the URL | Tab in the path, message as `?message={sequenceNumber}` |
 | Scheduled count | Links to the Messages tab; no separate Scheduled tab |
 | Release | 1.2.0: new routes and settings, nothing removed |

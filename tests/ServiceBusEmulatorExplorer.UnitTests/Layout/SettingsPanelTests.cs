@@ -108,21 +108,7 @@ public sealed class SettingsPanelTests : ExplorerComponentTest
     }
 
     [Fact]
-    public async Task Default_page_size_offers_the_four_sizes_and_stores_the_choice()
-    {
-        _module.Setup<string?>("read", _ => true).SetResult(null);
-        IRenderedComponent<SettingsPanel> panel = RenderPanel();
-        panel.WaitForAssertion(() => Group<int>(panel).Instance.Value.ShouldBe(25));
-        Labels<int>(panel).ShouldBe(["10", "25", "50", "100"]);
-
-        await ChooseAsync(panel, 100);
-
-        _module.VerifyInvoke("write").Arguments.ShouldBe(["page-size", "100"]);
-        Group<int>(panel).Instance.Value.ShouldBe(100);
-    }
-
-    [Fact]
-    public void Each_setting_is_a_fluent_radio_group_with_a_small_label()
+    public void Theme_and_time_are_the_only_settings_each_a_fluent_radio_group_with_a_small_label()
     {
         _module.Setup<string?>("read", _ => true).SetResult(null);
 
@@ -131,7 +117,8 @@ public sealed class SettingsPanelTests : ExplorerComponentTest
         Group<ThemeChoice>(panel).Instance.Label.ShouldBe("Theme");
         Labels<ThemeChoice>(panel).ShouldBe(["System", "Light", "Dark"]);
         Group<TimeDisplay>(panel).Instance.Label.ShouldBe("Time");
-        Group<int>(panel).Instance.Label.ShouldBe("Default page size");
+        panel.FindComponents<FluentRadioGroup<int>>().ShouldBeEmpty();
+        panel.Markup.ShouldNotContain("page size");
         panel.FindAll("input[type='radio'], legend").ShouldBeEmpty();
     }
 

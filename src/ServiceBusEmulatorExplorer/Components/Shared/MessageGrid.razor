@@ -15,7 +15,8 @@
     <FluentButton OnClick="PeekFromSequenceAsync" Disabled="@(_loading || !TryParseSequence(out _))">
         Peek from sequence number
     </FluentButton>
-    <FluentSelect TOption="int" TValue="int" Items="PageSizes" @bind-Value="_pageSize" OptionText="@(size => size.ToString())"
+    <FluentSelect TOption="int" TValue="int" Items="PageSizes" Value="_pageSize" ValueChanged="ChangePageSizeAsync"
+                  OptionText="@(size => size.ToString())"
                   OptionValue="@(size => size)" Label="Page size" LabelPosition="LabelPosition.Before"/>
     @if (_loading)
     {
@@ -70,11 +71,11 @@ else
 }
 
 @code {
-    private static readonly IReadOnlyList<int> PageSizes = UiSettings.PageSizes;
+    private static readonly IReadOnlyList<int> PageSizes = [10, 25, 50, 100];
     private readonly HashSet<long> _checked = [];
     private readonly CancellationTokenSource _disposed = new();
     private IReadOnlyList<MessageSummary> _messages = [];
-    private int _pageSize = UiSettings.DefaultPageSizeDefault;
+    private int _pageSize = 25;
     private string? _fromSequence;
     private long? _next;
     private bool _loading;
@@ -140,9 +141,7 @@ else
     {
         if (firstRender)
         {
-            // The setting only decides where a new grid starts; changing either later leaves the other alone.
             await Settings.LoadAsync();
-            _pageSize = Settings.DefaultPageSize;
             await LoadAsync(null, fromStart: true);
         }
     }
@@ -176,6 +175,15 @@ else
     private Task PeekFromStartAsync()
     {
         return LoadAsync(null, fromStart: true);
+    }
+
+    /// <summary>
+    /// A new page size applies at once, as a peek from the start; ignored for the peek while one is running.
+    /// </summary>
+    private Task ChangePageSizeAsync(int pageSize)
+    {
+        _pageSize = pageSize;
+        return PeekFromStartAsync();
     }
 
     private Task PeekNextAsync()

@@ -613,7 +613,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Depends: 44. Size: M.
   - Commit: `feat: times in the browser's time zone or utc`
 
-- [x] **Task 46: Default page size**
+- [x] **Task 46: Default page size** (removed afterwards by the maintainer's decision: no page-size setting; a grid starts at 25 and its Page size selector peeks from the start at once; see "Outcomes (Home, breadcrumbs and page size)" in plan.md)
   - Acceptance:
     - Setting "Default page size": 10, 25 (default), 50, 100. A newly opened explorer starts with it on both tabs.
     - Changing the selector on a page does not change the setting; changing the setting does not reload a grid that is already shown.

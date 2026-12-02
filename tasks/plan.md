@@ -439,6 +439,13 @@ Written for one session at a time. If split:
 - **First row measured, not estimated:** 128 px from the top at 1440x900 (was 148): bar 44, toolbar row 44 (the text field is 36 px with its own spacing), column header 40. The target of 120 px is not met: the grid writes `min-height: 40px` inline on header cells, and 5.1.0 has no parameter for it; overriding an inline library style with `!important` was left out.
 - **Browser checks run (headless Chrome, read-only against the local emulator):** the control session's `check1.mjs`, `check2.mjs` and `check3.mjs` up to its theme step (that step targets the old native radio inputs); my own scripts for the header gap in light and dark, hover and focus colours, the gear button, the settings panel in light and dark, the zone label, keyboard order and arrow keys in the panel, theme Dark on a light system stored, applied at once and present at first paint after a reload, Escape, and the 1024 px width.
 
+### Outcomes (Home, breadcrumbs and page size)
+
+- **Home removed from the bar.** Logo and product name are the one link to `/`, which shows the Queues list with Queues marked current.
+- **Breadcrumbs removed.** A queue explorer and a topic page have none; the bar's Queues and Topics lead back, and the topic page's not-found message keeps "Back to topics". A subscription explorer has one small link "Topic {topic}" above its heading. With the content area's top padding gone (sticky header), headings got their own 0.75rem top margin, so they do not touch the bar.
+- **Default page size setting removed** (maintainer's decision, reverses task 46): no `DefaultPageSize` in `UiSettings`, nothing read from or written to `explorer.page-size` (an old value stays in the browser untouched), and the panel shows Theme and Time only. Every grid starts at 25. Tests removed with it: the panel's "Default page size offers the four sizes and stores the choice"; the grid's "first peek uses the default page size setting" (six cases), "changing the setting does not reload a grid already shown" and "changing the page size on the page does not change the setting". Replaced by: the first peek takes 25 also with an old stored value; an old stored value is neither read nor removed.
+- **Page size reloads at once.** Changing a grid's Page size selector peeks from the start with the new size, through the same path as "Peek from start": the checked messages stay, as they do on "Peek from start" (only a reload after an action clears them). A change while a peek runs starts no second peek; the next peek uses the new size.
+
 ## Outside this plan
 
 - A density setting, an overview page, a Scheduled tab, sort order or page size in the URL: out of scope in the spec.

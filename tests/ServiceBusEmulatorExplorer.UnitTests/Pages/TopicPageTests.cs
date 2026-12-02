@@ -154,12 +154,13 @@ public sealed class TopicPageTests : ExplorerComponentTest
     }
 
     [Fact]
-    public void Topic_breadcrumb_links_to_the_topics_list()
+    public void Topic_page_has_no_breadcrumb()
     {
         IRenderedComponent<Topic> page =
             Render<Topic>(parameters => parameters.Add(topic => topic.TopicName, "events"));
 
-        page.FindAll(".breadcrumbs a").Select(link => (link.GetAttribute("href"), link.TextContent))
-            .ShouldBe([("topics", "Topics")]);
+        page.FindAll(".breadcrumbs").ShouldBeEmpty();
+        page.FindAll("a[href='topics']").ShouldBeEmpty();
+        page.Find("h1").TextContent.ShouldBe("events");
     }
 }

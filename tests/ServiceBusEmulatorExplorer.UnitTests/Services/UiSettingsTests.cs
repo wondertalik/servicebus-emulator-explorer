@@ -130,6 +130,17 @@ public sealed class UiSettingsTests
     }
 
     [Fact]
+    public async Task An_old_stored_page_size_is_neither_read_nor_removed()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+
+        await LoadAsync();
+
+        _module.Invocations.Select(call => call.Arguments.FirstOrDefault() as string).ShouldNotContain("page-size");
+        _module.VerifyNotInvoke("write");
+    }
+
+    [Fact]
     public async Task Loading_twice_reads_once()
     {
         _module.Setup<string?>("read", _ => true).SetResult(null);

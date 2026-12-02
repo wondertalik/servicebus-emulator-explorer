@@ -14,14 +14,16 @@ namespace ServiceBusEmulatorExplorer.UnitTests.Layout;
 public sealed class NavBarTests : ExplorerComponentTest
 {
     [Fact]
-    public void NavBar_links_logo_name_and_home_to_the_start_page()
+    public void NavBar_links_logo_and_name_to_the_start_page_and_has_no_home_link()
     {
         IRenderedComponent<NavBar> bar = Render<NavBar>();
 
         bar.Find("a.app-title").GetAttribute("href").ShouldBe("");
         bar.Find("a.app-title img").ShouldNotBeNull();
         bar.Find("a.app-title").TextContent.Trim().ShouldBe("Service Bus Emulator Explorer");
-        bar.Find("a.nav-home").GetAttribute("href").ShouldBe("");
+        bar.FindAll("a.nav-home").ShouldBeEmpty();
+        bar.FindAll("nav a").Select(link => link.TextContent.Trim()).ShouldNotContain("Home");
+        bar.FindAll("nav a[href='']").Count.ShouldBe(1);
         bar.Find("a.nav-queues").GetAttribute("href").ShouldBe("queues");
         bar.Find("a.nav-topics").GetAttribute("href").ShouldBe("topics");
     }
@@ -172,7 +174,7 @@ public sealed class NavBarTests : ExplorerComponentTest
     }
 
     [Fact]
-    public void The_settings_button_is_a_gear_icon_named_settings_and_home_stays_text()
+    public void The_settings_button_is_a_gear_icon_named_settings()
     {
         IRenderedComponent<NavBar> bar = Render<NavBar>();
 
@@ -183,7 +185,6 @@ public sealed class NavBarTests : ExplorerComponentTest
         settings.Instance.Title.ShouldBe("Settings");
         settings.Find("fluent-button").GetAttribute("aria-label").ShouldBe("Settings");
         settings.Find("fluent-button").TextContent.Trim().ShouldBeEmpty();
-        bar.Find("a.nav-home").TextContent.Trim().ShouldBe("Home");
     }
 
     [Fact]

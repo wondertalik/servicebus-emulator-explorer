@@ -13,19 +13,11 @@
 
 <PageTitle>@Entity</PageTitle>
 
-<p class="breadcrumbs">
-    @if (TopicName is not null)
-    {
-        <a href="@Hrefs.Topics">Topics</a>
-        <span> / </span>
-        <a href="@Hrefs.Topic(TopicName)">@TopicName</a>
-        <span> / subscriptions</span>
-    }
-    else
-    {
-        <a href="@Hrefs.Queues">Queues</a>
-    }
-</p>
+@* The bar leads back to the lists; only a subscription needs a way to its topic. *@
+@if (TopicName is not null)
+{
+    <a class="parent-topic" href="@Hrefs.Topic(TopicName)">Topic @TopicName</a>
+}
 <h1>@(SubscriptionName ?? QueueName)</h1>
 
 <EntityPropertiesSection Properties="_properties" Error="_propertiesError"/>

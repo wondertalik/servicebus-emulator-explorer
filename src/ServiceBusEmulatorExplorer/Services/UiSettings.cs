@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace ServiceBusEmulatorExplorer.Services;
 
 /// <summary>
@@ -8,23 +6,11 @@ namespace ServiceBusEmulatorExplorer.Services;
 /// </summary>
 public sealed class UiSettings(BrowserScript script)
 {
-    public const int DefaultPageSizeDefault = 25;
-
-    /// <summary>
-    /// The page sizes the explorer offers.
-    /// </summary>
-    public static readonly IReadOnlyList<int> PageSizes = [10, 25, 50, 100];
-
     private Task? _loading;
 
     public ThemeChoice Theme { get; private set; } = ThemeChoice.System;
 
     public TimeDisplay Time { get; private set; } = TimeDisplay.Local;
-
-    /// <summary>
-    /// The page size a newly opened explorer starts with.
-    /// </summary>
-    public int DefaultPageSize { get; private set; } = DefaultPageSizeDefault;
 
     /// <summary>
     /// The browser's time zone; null until it is read or when the browser could not tell it.
@@ -61,22 +47,10 @@ public sealed class UiSettings(BrowserScript script)
         await script.WriteAsync("time", time == TimeDisplay.Utc ? "utc" : "local");
     }
 
-    public async Task SetDefaultPageSizeAsync(int pageSize)
-    {
-        DefaultPageSize = PageSizes.Contains(pageSize) ? pageSize : DefaultPageSizeDefault;
-        Changed?.Invoke();
-        await script.WriteAsync("page-size", DefaultPageSize.ToString(CultureInfo.InvariantCulture));
-    }
-
     private async Task ReadAllAsync()
     {
         Theme = ParseTheme(await script.ReadAsync("theme"));
         Time = await script.ReadAsync("time") == "utc" ? TimeDisplay.Utc : TimeDisplay.Local;
-        DefaultPageSize = int.TryParse(await script.ReadAsync("page-size"), NumberStyles.None,
-            CultureInfo.InvariantCulture,
-            out int pageSize) && PageSizes.Contains(pageSize)
-            ? pageSize
-            : DefaultPageSizeDefault;
         (Zone, ZoneLabel) = ResolveZone(await script.TimeZoneAsync());
         Changed?.Invoke();
     }

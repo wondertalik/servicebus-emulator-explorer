@@ -366,3 +366,19 @@ h2 {
 .copy-status {
     color: var(--colorNeutralForeground3, #616161);
 }
+
+/* The content area has no top padding (for the sticky grid header), so a page heading keeps its own distance
+   from the bar; a subscription's link to its topic takes that place, with the heading close below it. */
+.fluent-layout-item[area="content"] h1:not(.visually-hidden) {
+    margin-block-start: 0.75rem;
+}
+
+.parent-topic {
+    display: inline-block;
+    margin-block-start: 0.75rem;
+    font-size: 0.875rem;
+}
+
+.fluent-layout-item[area="content"] .parent-topic + h1 {
+    margin-block-start: 0.125rem;
+}
