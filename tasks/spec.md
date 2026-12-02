@@ -457,6 +457,8 @@ These cannot be done from the repository and are needed once. Workflows: `build-
 - Releases follow semantic versioning and are cut by release-please from the conventional commits on `main`: `fix` raises the patch, `feat` the minor, a breaking change (`!` or a `BREAKING CHANGE` footer) the major.
 - **1.0.0** (2026-12-02) is the first release. It contains everything this document calls phases 1 to 7 and features F1 to F7. The manifest started at `0.0.0` and release-please starts a new project at 1.0.0, so there never was a 0.x release.
 - **1.1.0** is the next planned release: phase 8, the MCP server. It only adds settings and an endpoint that is off by default, so it is a minor release.
+- 1.1.0 also moves the default port from 8080 to 8390. By the rule below that is a breaking change; the maintainer accepted it in a minor release because the project was one day old and had no other users.
+- **1.2.0** is planned for phase 9: navigation bar, links and settings. It adds routes and keeps the old ones, so it is a minor release.
 - Image tags per release: the full version (`1.0.0`), the minor line (`1.0`) and `latest`. The README pins the full version and release-please updates that line.
 - What counts as a breaking change for this tool, and therefore needs a major release: renaming or removing a setting or environment variable, changing a default so that an existing compose file behaves differently, changing the port or a health endpoint path, and, from 1.1.0 on, renaming or removing an MCP tool or one of its parameters or result fields.
 
@@ -759,6 +761,119 @@ Answered since the first draft:
 - Emulator 2.0.1 honours duplicate detection on queues and topics, with the configured window (at most 5 minutes), and drops duplicates silently. A copy of a dead-lettered message with the same ID is dropped; with a new ID it arrives (experiment against a throwaway emulator container, single run).
 - One stateless server serves 2026-07-28 clients and older ones without extra configuration (spike).
 - Write tools are hidden in read-only mode by not registering them (decision, backed by the spike).
+
+## Phase 9: Navigation, links and settings (release 1.2.0)
+
+Status: specified, not planned or built. It gets its own plan and tasks after this section is approved.
+
+### Objective
+
+Show more of a long entity list on one screen, reach any list of messages in one click, and make every view a link that can be shared or opened in a new tab.
+
+Where this phase and "Layout", F1, F2 or F3 above disagree, this phase wins. Everything not named here stays as it is: counts by peeking, the actions of F4, read-only mode, the MCP server.
+
+### N1 Top navigation bar
+
+- One bar replaces the header, from left to right: logo, product name, Home button, **Queues (n)**, **Topics (n)**; on the right the connection badge and the Settings button.
+- Logo, product name and Home all link to `/`. `/` and `/queues` show the same page.
+- Queues and Topics are links to `/queues` and `/topics`, not tabs. The one that matches the current page is marked as current, also on the pages below it (`/queues/{queue}` marks Queues; `/topics/{topic}` and a subscription mark Topics).
+- The numbers are the entity counts from the admin API, read once when the app opens and again on every Refresh and auto-refresh of a list page. While they are unknown, or when the emulator cannot be reached, the labels read "Queues" and "Topics" without a number.
+- The bar is one row, no taller than the current header, and stays one row at 1024 px width.
+
+### N2 Pages and URLs
+
+| URL | Shows |
+|---|---|
+| `/`, `/queues` | Queues list |
+| `/topics` | Topics list |
+| `/topics/{topic}` | Subscriptions of the topic (unchanged) |
+| `/queues/{queue}` | Explorer, Messages tab |
+| `/queues/{queue}/dead-letter` | Explorer, Dead-letter tab |
+| `/topics/{topic}/subscriptions/{subscription}` | Explorer, Messages tab |
+| `/topics/{topic}/subscriptions/{subscription}/dead-letter` | Explorer, Dead-letter tab |
+
+- Query parameters: `filter` on the two list pages (the name filter) and `message` on the explorer (sequence number of the open message, on the tab the path names).
+- The URL follows what the user does: switching the tab, opening or closing a message and typing a filter update the address without reloading the page. Tab changes add a history entry, so Back returns to the previous tab; filter typing and message selection replace the current entry.
+- Opening a URL restores the view: the tab, the filter, and the message. A `message` that is no longer in that sub-queue shows the tab with the note "Message {n} is no longer here", not an error page.
+- Every link in the app is a real link (`<a href>`): it opens in a new tab with Ctrl/Cmd-click or the middle button.
+- Every URL of release 1.1.0 keeps working. Entity names in paths are escaped as today.
+- Not in the URL: sort order, page size, peek position, the state of dialogs.
+
+### N3 Count links
+
+- Queues list: Total and Active link to the queue's Messages tab, Dead-letter to its Dead-letter tab, Scheduled to its Messages tab (scheduled messages are listed there).
+- Topic page: the same for the Total, Active and Dead-letter of a subscription.
+- A count of 0 is plain text, not a link. A capped count (`1000+`) is a link.
+- The link's accessible name says where it goes, for example "3 dead letters of orders".
+
+### N4 Compact list pages
+
+- No page heading on the two list pages: the bar already says where the user is. The browser title stays ("Queues", "Topics").
+- One toolbar row directly above the grid: name filter, Refresh, auto-refresh toggle, and the namespace name as secondary text at the end of the row (left out when it cannot be read).
+- The Queues/Topics tab strip is gone (N1 replaces it).
+- At 1440x900 the first queue row starts at most 120 px below the top of the window (today: about 300 px).
+- The grid's column header stays visible while the list scrolls.
+- Row height is unchanged in this phase; a density setting is out of scope.
+
+### N5 Settings
+
+- The Settings button in the bar opens a panel with three settings:
+  - **Theme**: System (default), Light, Dark. System follows the operating system, as the app does today.
+  - **Time**: Local (default) or UTC. It applies to every time the UI shows; the other form stays in the hover text. Local means the time zone of the browser, not of the machine or container the explorer runs in.
+  - **Default page size**: 10, 25 (default), 50, 100. The page-size selector of the explorer starts at this value; changing it on a page does not change the setting.
+- A change applies at once, without a reload, and is stored in the browser (local storage, key prefix `explorer.`). Nothing is stored on the server, and the settings are per browser.
+- The stored theme is applied before the first paint, so a dark-theme user does not see a light flash on load.
+- Unknown or damaged stored values fall back to the defaults.
+
+### N6 Copy the message body
+
+- A Copy button next to the body in the detail panel copies the whole body, also when the display is truncated.
+- What is copied: the pretty-printed JSON when the body is JSON, the text when it is text, the base64 of the bytes when it is not valid UTF-8 (the button then reads "Copy as base64").
+- The button confirms with "Copied" for about two seconds. When the browser refuses (the clipboard needs `localhost` or HTTPS), it says "Copy is not available on this address" and nothing else happens.
+- The body never goes into a log line or an exception message on the way (existing rule).
+
+### Tech stack and structure
+
+- No new package. Fluent UI Blazor 5.1.0 stays; the plan checks its current documentation for the navigation, theme and panel components before choosing them.
+- JavaScript stays minimal: one small module for local storage, the theme before first paint, the browser's time zone and the clipboard. No JavaScript framework, no build step.
+- New: `Components/Pages/Queues.razor` and `Topics.razor` (from `Namespace.razor`), `Components/Layout/NavBar.razor`, `Components/Layout/SettingsPanel.razor`, a scoped `UiSettings` service, and a scoped entity-count state that the bar and the list pages share so the lists are read once, not twice.
+
+### Testing strategy
+
+- bUnit: the bar (labels with and without counts, current marker per route), count cells (link, target, plain 0), the list toolbar, the settings panel (defaults, change, damaged stored value), the copy button (three body kinds, refusal), time rendering in Local and UTC.
+- Integration (WebApplicationFactory): every route in the N2 table answers 200, and the 1.1.0 URLs too.
+- Explorer tests: the tab comes from the path, `message` opens the detail, a missing message shows the note, tab changes navigate.
+- Manual, in a browser: Back and Forward across tabs, open in a new tab, no theme flash, the 120 px measure at 1440x900, the bar at 1024 px. Recorded in the plan like the earlier browser checks.
+- README screenshots are retaken (light theme, 1440x900, sample entities and invented data only).
+
+### Boundaries (additions)
+
+- Always: a new view state that a user would want to share goes into the URL, not only into component state.
+- Ask first: adding a JavaScript dependency or a build step; a setting that would be stored on the server.
+- Never: message content in the URL (only names and sequence numbers), and no setting that changes what the server does for other users.
+
+### Success criteria
+
+- From the queues list, one click on a dead-letter count shows that queue's dead letters.
+- A copied URL of a dead-letter tab with an open message shows the same tab and message in a new browser tab.
+- With 41 queues at 1440x900, at least five more rows are visible without scrolling than in 1.1.0.
+- Theme, time and page size survive a reload and a restart of the explorer.
+- All tests, the format check and the code inspection pass; the README shows the new screens.
+
+### Decisions
+
+| Question | Decision |
+|---|---|
+| Home | `/` is the Queues list; no separate overview page |
+| Settings in this phase | Theme, time display, default page size; no density setting |
+| Tab and message in the URL | Tab in the path, message as `?message={sequenceNumber}` |
+| Scheduled count | Links to the Messages tab; no separate Scheduled tab |
+| Release | 1.2.0: new routes and settings, nothing removed |
+
+### Open questions for the plan
+
+- Which Fluent UI Blazor 5 components fit the bar and the settings panel, and how the theme is switched at run time in version 5 (check the documentation, then a short spike).
+- Whether the explorer can change the tab path without re-creating the page component and losing the loaded grid (spike; the fallback is to reload the grid on a tab change).
 
 ## Open Questions
 
