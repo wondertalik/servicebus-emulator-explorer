@@ -16,6 +16,19 @@ public sealed class UiSettings(IJSRuntime js, ILogger<UiSettings> logger) : IAsy
 
     public ThemeChoice Theme { get; private set; } = ThemeChoice.System;
 
+    public TimeDisplay Time { get; private set; } = TimeDisplay.Local;
+
+    /// <summary>
+    /// The browser's time zone; null until it is read or when the browser could not tell it.
+    /// </summary>
+    public TimeZoneInfo? Zone { get; private set; }
+
+    /// <summary>
+    /// How the local zone is named in the settings: its IANA name, or its UTC offset when the server cannot
+    /// resolve the name and uses the browser's current offset instead.
+    /// </summary>
+    public string? ZoneLabel { get; private set; }
+
     public event Action? Changed;
 
     /// <summary>
@@ -31,6 +44,13 @@ public sealed class UiSettings(IJSRuntime js, ILogger<UiSettings> logger) : IAsy
         Theme = theme;
         Changed?.Invoke();
         await WriteAsync("theme", ThemeText(theme));
+    }
+
+    public async Task SetTimeAsync(TimeDisplay time)
+    {
+        Time = time;
+        Changed?.Invoke();
+        await WriteAsync("time", time == TimeDisplay.Utc ? "utc" : "local");
     }
 
     public async ValueTask DisposeAsync()
@@ -50,6 +70,8 @@ public sealed class UiSettings(IJSRuntime js, ILogger<UiSettings> logger) : IAsy
     private async Task ReadAllAsync()
     {
         Theme = ParseTheme(await ReadAsync("theme"));
+        Time = await ReadAsync("time") == "utc" ? TimeDisplay.Utc : TimeDisplay.Local;
+        (Zone, ZoneLabel) = ResolveZone(await ReadZoneAsync());
         Changed?.Invoke();
     }
 
@@ -66,6 +88,43 @@ public sealed class UiSettings(IJSRuntime js, ILogger<UiSettings> logger) : IAsy
             logger.LogDebug(exception, "Reading setting {Name} failed", name);
             return null;
         }
+    }
+
+    private async Task<BrowserTimeZone?> ReadZoneAsync()
+    {
+        try
+        {
+            _module ??= await js.InvokeAsync<IJSObjectReference>("import", ModulePath);
+            return await _module.InvokeAsync<BrowserTimeZone?>("timeZone");
+        }
+        catch (Exception exception) when (exception is JSException or JSDisconnectedException
+                                              or InvalidOperationException or TaskCanceledException)
+        {
+            logger.LogDebug(exception, "Reading the browser's time zone failed");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The zone by its name when the server knows it; otherwise a fixed zone with the browser's current offset,
+    /// which is right for every time on the same side of a daylight-saving change.
+    /// </summary>
+    public static (TimeZoneInfo? Zone, string? Label) ResolveZone(BrowserTimeZone? browser)
+    {
+        if (browser is null)
+        {
+            return (null, null);
+        }
+
+        if (!string.IsNullOrEmpty(browser.Name) &&
+            TimeZoneInfo.TryFindSystemTimeZoneById(browser.Name, out TimeZoneInfo? zone))
+        {
+            return (zone, browser.Name);
+        }
+
+        TimeSpan offset = TimeSpan.FromMinutes(Math.Clamp(browser.OffsetMinutes, -14 * 60, 14 * 60));
+        string label = $"UTC{(offset < TimeSpan.Zero ? "-" : "+")}{offset.Duration():hh\\:mm}";
+        return (TimeZoneInfo.CreateCustomTimeZone(label, offset, label, label), label);
     }
 
     private async Task WriteAsync(string name, string value)
@@ -102,6 +161,11 @@ public sealed class UiSettings(IJSRuntime js, ILogger<UiSettings> logger) : IAsy
         };
     }
 }
+
+/// <summary>
+/// What the script module reports about the browser's time zone.
+/// </summary>
+public sealed record BrowserTimeZone(string? Name, int OffsetMinutes);
 
 /// <summary>
 /// The theme the user chose; System follows the operating system.

@@ -1,5 +1,6 @@
 using Bogus;
 using Bunit;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
 using NSubstitute;
 using ServiceBusEmulatorExplorer.Components.Shared;
@@ -129,6 +130,38 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
         IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
 
         panel.WaitForAssertion(() => panel.Markup.ShouldContain("Message 42 is no longer here."));
+    }
+
+    [Fact]
+    public async Task Times_follow_the_time_setting_with_the_other_form_as_hover_text()
+    {
+        BunitJSModuleInterop module = JSInterop.SetupModule(UiSettings.ModulePath);
+        module.Setup<string?>("read", _ => true).SetResult(null);
+        module.Setup<bool>("write", _ => true).SetResult(true);
+        module.Setup<BrowserTimeZone?>("timeZone").SetResult(new BrowserTimeZone("Asia/Tokyo", 540));
+        DetailReturns(Detail(BinaryData.FromString("{}")));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+
+        panel.WaitForAssertion(() =>
+        {
+            Properties(panel).ShouldContain(("Enqueued", "2026-12-01 19:00:00.000"));
+            Properties(panel).ShouldContain(("Expires", "2026-12-01 20:00:00.000"));
+            Hover(panel, "Enqueued").ShouldBe("2026-12-01 10:00:00.000 UTC");
+        });
+
+        await panel.InvokeAsync(() => Services.GetRequiredService<UiSettings>().SetTimeAsync(TimeDisplay.Utc));
+
+        panel.WaitForAssertion(() =>
+        {
+            Properties(panel).ShouldContain(("Enqueued", "2026-12-01 10:00:00.000 UTC"));
+            Hover(panel, "Enqueued").ShouldBe("2026-12-01 19:00:00.000 local");
+        });
+    }
+
+    private static string? Hover(IRenderedComponent<MessageDetailPanel> panel, string property)
+    {
+        return panel.FindAll("dl.properties dt").Single(term => term.TextContent.Trim() == property)
+            .NextElementSibling!.GetAttribute("title");
     }
 
     private IRenderedComponent<MessageDetailPanel> RenderPanel(

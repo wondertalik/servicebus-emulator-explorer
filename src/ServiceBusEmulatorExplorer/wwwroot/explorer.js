@@ -18,3 +18,13 @@ export function write(name, value) {
         return false;
     }
 }
+
+// The browser's IANA zone name and its offset from UTC right now, in minutes east of UTC.
+export function timeZone() {
+    let name = null;
+    try {
+        name = Intl.DateTimeFormat().resolvedOptions().timeZone ?? null;
+    } catch {
+    }
+    return {name, offsetMinutes: -new Date().getTimezoneOffset()};
+}

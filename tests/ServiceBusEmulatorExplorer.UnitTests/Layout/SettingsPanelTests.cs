@@ -67,6 +67,34 @@ public sealed class SettingsPanelTests : ExplorerComponentTest
     }
 
     [Fact]
+    public void Time_defaults_to_local_and_names_the_browser_zone()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        _module.Setup<BrowserTimeZone?>("timeZone").SetResult(new BrowserTimeZone("Europe/Berlin", 60));
+
+        IRenderedComponent<SettingsPanel> panel = RenderPanel();
+
+        panel.WaitForAssertion(() =>
+        {
+            Checked(panel, "time").ShouldBe("Local");
+            panel.Find("input[name='time'][value='Local']").ParentElement!.TextContent.Trim()
+                .ShouldBe("Local (Europe/Berlin)");
+        });
+    }
+
+    [Fact]
+    public async Task Choosing_utc_stores_it()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        IRenderedComponent<SettingsPanel> panel = RenderPanel();
+
+        await panel.InvokeAsync(() => panel.Find("input[name='time'][value='Utc']").Change(true));
+
+        _module.VerifyInvoke("write").Arguments.ShouldBe(["time", "utc"]);
+        Checked(panel, "time").ShouldBe("Utc");
+    }
+
+    [Fact]
     public async Task The_close_button_closes_the_panel()
     {
         IRenderedComponent<SettingsPanel> panel = RenderPanel();
@@ -105,7 +133,12 @@ public sealed class SettingsPanelTests : ExplorerComponentTest
 
     private static string? CheckedTheme(IRenderedComponent<SettingsPanel> panel)
     {
-        return panel.FindAll("input[name='theme']").SingleOrDefault(input => input.HasAttribute("checked"))
+        return Checked(panel, "theme");
+    }
+
+    private static string? Checked(IRenderedComponent<SettingsPanel> panel, string setting)
+    {
+        return panel.FindAll($"input[name='{setting}']").SingleOrDefault(input => input.HasAttribute("checked"))
             ?.GetAttribute("value");
     }
 }

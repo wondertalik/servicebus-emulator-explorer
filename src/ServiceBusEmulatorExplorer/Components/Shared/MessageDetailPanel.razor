@@ -1,6 +1,7 @@
 @using System.Globalization
 @implements IDisposable
 @inject IMessageService Messages
+@inject UiSettings Settings
 @inject ILogger<MessageDetailPanel> Logger
 @inject IOptions<EmulatorOptions> EmulatorSettings
 
@@ -50,10 +51,10 @@
 
         <h3>System properties</h3>
         <dl class="properties">
-            @foreach ((string name, string? value) in SystemProperties(_detail, EntityDefaultTimeToLive))
+            @foreach ((string name, string? value, string? hover) in SystemProperties(_detail, EntityDefaultTimeToLive))
             {
                 <dt>@name</dt>
-                <dd>@(value ?? "—")</dd>
+                <dd title="@hover">@(value ?? "—")</dd>
             }
         </dl>
 
@@ -140,8 +141,27 @@
         }
     }
 
+    protected override void OnInitialized()
+    {
+        Settings.Changed += OnSettingsChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Settings.LoadAsync();
+        }
+    }
+
+    private void OnSettingsChanged()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
     public void Dispose()
     {
+        Settings.Changed -= OnSettingsChanged;
         _loadCancellation.Cancel();
         _loadCancellation.Dispose();
     }
@@ -151,47 +171,54 @@
         _body = BodyFormatter.Format(_detail!.Body.ToMemory(), true);
     }
 
-    private static IEnumerable<(string Name, string? Value)> SystemProperties(MessageDetail detail, TimeSpan? entityDefault)
+    /// <summary>
+    /// Name, shown value and hover text of each system property; times carry their other form as hover text.
+    /// </summary>
+    private IEnumerable<(string Name, string? Value, string? Hover)> SystemProperties(MessageDetail detail, TimeSpan? entityDefault)
     {
-        yield return ("Message ID", detail.MessageId);
-        yield return ("Sequence number", detail.SequenceNumber.ToString(CultureInfo.InvariantCulture));
-        yield return ("State", detail.State);
-        yield return ("Delivery count", detail.DeliveryCount.ToString(CultureInfo.InvariantCulture));
-        yield return ("Enqueued", FormatTime(detail.EnqueuedTime));
-        yield return ("Scheduled enqueue", detail.ScheduledEnqueueTime == default ? null : FormatTime(detail.ScheduledEnqueueTime));
-        (string expires, string timeToLive) = DescribeExpiry(detail, entityDefault);
-        yield return ("Expires", expires);
-        yield return ("Time to live", timeToLive);
-        yield return ("Content type", detail.ContentType);
-        yield return ("Correlation ID", detail.CorrelationId);
-        yield return ("Session ID", detail.SessionId);
-        yield return ("Partition key", detail.PartitionKey);
-        yield return ("Subject", detail.Subject);
-        yield return ("Reply to", detail.ReplyTo);
-        yield return ("To", detail.To);
+        yield return ("Message ID", detail.MessageId, null);
+        yield return ("Sequence number", detail.SequenceNumber.ToString(CultureInfo.InvariantCulture), null);
+        yield return ("State", detail.State, null);
+        yield return ("Delivery count", detail.DeliveryCount.ToString(CultureInfo.InvariantCulture), null);
+        var enqueued = FormatTime(detail.EnqueuedTime);
+        yield return ("Enqueued", enqueued.Shown, enqueued.Hover);
+        var scheduled = detail.ScheduledEnqueueTime == default ? null : FormatTime(detail.ScheduledEnqueueTime);
+        yield return ("Scheduled enqueue", scheduled?.Shown, scheduled?.Hover);
+        (string expires, string? expiresHover, string timeToLive) = DescribeExpiry(detail, entityDefault);
+        yield return ("Expires", expires, expiresHover);
+        yield return ("Time to live", timeToLive, null);
+        yield return ("Content type", detail.ContentType, null);
+        yield return ("Correlation ID", detail.CorrelationId, null);
+        yield return ("Session ID", detail.SessionId, null);
+        yield return ("Partition key", detail.PartitionKey, null);
+        yield return ("Subject", detail.Subject, null);
+        yield return ("Reply to", detail.ReplyTo, null);
+        yield return ("To", detail.To, null);
     }
 
     /// <summary>
     /// A message without its own time to live expires by the entity's default; say so instead of "never".
     /// </summary>
-    private static (string Expires, string TimeToLive) DescribeExpiry(MessageDetail detail, TimeSpan? entityDefault)
+    private (string Expires, string? Hover, string TimeToLive) DescribeExpiry(MessageDetail detail, TimeSpan? entityDefault)
     {
         if (detail.TimeToLive != TimeSpan.MaxValue)
         {
-            return (FormatTime(detail.ExpiresAt), FormatSpan(detail.TimeToLive));
+            var expires = FormatTime(detail.ExpiresAt);
+            return (expires.Shown, expires.Hover, FormatSpan(detail.TimeToLive));
         }
 
         if (entityDefault is not { } defaultTimeToLive)
         {
-            return ("By the entity's default time to live", "Not set on the message; the entity's default applies");
+            return ("By the entity's default time to live", null, "Not set on the message; the entity's default applies");
         }
 
         if (defaultTimeToLive == TimeSpan.MaxValue || DateTimeOffset.MaxValue - detail.EnqueuedTime <= defaultTimeToLive)
         {
-            return ("Never: neither the message nor the entity has a time to live", "Not set on the message or the entity");
+            return ("Never: neither the message nor the entity has a time to live", null, "Not set on the message or the entity");
         }
 
-        return ($"{FormatTime(detail.EnqueuedTime + defaultTimeToLive)} (entity default)",
+        var byDefault = FormatTime(detail.EnqueuedTime + defaultTimeToLive);
+        return ($"{byDefault.Shown} (entity default)", byDefault.Hover,
             $"Not set on the message; the entity default {FormatSpan(defaultTimeToLive)} applies");
     }
 
@@ -200,9 +227,9 @@
         return span.ToString("c", CultureInfo.InvariantCulture);
     }
 
-    private static string FormatTime(DateTimeOffset time)
+    private TimeText FormatTime(DateTimeOffset time)
     {
-        return time.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff 'UTC'", CultureInfo.InvariantCulture);
+        return TimeText.Format(time, Settings, true);
     }
 
     private static string FormatSize(int bytes)

@@ -603,7 +603,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Depends: 38. Size: M.
   - Commit: `feat: settings panel with system, light and dark theme`
 
-- [ ] **Task 45: Time shown as local or UTC**
+- [x] **Task 45: Time shown as local or UTC**
   - Acceptance:
     - Setting "Time": Local (default) or UTC, applied at once to every time the UI shows: the grid's enqueued time, the detail panel's times, entity properties and action results. The other form is the hover text.
     - Local is the browser's time zone, also when the explorer runs in the container (R25, or its recorded fallback).

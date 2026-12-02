@@ -1,6 +1,7 @@
 @using System.Globalization
 @implements IDisposable
 @inject IMessageService Messages
+@inject UiSettings Settings
 @inject ILogger<MessageGrid> Logger
 @inject IOptions<EmulatorOptions> EmulatorSettings
 
@@ -56,9 +57,8 @@ else
                 </TemplateColumn>
                 <PropertyColumn Title="Message ID" Property="@(message => message.MessageId)"/>
                 <TemplateColumn Title="Enqueued">
-                    <span title="@($"{context.EnqueuedTime.UtcDateTime:yyyy-MM-dd HH:mm:ss.fff} UTC")">
-                        @context.EnqueuedTime.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
-                    </span>
+                    @{ var enqueued = TimeText.Format(context.EnqueuedTime, Settings); }
+                    <span title="@enqueued.Hover">@enqueued.Shown</span>
                 </TemplateColumn>
                 <PropertyColumn Title="Delivery count" Property="@(message => message.DeliveryCount)" Align="DataGridCellAlignment.End"/>
                 <PropertyColumn Title="State" Property="@(message => message.State)"/>
@@ -131,16 +131,28 @@ else
         await LoadAsync(null, true);
     }
 
+    protected override void OnInitialized()
+    {
+        Settings.Changed += OnSettingsChanged;
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
+            await Settings.LoadAsync();
             await LoadAsync(null, fromStart: true);
         }
     }
 
+    private void OnSettingsChanged()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
     public void Dispose()
     {
+        Settings.Changed -= OnSettingsChanged;
         _disposed.Cancel();
         _disposed.Dispose();
     }
