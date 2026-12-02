@@ -20,7 +20,9 @@ public enum WriteRefusal
 
     InvalidJson,
 
-    DuplicateDetectionUnknown
+    DuplicateDetectionUnknown,
+
+    KeptIdNotVerifiable
 }
 
 /// <summary>

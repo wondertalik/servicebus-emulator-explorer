@@ -31,7 +31,35 @@ public enum ResendStatus
     /// <summary>
     /// The re-send was cancelled before this message; it stays dead-lettered.
     /// </summary>
-    NotProcessed
+    NotProcessed,
+
+    /// <summary>
+    /// The copy kept the message ID and was not seen on the queue in time: the broker dropped it as a duplicate, or a
+    /// consumer received it first. The original stays dead-lettered.
+    /// </summary>
+    DroppedAsDuplicate
+}
+
+/// <summary>
+/// How a re-send chooses the copy's message ID.
+/// </summary>
+public enum MessageIdMode
+{
+    /// <summary>
+    /// A new ID when the target has duplicate detection, the original ID otherwise.
+    /// </summary>
+    Automatic,
+
+    /// <summary>
+    /// Always a new ID.
+    /// </summary>
+    New,
+
+    /// <summary>
+    /// Keep the original ID; on a queue with duplicate detection the original is removed only after the copy was
+    /// seen there.
+    /// </summary>
+    Keep
 }
 
 /// <summary>
@@ -52,7 +80,8 @@ public sealed record ResendSelection(
     ResendResult Result,
     int Scanned,
     IReadOnlyList<long> Matches,
-    IReadOnlyDictionary<long, string> MessageIds);
+    IReadOnlyDictionary<long, string> MessageIds,
+    bool NewMessageIds);
 
 /// <summary>
 /// Outcome of a re-send: one entry per selected sequence number, in the order they were selected; cancelled when it

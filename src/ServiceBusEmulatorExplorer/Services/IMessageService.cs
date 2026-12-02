@@ -71,5 +71,6 @@ public interface IMessageService
         EntityAddress entity,
         DeadLetterSelector selector,
         bool allMatches,
+        MessageIdMode mode,
         CancellationToken cancellationToken);
 }

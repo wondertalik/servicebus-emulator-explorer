@@ -238,53 +238,15 @@ public sealed class ResendDeadLetterTests(EmulatorFixture fixture, ITestContextA
         capture.Entries.ShouldNotContain(entry => entry.Text.Contains(bodyMarker) || entry.Text.Contains(idMarker));
     }
 
-    /// <summary>
-    /// Empties the active sub-queue, sends the messages, dead-letters them and waits until a peek sees them in the
-    /// dead-letter queue. Returns their sequence numbers by message ID.
-    /// </summary>
     private Task<Dictionary<string, long>> DeadLetterAsync(EntityAddress queue, params string[] messageIds)
     {
         return DeadLetterAsync(queue, [.. messageIds.Select(id => (id, $$"""{"id":"{{id}}"}"""))]);
     }
 
-    private async Task<Dictionary<string, long>> DeadLetterAsync(EntityAddress queue,
+    private Task<Dictionary<string, long>> DeadLetterAsync(EntityAddress queue,
         IReadOnlyList<(string Id, string Body)> messages)
     {
-        IMessageService service = fixture.Factory.Services.GetRequiredService<IMessageService>();
-        await service.PurgeAsync(queue, SubQueueKind.Main, CancellationToken);
-        await using (ServiceBusSender sender = fixture.Client.CreateSender(queue.QueueOrTopic))
-        {
-            await sender.SendMessagesAsync(messages.Select(message =>
-                    new ServiceBusMessage(message.Body) { MessageId = message.Id, ContentType = "application/json" }),
-                CancellationToken);
-        }
-
-        await using (ServiceBusReceiver receiver = fixture.Client.CreateReceiver(queue.QueueOrTopic))
-        {
-            for (int i = 0; i < messages.Count; i++)
-            {
-                ServiceBusReceivedMessage received =
-                    await receiver.ReceiveMessageAsync(EmulatorFixture.ReceiveWait, CancellationToken);
-                await receiver.DeadLetterMessageAsync(received, "validation-failed", "test dead-letter",
-                    CancellationToken);
-            }
-        }
-
-        DateTimeOffset until = DateTimeOffset.UtcNow.AddSeconds(10);
-        while (true)
-        {
-            IReadOnlyList<MessageSummary> dead = await service.PeekAsync(queue, SubQueueKind.DeadLetter, null, 1000,
-                CancellationToken);
-            Dictionary<string, long> found = dead.Where(message => messages.Any(sent => sent.Id == message.MessageId))
-                .ToDictionary(message => message.MessageId, message => message.SequenceNumber);
-            if (found.Count == messages.Count)
-            {
-                return found;
-            }
-
-            DateTimeOffset.UtcNow.ShouldBeLessThan(until, "the dead letters did not show up");
-            await Task.Delay(TimeSpan.FromMilliseconds(300), CancellationToken);
-        }
+        return DeadLetterSeeder.SeedAsync(fixture, queue, messages, CancellationToken);
     }
 
     private async Task<ResendToolResult> ResendAsync(McpTestClient mcp, Dictionary<string, object?> arguments)

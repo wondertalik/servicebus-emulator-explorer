@@ -5,7 +5,8 @@ namespace ServiceBusEmulatorExplorer.Mcp.Models;
 /// <summary>
 /// Result of <c>resend_dead_letter</c>. <see cref="NotFound"/> is true when no dead letter matched; several matches
 /// without <c>allMatches</c> re-send nothing and are listed in <see cref="Matches"/>; <see cref="Note"/> says how to
-/// go on in both cases.
+/// go on in both cases. <see cref="MessageIdMode"/> is the mode asked for (automatic, new or keep) and
+/// <see cref="NewMessageIds"/> says whether the copies got new message IDs.
 /// </summary>
 public sealed record ResendToolResult(
     string Entity,
@@ -14,6 +15,8 @@ public sealed record ResendToolResult(
     bool NotFound,
     int Scanned,
     IReadOnlyList<long> Matches,
+    string MessageIdMode,
+    bool NewMessageIds,
     string? Note,
     IReadOnlyList<ResendToolOutcome> Outcomes);
 
@@ -45,6 +48,7 @@ public sealed record ResendToolOutcome(
             ResendStatus.ResentOriginalKept => "resentOriginalKept",
             ResendStatus.Failed => "failed",
             ResendStatus.NotFound => "notFound",
+            ResendStatus.DroppedAsDuplicate => "droppedAsDuplicate",
             _ => "notProcessed"
         };
     }

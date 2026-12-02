@@ -207,9 +207,9 @@ Task 29 and tasks 30 to 31 both depend only on 28. The guard goes first on purpo
 ### Phase 8b: Write tools (tasks 32–35)
 
 **Checkpoint I**
-- [ ] Success criteria 2, 3, 4 and 5 pass against the local stack with a real agent
-- [ ] In read-only mode the agent sees two tools
-- [ ] The full suite passes three times in a row; no log line contains a message body with the level set to Trace
+- [ ] Success criteria 2, 3, 4 and 5 pass against the local stack with a real agent. Waits for the maintainer (morning); the same behaviour is proven by the integration tests.
+- [ ] In read-only mode the agent sees two tools. Waits for the maintainer; `McpReadOnlyTests` prove it with the SDK client.
+- [x] The full suite passes three times in a row; no log line contains a message body with the level set to Trace (every write tool has a Trace-level log test)
 - [ ] Maintainer review
 
 ### Phase 8c: Documentation and container check (tasks 36–37)
@@ -253,6 +253,8 @@ Written for one session at a time. If split:
 ### Outcomes (phase 8b)
 
 - **R22, purge part, retired (task 33).** A client that gives up on a `purge` call through the MCP client cancels the tool's token on the server: the service stops between messages and logs what it removed "before it was cancelled". A peek right after finds exactly the messages it did not remove (peek also shows the ones still locked from the stopped batch, which come back when their lock expires, as the UI says). Over the in-process test server the client sees the abort as an `HttpRequestException` or an `OperationCanceledException`; both are accepted.
+- **R22, re-send part, retired (task 35).** A client that gives up on a `resend_dead_letter` call over 60 dead letters cancels the tool's token; the service finishes the message it had started, stops between messages and logs how many it re-sent "cancelled before the rest". Right after, every selected message is in exactly one place (on the queue or still dead-lettered, never both, none lost), the number on the queue equals the logged count, and a second call re-sends the rest at once: the messages received but not processed were released, so nothing is left locked.
+- **R18, retired (task 35).** The message ID tests run on a dedicated queue with a 20-second window (`mcp-resend-ids`). Only one test waits for the window (25 seconds) to prove that keeping the ID after it re-sends with the original ID; the others stay inside it, including the one that proves a kept ID inside the window is reported as `droppedAsDuplicate` while the dead letter stays. The keep-ID check peeks the queue for up to 10 seconds for a message with that ID that was not there before the send. Refusing `newMessageId` false on a topic with duplicate detection reuses the 1.0.1 fixture's `resend-dedup-topic`, because the refusal happens before anything is read or changed.
 
 ## Outside this plan
 

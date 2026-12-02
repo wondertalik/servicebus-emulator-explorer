@@ -128,6 +128,39 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
     }
 
     [Theory]
+    [InlineData(null, MessageIdMode.Automatic, "automatic")]
+    [InlineData(true, MessageIdMode.New, "new")]
+    [InlineData(false, MessageIdMode.Keep, "keep")]
+    public async Task ResendMessageId_maps_the_three_states_of_newMessageId(bool? newMessageId, MessageIdMode mode,
+        string name)
+    {
+        EntityAddress orders = EntityAddress.ForQueue("orders");
+        _messages.ResendDeadLettersAsync(orders, Arg.Any<DeadLetterSelector>(), false, mode,
+                Arg.Any<CancellationToken>())
+            .Returns(new ResendSelection(
+                new ResendResult([new ResendOutcome(3, ResendStatus.DroppedAsDuplicate, "dropped")]),
+                5, [3], new Dictionary<long, string> { [3] = "m-3" }, mode == MessageIdMode.New));
+
+        ResendToolResult result = await Tools().ResendDeadLetterAsync(queue: "orders", messageId: "m-3",
+            newMessageId: newMessageId, cancellationToken: CancellationToken);
+
+        result.MessageIdMode.ShouldBe(name);
+        result.NewMessageIds.ShouldBe(mode == MessageIdMode.New);
+        result.Outcomes.ShouldBe([new ResendToolOutcome(3, "droppedAsDuplicate", "m-3", null, "dropped")]);
+        result.Resent.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task ResendDeadLetter_validates_the_selector_before_calling_the_service()
+    {
+        await Should.ThrowAsync<ToolArgumentException>(() =>
+            Tools().ResendDeadLetterAsync(queue: "orders", cancellationToken: CancellationToken));
+
+        await _messages.DidNotReceive().ResendDeadLettersAsync(Arg.Any<EntityAddress>(), Arg.Any<DeadLetterSelector>(),
+            Arg.Any<bool>(), Arg.Any<MessageIdMode>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
     [InlineData("2026-12-02T10:30:00Z")]
     [InlineData("2026-12-02 10:30:00")]
     public void UtcTime_reads_iso_times_as_utc(string value)

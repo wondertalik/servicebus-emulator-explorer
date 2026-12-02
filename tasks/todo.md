@@ -458,7 +458,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Depends: 32. Size: L. If the selector work and the tool do not fit one session, land the service part first under the same commit message scope.
   - Commit: `feat: resend_dead_letter tool with selectors`
 
-- [ ] **Task 35: Message ID modes for re-send**
+- [x] **Task 35: Message ID modes for re-send**
   - Acceptance:
     - `newMessageId` has three states: not given (automatic, as in task 34), true (always a new ID, original kept in `OriginalMessageId`), false (keep the ID).
     - False on a queue with duplicate detection: the original is completed only after the copy was seen on the queue by a peek within 10 seconds; otherwise it stays dead-lettered and the outcome says the broker dropped the copy as a duplicate and names `newMessageId`. False on a topic with duplicate detection is refused with that explanation. False elsewhere keeps the ID as before.
@@ -470,10 +470,10 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Commit: `feat: message id modes for resend_dead_letter`
 
 #### Checkpoint I: all five tools
-- [ ] Success criteria 2, 3, 4 and 5 pass with a real agent against the local stack
-- [ ] Read-only mode shows two tools
-- [ ] Full suite three times in a row; no message body in logs at Trace
-- [ ] R18 and R22 recorded
+- [ ] Success criteria 2, 3, 4 and 5 pass with a real agent against the local stack (morning)
+- [ ] Read-only mode shows two tools (morning, with a real agent; proven by the integration tests)
+- [x] Full suite three times in a row; no message body in logs at Trace
+- [x] R18 and R22 recorded
 - [ ] Maintainer review
 
 ### Phase 8c: Documentation and container check

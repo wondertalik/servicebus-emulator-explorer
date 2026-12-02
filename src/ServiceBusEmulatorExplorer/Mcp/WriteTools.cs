@@ -85,8 +85,14 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
         "letters match, nothing is re-sent unless allMatches is true; the result lists the matching sequence " +
         "numbers. No match returns notFound with the number of dead letters examined. Each copy keeps the body and " +
         "properties without the dead-letter reason; it is sent first and the dead letter is removed only after the " +
-        "send succeeded. On an entity with duplicate detection the copy gets a new message ID, and the original ID " +
-        "is kept in the property OriginalMessageId. From a subscription the copy goes to the topic, so every " +
+        "send succeeded. newMessageId left out (automatic): the copy gets a new message ID when the target has " +
+        "duplicate detection, and keeps it otherwise; true: always a new ID; false: keep the ID, and on a queue with " +
+        "duplicate detection the dead letter is removed only after the copy was seen on the queue. A copy not " +
+        "seen within 10 seconds leaves the dead letter in place (status droppedAsDuplicate): either the broker " +
+        "dropped it as a duplicate or a consumer already received it, so check before re-sending with " +
+        "newMessageId true. false on a topic with duplicate detection is refused. A new ID keeps the original in " +
+        "the property OriginalMessageId. From a " +
+        "subscription the copy goes to the topic, so every " +
         "subscription whose rules match receives it. Refused on session-enabled entities. Calling it again re-sends " +
         "again. This server works on the local emulator only.")]
     public async Task<ResendToolResult> ResendDeadLetterAsync(
@@ -106,13 +112,22 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
         string? bodyValue = null,
         [Description("Re-send every match when several dead letters match. Default false.")]
         bool allMatches = false,
+        [Description("Leave out for automatic (a new ID only where the target has duplicate detection); true for " +
+                     "always a new ID; false to keep the ID.")]
+        bool? newMessageId = null,
         CancellationToken cancellationToken = default)
     {
         EntityAddress entity = ToolArguments.Entity(queue, topic, subscription);
         DeadLetterSelector selector = ToolArguments.Selector(messageId, sequenceNumber, bodyField, bodyValue);
+        MessageIdMode mode = newMessageId switch
+        {
+            null => MessageIdMode.Automatic,
+            true => MessageIdMode.New,
+            false => MessageIdMode.Keep
+        };
 
         ResendSelection selection =
-            await messages.ResendDeadLettersAsync(entity, selector, allMatches, cancellationToken);
+            await messages.ResendDeadLettersAsync(entity, selector, allMatches, mode, cancellationToken);
         ResendResult result = selection.Result;
         string? note = selection.Matches.Count switch
         {
@@ -123,8 +138,8 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
             _ => null
         };
         logger.LogInformation(
-            "Tool resend_dead_letter: by {Selector} on {Entity}, {Matches} matched, {Resent} re-sent", selector.Kind,
-            entity, selection.Matches.Count, result.Resent);
+            "Tool resend_dead_letter: by {Selector} on {Entity}, {Matches} matched, {Resent} re-sent, ids {Mode}",
+            selector.Kind, entity, selection.Matches.Count, result.Resent, mode);
         return new ResendToolResult(
             ToolArguments.Describe(entity),
             ToolArguments.ResendTarget(entity),
@@ -132,6 +147,8 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
             selection.Matches.Count == 0,
             selection.Scanned,
             selection.Matches,
+            mode.ToString().ToLowerInvariant(),
+            selection.NewMessageIds,
             note,
             [.. result.Outcomes.Select(outcome => ResendToolOutcome.From(outcome, selection.MessageIds))]);
     }

@@ -30,6 +30,11 @@ public sealed class MessageService(
     private static readonly TimeSpan StallLimit = TimeSpan.FromSeconds(30);
 
     /// <summary>
+    /// How long a re-send that kept the message ID waits for the copy to show up on the queue.
+    /// </summary>
+    private static readonly TimeSpan KeptIdArrivalWait = TimeSpan.FromSeconds(10);
+
+    /// <summary>
     /// Bound for one send or completion inside a re-send, which does not follow the caller's cancellation.
     /// </summary>
     private static readonly TimeSpan MessageStepTimeout = TimeSpan.FromSeconds(30);
@@ -241,17 +246,18 @@ public sealed class MessageService(
         await guard.EnsureCanReceiveAsync(entity, cancellationToken);
         // With duplicate detection a copy that kept the ID would be dropped silently while its send succeeds.
         bool newMessageIds = await TargetRequiresDuplicateDetectionAsync(entity, cancellationToken);
-        return await ResendPassAsync(entity, sequenceNumbers, newMessageIds, cancellationToken);
+        return await ResendPassAsync(entity, sequenceNumbers, newMessageIds, false, cancellationToken);
     }
 
     public async Task<ResendSelection> ResendDeadLettersAsync(
         EntityAddress entity,
         DeadLetterSelector selector,
         bool allMatches,
+        MessageIdMode mode,
         CancellationToken cancellationToken)
     {
         await guard.EnsureCanReceiveAsync(entity, cancellationToken);
-        bool newMessageIds = await TargetRequiresDuplicateDetectionAsync(entity, cancellationToken);
+        (bool newMessageIds, bool verifyKeptId) = await ResolveMessageIdsAsync(entity, mode, cancellationToken);
 
         // Matches are found by peeking, which locks nothing; only the selected messages are then received.
         List<ServiceBusReceivedMessage> deadLetters =
@@ -265,11 +271,43 @@ public sealed class MessageService(
             logger.LogInformation(
                 "Re-send by {Selector} on {Entity}: {Matches} of {Scanned} dead letters match; nothing re-sent",
                 selector.Kind, entity, matches.Count, deadLetters.Count);
-            return new ResendSelection(new ResendResult([]), deadLetters.Count, sequenceNumbers, messageIds);
+            return new ResendSelection(new ResendResult([]), deadLetters.Count, sequenceNumbers, messageIds,
+                newMessageIds);
         }
 
-        ResendResult result = await ResendPassAsync(entity, sequenceNumbers, newMessageIds, cancellationToken);
-        return new ResendSelection(result, deadLetters.Count, sequenceNumbers, messageIds);
+        ResendResult result =
+            await ResendPassAsync(entity, sequenceNumbers, newMessageIds, verifyKeptId, cancellationToken);
+        return new ResendSelection(result, deadLetters.Count, sequenceNumbers, messageIds, newMessageIds);
+    }
+
+    /// <summary>
+    /// Whether copies get new IDs, and whether a kept ID must be verified on the queue before the original goes.
+    /// Keeping the ID on a topic with duplicate detection is refused: a copy sent to a topic cannot be peeked.
+    /// </summary>
+    private async Task<(bool NewMessageIds, bool VerifyKeptId)> ResolveMessageIdsAsync(EntityAddress entity,
+        MessageIdMode mode, CancellationToken cancellationToken)
+    {
+        if (mode == MessageIdMode.New)
+        {
+            return (true, false);
+        }
+
+        bool duplicateDetection = await TargetRequiresDuplicateDetectionAsync(entity, cancellationToken);
+        if (mode == MessageIdMode.Automatic)
+        {
+            return (duplicateDetection, false);
+        }
+
+        if (duplicateDetection && entity.IsSubscription)
+        {
+            throw new WriteRefusedException(
+                WriteRefusal.KeptIdNotVerifiable,
+                $"Keeping the message ID is refused for topic {entity.QueueOrTopic}: it has duplicate detection, " +
+                "and a copy sent to a topic cannot be checked by a peek, so the broker could drop it unseen. Leave " +
+                "newMessageId out, or set it to true.");
+        }
+
+        return (false, duplicateDetection);
     }
 
     /// <summary>
@@ -279,6 +317,7 @@ public sealed class MessageService(
         EntityAddress entity,
         IReadOnlyCollection<long> sequenceNumbers,
         bool newMessageIds,
+        bool verifyKeptId,
         CancellationToken cancellationToken)
     {
         Dictionary<long, ResendOutcome> outcomes = [];
@@ -325,7 +364,8 @@ public sealed class MessageService(
                     else if (!cancelled && wanted.Remove(message.SequenceNumber))
                     {
                         outcomes[message.SequenceNumber] =
-                            await ResendOneAsync(receiver, sender, message, newMessageIds);
+                            await ResendOneAsync(receiver, sender, message, newMessageIds,
+                                verifyKeptId ? entity : null);
                     }
                     else
                     {
@@ -390,16 +430,39 @@ public sealed class MessageService(
 
     /// <summary>
     /// Sends the copy, then completes the original. Both run on their own timeout, not the caller's token: once the
-    /// copy may have gone out, leaving the page must not skip the completion and leave a duplicate.
+    /// copy may have gone out, leaving the page must not skip the completion and leave a duplicate. With
+    /// <c>verifyOn</c> set, the copy kept its ID on that queue with duplicate detection, and the original is removed
+    /// only after the copy was seen there.
     /// </summary>
     private async Task<ResendOutcome> ResendOneAsync(
         ServiceBusReceiver receiver,
         ServiceBusSender sender,
         ServiceBusReceivedMessage message,
-        bool newMessageId)
+        bool newMessageId,
+        EntityAddress? verifyOn = null)
     {
         ServiceBusMessage copy = ResendCopy.Create(message, newMessageId);
         string? sentAs = newMessageId ? copy.MessageId : null;
+        IReadOnlySet<long> alreadyThere = new HashSet<long>();
+        if (verifyOn is not null)
+        {
+            try
+            {
+                alreadyThere = await SequenceNumbersWithIdAsync(verifyOn, copy.MessageId);
+            }
+            catch (Exception exception)
+            {
+                // Nothing was sent yet: give up on this message and leave it dead-lettered.
+                logger.LogWarning(exception,
+                    "Message {SequenceNumber} was not re-sent: the queue could not be peeked to verify the kept ID",
+                    message.SequenceNumber);
+                await AbandonQuietlyAsync(receiver, message);
+                return new ResendOutcome(message.SequenceNumber, ResendStatus.Failed,
+                    $"Not re-sent: the queue could not be peeked to verify the copy afterwards ({exception.Message}). " +
+                    "The dead letter stays.");
+            }
+        }
+
         try
         {
             using CancellationTokenSource sendTimeout = new(MessageStepTimeout);
@@ -411,6 +474,39 @@ public sealed class MessageService(
                 message.SequenceNumber);
             await AbandonQuietlyAsync(receiver, message);
             return new ResendOutcome(message.SequenceNumber, ResendStatus.Failed, exception.Message);
+        }
+
+        if (verifyOn is not null)
+        {
+            bool arrived;
+            try
+            {
+                arrived = await CopyArrivedAsync(verifyOn, copy.MessageId, alreadyThere);
+            }
+            catch (Exception exception)
+            {
+                // The copy went out, but whether it arrived is unknown: keep the dead letter, the safe side.
+                logger.LogWarning(exception,
+                    "The copy of message {SequenceNumber} was sent but could not be verified; it stays dead-lettered",
+                    message.SequenceNumber);
+                await AbandonQuietlyAsync(receiver, message);
+                return new ResendOutcome(message.SequenceNumber, ResendStatus.ResentOriginalKept,
+                    $"The copy was sent but could not be verified on the queue ({exception.Message}). The dead " +
+                    "letter stays, and the queue may now hold the copy too.", sentAs);
+            }
+
+            if (!arrived)
+            {
+                logger.LogWarning(
+                    "The copy of message {SequenceNumber} kept its message ID and was not seen; it stays dead-lettered",
+                    message.SequenceNumber);
+                await AbandonQuietlyAsync(receiver, message);
+                return new ResendOutcome(message.SequenceNumber, ResendStatus.DroppedAsDuplicate,
+                    "The copy was not seen on the queue within 10 seconds: either the broker dropped it as a " +
+                    "duplicate (it kept the message ID, inside the duplicate detection window), or a consumer " +
+                    "already received it. The dead letter stays. Check the queue and its consumer before re-sending " +
+                    "with newMessageId true, which would otherwise process the message twice.");
+            }
         }
 
         try
@@ -426,6 +522,43 @@ public sealed class MessageService(
                 message.SequenceNumber);
             return new ResendOutcome(message.SequenceNumber, ResendStatus.ResentOriginalKept, exception.Message,
                 sentAs);
+        }
+    }
+
+    /// <summary>
+    /// Sequence numbers of the messages on the queue that already carry this message ID.
+    /// </summary>
+    private async Task<IReadOnlySet<long>> SequenceNumbersWithIdAsync(EntityAddress queue, string messageId)
+    {
+        using CancellationTokenSource timeout = new(MessageStepTimeout);
+        List<ServiceBusReceivedMessage> messages =
+            await PeekRawAsync(queue, SubQueueKind.Main, null, int.MaxValue, timeout.Token);
+        return messages.Where(message => message.MessageId == messageId)
+            .Select(message => message.SequenceNumber)
+            .ToHashSet();
+    }
+
+    /// <summary>
+    /// Peeks for a message with the ID that was not on the queue before the send, for up to
+    /// <see cref="KeptIdArrivalWait"/>. Runs on its own timeout: the copy may already have gone out.
+    /// </summary>
+    private async Task<bool> CopyArrivedAsync(EntityAddress queue, string messageId, IReadOnlySet<long> alreadyThere)
+    {
+        DateTimeOffset until = DateTimeOffset.UtcNow + KeptIdArrivalWait;
+        while (true)
+        {
+            IReadOnlySet<long> now = await SequenceNumbersWithIdAsync(queue, messageId);
+            if (now.Any(sequenceNumber => !alreadyThere.Contains(sequenceNumber)))
+            {
+                return true;
+            }
+
+            if (DateTimeOffset.UtcNow >= until)
+            {
+                return false;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(500));
         }
     }
 
