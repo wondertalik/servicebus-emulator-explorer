@@ -36,7 +36,7 @@ public sealed class SelfProbeTests(ITestContextAccessor testContextAccessor)
     {
         string contentRoot = Path.GetDirectoryName(ConfigurationTestHost.AppSettingsPath)!;
 
-        ExplorerConfigurationExtensions.ReadExplorerHttpPort(contentRoot, new Hashtable()).ShouldBe(8080);
+        ExplorerConfigurationExtensions.ReadExplorerHttpPort(contentRoot, new Hashtable()).ShouldBe(8390);
     }
 
     [Fact]

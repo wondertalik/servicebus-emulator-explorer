@@ -20,7 +20,7 @@ With the repository's compose stack, add the variables to the hand-made `.env` f
       EXPLORER_MCP_TOKEN: ${EXPLORER_MCP_TOKEN}
 ```
 
-From source: `EXPLORER_MCP_ENABLED=true dotnet run --project src/ServiceBusEmulatorExplorer` serves it on <http://localhost:8080/mcp>.
+From source: `EXPLORER_MCP_ENABLED=true dotnet run --project src/ServiceBusEmulatorExplorer` serves it on <http://localhost:8390/mcp>.
 
 ## Registering it in Claude Code
 
@@ -32,7 +32,7 @@ claude mcp add --transport http servicebus-explorer http://localhost:5400/mcp
 claude mcp add --transport http servicebus-explorer http://localhost:5400/mcp --header "Authorization: Bearer <token>"
 ```
 
-Use port 8080 when the explorer runs from source. Remove it again with `claude mcp remove servicebus-explorer`.
+Use port 8390 when the explorer runs from source. Remove it again with `claude mcp remove servicebus-explorer`.
 
 The header value is the word `Bearer`, a space, and the token; the bare token gets 401.
 
@@ -69,7 +69,7 @@ Any client that speaks Streamable HTTP can use the endpoint. Most take an entry 
 | 401 | A token is set and the request has none, a wrong one, or the header lacks `Bearer` | Register again with `--header "Authorization: Bearer <token>"` |
 | 403 | The `Host` or `Origin` of the request is not in the allowed hosts | Add the name to `EXPLORER_MCP_ALLOWED_HOSTS` |
 | 404 | The endpoint is off | Set `EXPLORER_MCP_ENABLED=true` and restart the explorer |
-| Connection reset or refused | Nothing, or another program, listens on that port: for example another emulator already uses 8080 | Give the explorer a free port (`EXPLORER_HTTP_PORT` from source, `EXPLORER_HOST_PORT` with compose) and register the new URL |
+| Connection reset or refused | Nothing, or another program, listens on that port: for example another emulator already uses 8390 | Give the explorer a free port (`EXPLORER_HTTP_PORT` from source, `EXPLORER_HOST_PORT` with compose) and register the new URL |
 | Works in one folder only | The server was registered without `-s user` | See "In every project, or only in one" |
 
 From source, the settings can also go into .NET user secrets instead of environment variables. Use the configuration keys there (`Explorer:McpEnabled`, `Explorer:McpToken`, `Explorer:HttpPort`), not the flat variable names.
@@ -82,7 +82,7 @@ Call it by the explorer's compose service name, and add that name to the allowed
 EXPLORER_MCP_ALLOWED_HOSTS=localhost;127.0.0.1;[::1];explorer
 ```
 
-The URL is `http://explorer:8080/mcp` (the container port, not the published one).
+The URL is `http://explorer:8390/mcp` (the container port, not the published one).
 
 ### Calling it without a client
 

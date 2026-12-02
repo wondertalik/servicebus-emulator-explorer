@@ -28,7 +28,7 @@ dotnet build ServiceBusEmulatorExplorer.slnx --configuration Release   # as CI; 
 
 docker compose up -d                     # SQL Server + emulator; needs the hand-made .env (see README)
 dotnet run --project src/ServiceBusEmulatorExplorer
-EXPLORER_MCP_ENABLED=true dotnet run --project src/ServiceBusEmulatorExplorer   # + MCP endpoint on http://localhost:8080/mcp
+EXPLORER_MCP_ENABLED=true dotnet run --project src/ServiceBusEmulatorExplorer   # + MCP endpoint on http://localhost:8390/mcp
 docker compose down
 docker build -f src/ServiceBusEmulatorExplorer/Dockerfile -t servicebus-emulator-explorer:local .
 docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build   # + explorer on :5400

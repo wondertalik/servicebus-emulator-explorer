@@ -143,7 +143,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 - [x] **Task 12: Docker image and explorer overlay**
   - Acceptance:
     - `App/Dockerfile` is multi-stage, builds from the repository root with locked restore, runs non-root on the chiseled .NET 11 ASP.NET image, and has the `HEALTHCHECK` from the spec. Outcome for R5 recorded.
-    - `docker-compose.explorer.yaml` builds the image, waits for `emulator-health: condition: service_healthy` (the busybox sidecar that probes the emulator's `/health`), maps `${EXPLORER_HOST_PORT:-5400}:${EXPLORER_HTTP_PORT:-8080}` and passes every explorer variable.
+    - `docker-compose.explorer.yaml` builds the image, waits for `emulator-health: condition: service_healthy` (the busybox sidecar that probes the emulator's `/health`), maps `${EXPLORER_HOST_PORT:-5400}:${EXPLORER_HTTP_PORT:-8390}` and passes every explorer variable.
     - `.dockerignore` keeps `bin`, `obj`, `.git`, `tests` output and `.env` out of the build context.
   - Verify: `docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build`; explorer `healthy` within 30 s; repeat with `EXPLORER_HTTP_PORT=9090 EXPLORER_HOST_PORT=5401`; `docker compose stop` the emulator and confirm ready is 503, container still healthy; `docker buildx build --platform linux/amd64,linux/arm64` succeeds.
   - Files: `App/Dockerfile`, `docker-compose.explorer.yaml`, `.dockerignore`, `tasks/plan.md`

@@ -61,7 +61,7 @@ public sealed class McpRequestGuardTests(ITestContextAccessor testContextAccesso
             Factory(new() { ["Explorer:McpAllowedHosts"] = "localhost;explorer" });
         using HttpClient http = factory.CreateClient();
 
-        using HttpResponseMessage response = await SendAsync(http, "/mcp", host: "explorer:8080");
+        using HttpResponseMessage response = await SendAsync(http, "/mcp", host: "explorer:8390");
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }

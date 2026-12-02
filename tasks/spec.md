@@ -62,7 +62,7 @@ Nothing is hardcoded. Every setting has a key in `appsettings.json`, and can be 
 | `Emulator:Host` | `EMULATOR_HOST` | `localhost` | Emulator hostname (`servicebus-emulator` inside compose) |
 | `Emulator:AmqpPort` | `EMULATOR_AMQP_PORT` | `5672` | Data plane: peek, send, receive |
 | `Emulator:HttpPort` | `EMULATOR_HTTP_PORT` | `5300` | Admin API and the emulator's `/health`. Same variable name the emulator uses for this port. |
-| `Explorer:HttpPort` | `EXPLORER_HTTP_PORT` | `8080` | Port the explorer listens on |
+| `Explorer:HttpPort` | `EXPLORER_HTTP_PORT` | `8390` | Port the explorer listens on. Was `8080` before 1.1.0; changed because 8080 is taken on many development machines. |
 | `Explorer:ReadOnly` | `EXPLORER_READONLY` | `false` | Hides send, re-send and purge |
 | `Explorer:RefreshSeconds` | `EXPLORER_REFRESH_SECONDS` | `5` | Auto-refresh interval for counts (when auto-refresh is switched on in the UI) |
 
@@ -178,7 +178,7 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
 - No editing: the explorer never changes entities.
 
 ### F5 Container
-- Image runs as non-root and exposes `Explorer:HttpPort` (default 8080).
+- Image runs as non-root and exposes `Explorer:HttpPort` (default 8390).
 - `docker inspect` reports `healthy` within 30 s of start next to a running emulator.
 
 ### F6 Local stack (docker-compose)

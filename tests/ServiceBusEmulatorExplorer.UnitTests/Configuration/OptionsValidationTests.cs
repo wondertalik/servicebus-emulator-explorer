@@ -91,7 +91,7 @@ public sealed class OptionsValidationTests(ITestContextAccessor testContextAcces
         with.ToString().ShouldNotContain(invented);
         $"{with}".ShouldNotContain(invented);
         with.ToString().ShouldBe(
-            "ExplorerOptions { HttpPort = 8080, ReadOnly = False, RefreshSeconds = 5, McpEnabled = False, " +
+            "ExplorerOptions { HttpPort = 8390, ReadOnly = False, RefreshSeconds = 5, McpEnabled = False, " +
             "McpToken = (set), McpAllowedHosts = localhost;127.0.0.1;[::1] }");
         without.ToString().ShouldContain("McpToken = (not set)");
     }

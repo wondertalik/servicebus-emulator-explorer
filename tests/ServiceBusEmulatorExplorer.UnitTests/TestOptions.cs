@@ -11,7 +11,7 @@ internal static class TestOptions
     {
         return new ExplorerOptions
         {
-            HttpPort = 8080,
+            HttpPort = 8390,
             ReadOnly = readOnly,
             RefreshSeconds = refreshSeconds,
             McpEnabled = false,

@@ -15,7 +15,7 @@ Paste this service into the compose file that already runs your emulator, then o
     image: ghcr.io/wondertalik/servicebus-emulator-explorer:1.0.0 # x-release-please-version
     ports:
       # 127.0.0.1 only: the explorer has no login, so keep it on your machine.
-      - "127.0.0.1:${EXPLORER_HOST_PORT:-5400}:8080"
+      - "127.0.0.1:${EXPLORER_HOST_PORT:-5400}:8390"
     environment:
       # Service name of the emulator in your compose file.
       EMULATOR_HOST: ${SERVICEBUS_EMULATOR_HOST:-servicebus-emulator}
@@ -51,12 +51,14 @@ This is a local development tool for the emulator only. Do not expose its port b
 | `Emulator:Host` | `EMULATOR_HOST` | `localhost` | Emulator hostname |
 | `Emulator:AmqpPort` | `EMULATOR_AMQP_PORT` | `5672` | Emulator AMQP port |
 | `Emulator:HttpPort` | `EMULATOR_HTTP_PORT` | `5300` | Emulator management and health port |
-| `Explorer:HttpPort` | `EXPLORER_HTTP_PORT` | `8080` | Port the explorer listens on |
+| `Explorer:HttpPort` | `EXPLORER_HTTP_PORT` | `8390` | Port the explorer listens on |
 | `Explorer:ReadOnly` | `EXPLORER_READONLY` | `false` | Hides send, re-send and purge |
 | `Explorer:RefreshSeconds` | `EXPLORER_REFRESH_SECONDS` | `5` | Auto-refresh interval for message counts |
 | `Explorer:McpEnabled` | `EXPLORER_MCP_ENABLED` | `false` | Maps the MCP endpoint at `/mcp`; when false it answers 404 |
 | `Explorer:McpToken` | `EXPLORER_MCP_TOKEN` | (empty) | When set (at least 32 characters), every MCP request needs `Authorization: Bearer <token>` |
 | `Explorer:McpAllowedHosts` | `EXPLORER_MCP_ALLOWED_HOSTS` | `localhost;127.0.0.1;[::1]` | Hosts accepted in the `Host` and `Origin` headers of MCP requests, without port |
+
+Before version 1.1.0 the default port was 8080. When you upgrade from 1.0.x, change the container side of your port mapping to 8390, or set `EXPLORER_HTTP_PORT=8080` to keep the old port.
 
 Settings come from these sources, from lowest to highest precedence:
 
@@ -221,7 +223,7 @@ EXPLORER_HOST_PORT=5400
 EMULATOR_HTTP_PORT=5300
 
 # Explorer settings (docker-compose.explorer.yaml only)
-EXPLORER_HTTP_PORT=8080
+EXPLORER_HTTP_PORT=8390
 EXPLORER_READONLY=false
 EXPLORER_REFRESH_SECONDS=5
 
@@ -241,7 +243,7 @@ BUSYBOX_IMAGE_TAG=1.37.0
 ### Run
 
 ```bash
-# Emulator and SQL Server only, then the explorer from source (http://localhost:8080)
+# Emulator and SQL Server only, then the explorer from source (http://localhost:8390)
 docker compose up -d
 dotnet run --project src/ServiceBusEmulatorExplorer
 
@@ -258,7 +260,7 @@ docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
 
 ### Build the image
 
-The image runs as a non-root user on the chiseled .NET 11 ASP.NET runtime and listens on `EXPLORER_HTTP_PORT` (default 8080). Build it from the repository root:
+The image runs as a non-root user on the chiseled .NET 11 ASP.NET runtime and listens on `EXPLORER_HTTP_PORT` (default 8390). Build it from the repository root:
 
 ```bash
 docker build -f src/ServiceBusEmulatorExplorer/Dockerfile -t servicebus-emulator-explorer:local .

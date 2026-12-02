@@ -21,7 +21,7 @@ WORKDIR /app
 COPY --from=build /app ./
 
 USER $APP_UID
-EXPOSE 8080
+EXPOSE 8390
 
 # Liveness through the app itself: the chiseled image has no shell, curl or wget.
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \

@@ -17,7 +17,7 @@ public sealed class McpRequestGuardTests
     [InlineData("localhost:5400")]
     [InlineData("LocalHost:5400")]
     [InlineData("127.0.0.1")]
-    [InlineData("127.0.0.1:8080")]
+    [InlineData("127.0.0.1:8390")]
     [InlineData("[::1]")]
     [InlineData("[::1]:5400")]
     public void McpRequestGuard_accepts_the_default_hosts_with_or_without_port(string host)
@@ -31,7 +31,7 @@ public sealed class McpRequestGuardTests
     [InlineData("localhost.evil.example")]
     [InlineData("127.0.0.2")]
     [InlineData("[::2]:5400")]
-    [InlineData("explorer:8080")]
+    [InlineData("explorer:8390")]
     [InlineData("")]
     public void McpRequestGuard_refuses_any_other_host(string host)
     {
@@ -40,7 +40,7 @@ public sealed class McpRequestGuardTests
     }
 
     [Theory]
-    [InlineData("explorer:8080")]
+    [InlineData("explorer:8390")]
     [InlineData("EXPLORER")]
     public void McpRequestGuard_accepts_a_service_name_added_to_the_setting(string host)
     {
@@ -51,7 +51,7 @@ public sealed class McpRequestGuardTests
     [Fact]
     public void McpRequestGuard_accepts_an_allowed_host_written_with_a_port_in_the_setting()
     {
-        Guard(allowedHosts: "explorer:8080").Check(new HostString("explorer:5400"), StringValues.Empty,
+        Guard(allowedHosts: "explorer:8390").Check(new HostString("explorer:5400"), StringValues.Empty,
             StringValues.Empty).ShouldBe(McpRequestCheck.Allowed);
     }
 

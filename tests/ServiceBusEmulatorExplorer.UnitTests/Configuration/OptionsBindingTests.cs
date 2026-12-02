@@ -26,7 +26,7 @@ public sealed class OptionsBindingTests
         });
         ConfigurationTestHost.Explorer(configuration).ShouldBe(new ExplorerOptions
         {
-            HttpPort = 8080,
+            HttpPort = 8390,
             ReadOnly = false,
             RefreshSeconds = 5,
             McpEnabled = false,
