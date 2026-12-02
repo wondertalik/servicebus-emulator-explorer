@@ -32,6 +32,13 @@ public static class ExplorerSettings
     public static readonly ExplorerSetting ExplorerRefreshSeconds =
         new("Explorer:RefreshSeconds", "EXPLORER_REFRESH_SECONDS");
 
+    public static readonly ExplorerSetting ExplorerMcpEnabled = new("Explorer:McpEnabled", "EXPLORER_MCP_ENABLED");
+
+    public static readonly ExplorerSetting ExplorerMcpToken = new("Explorer:McpToken", "EXPLORER_MCP_TOKEN");
+
+    public static readonly ExplorerSetting ExplorerMcpAllowedHosts =
+        new("Explorer:McpAllowedHosts", "EXPLORER_MCP_ALLOWED_HOSTS");
+
     public static IReadOnlyList<ExplorerSetting> All { get; } =
     [
         EmulatorHost,
@@ -39,6 +46,9 @@ public static class ExplorerSettings
         EmulatorHttpPort,
         ExplorerHttpPort,
         ExplorerReadOnly,
-        ExplorerRefreshSeconds
+        ExplorerRefreshSeconds,
+        ExplorerMcpEnabled,
+        ExplorerMcpToken,
+        ExplorerMcpAllowedHosts
     ];
 }

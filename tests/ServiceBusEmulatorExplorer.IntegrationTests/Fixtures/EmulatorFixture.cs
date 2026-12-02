@@ -1,4 +1,5 @@
 using Azure.Messaging.ServiceBus;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Testcontainers.ServiceBus;
 
@@ -28,6 +29,8 @@ public sealed class EmulatorFixture : IAsyncLifetime
 
     private WebApplicationFactory<Program>? _factory;
 
+    private WebApplicationFactory<Program>? _mcpFactory;
+
     private ServiceBusClient? _client;
 
     /// <summary>
@@ -35,6 +38,12 @@ public sealed class EmulatorFixture : IAsyncLifetime
     /// </summary>
     public WebApplicationFactory<Program> Factory =>
         _factory ?? throw new InvalidOperationException("Fixture not started");
+
+    /// <summary>
+    /// The explorer app with the MCP endpoint on, shared by the MCP tests.
+    /// </summary>
+    public WebApplicationFactory<Program> McpFactory =>
+        _mcpFactory ?? throw new InvalidOperationException("Fixture not started");
 
     /// <summary>
     /// The one test-side client: seeds and reads messages for the tests.
@@ -46,6 +55,7 @@ public sealed class EmulatorFixture : IAsyncLifetime
         await _container.StartAsync();
 
         _factory = CreateFactory(new Dictionary<string, string?>());
+        _mcpFactory = CreateFactory(new Dictionary<string, string?> { ["Explorer:McpEnabled"] = "true" });
         _client = new ServiceBusClient(
             _container.GetConnectionString(),
             new ServiceBusClientOptions { TransportType = ServiceBusTransportType.AmqpTcp });
@@ -55,7 +65,8 @@ public sealed class EmulatorFixture : IAsyncLifetime
     /// Another explorer app on the same emulator, with extra settings (for example read-only mode).
     /// The caller disposes it.
     /// </summary>
-    public WebApplicationFactory<Program> CreateFactory(IReadOnlyDictionary<string, string?> settings)
+    public WebApplicationFactory<Program> CreateFactory(IReadOnlyDictionary<string, string?> settings,
+        Action<IWebHostBuilder>? configure = null)
     {
         Dictionary<string, string?> all = new(settings)
         {
@@ -63,7 +74,7 @@ public sealed class EmulatorFixture : IAsyncLifetime
             ["Emulator:AmqpPort"] = _container.GetMappedPublicPort(AmqpPort).ToString(),
             ["Emulator:HttpPort"] = _container.GetMappedPublicPort(HttpPort).ToString()
         };
-        return ExplorerFactory.Create(all);
+        return ExplorerFactory.Create(all, configure);
     }
 
     public async ValueTask DisposeAsync()
@@ -76,6 +87,11 @@ public sealed class EmulatorFixture : IAsyncLifetime
         if (_factory is not null)
         {
             await _factory.DisposeAsync();
+        }
+
+        if (_mcpFactory is not null)
+        {
+            await _mcpFactory.DisposeAsync();
         }
 
         await _container.DisposeAsync();

@@ -10,6 +10,8 @@ COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY src/ServiceBusEmulatorExplorer/ServiceBusEmulatorExplorer.csproj src/ServiceBusEmulatorExplorer/packages.lock.json src/ServiceBusEmulatorExplorer/
 RUN dotnet restore src/ServiceBusEmulatorExplorer/ServiceBusEmulatorExplorer.csproj --locked-mode
 
+# After the restore layer, so a release (which changes version.txt) does not invalidate it.
+COPY version.txt ./
 COPY src/ServiceBusEmulatorExplorer/ src/ServiceBusEmulatorExplorer/
 RUN dotnet publish src/ServiceBusEmulatorExplorer/ServiceBusEmulatorExplorer.csproj \
     --configuration Release --no-restore --output /app -p:UseAppHost=false
@@ -19,7 +21,7 @@ WORKDIR /app
 COPY --from=build /app ./
 
 USER $APP_UID
-EXPOSE 8080
+EXPOSE 8390
 
 # Liveness through the app itself: the chiseled image has no shell, curl or wget.
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \

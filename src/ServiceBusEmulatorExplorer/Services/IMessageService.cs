@@ -24,6 +24,16 @@ public interface IMessageService
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// Peeks like <see cref="PeekAsync" />, with every property and the body of each message.
+    /// </summary>
+    Task<IReadOnlyList<MessageDetail>> PeekDetailsAsync(
+        EntityAddress entity,
+        SubQueueKind subQueue,
+        long? fromSequenceNumber,
+        int count,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Peeks the message with this sequence number; null when it is no longer there.
     /// </summary>
     Task<MessageDetail?> GetDetailAsync(
@@ -35,7 +45,7 @@ public interface IMessageService
     /// <summary>
     /// Sends one message to a queue or topic, or schedules it when it has a scheduled time.
     /// </summary>
-    Task SendAsync(SendTarget target, OutgoingMessage message, CancellationToken cancellationToken);
+    Task<SentMessage> SendAsync(SendTarget target, OutgoingMessage message, CancellationToken cancellationToken);
 
     /// <summary>
     /// Receives and completes messages in batches until the sub-queue is empty; on cancellation it stops and
@@ -51,5 +61,16 @@ public interface IMessageService
     Task<ResendResult> ResendDeadLettersAsync(
         EntityAddress entity,
         IReadOnlyCollection<long> sequenceNumbers,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Re-sends the dead letters a selector matches, found by peeking. Nothing is re-sent when none match, or when
+    /// several match and <paramref name="allMatches"/> is false; the result then lists the matches.
+    /// </summary>
+    Task<ResendSelection> ResendDeadLettersAsync(
+        EntityAddress entity,
+        DeadLetterSelector selector,
+        bool allMatches,
+        MessageIdMode mode,
         CancellationToken cancellationToken);
 }

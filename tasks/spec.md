@@ -62,7 +62,7 @@ Nothing is hardcoded. Every setting has a key in `appsettings.json`, and can be 
 | `Emulator:Host` | `EMULATOR_HOST` | `localhost` | Emulator hostname (`servicebus-emulator` inside compose) |
 | `Emulator:AmqpPort` | `EMULATOR_AMQP_PORT` | `5672` | Data plane: peek, send, receive |
 | `Emulator:HttpPort` | `EMULATOR_HTTP_PORT` | `5300` | Admin API and the emulator's `/health`. Same variable name the emulator uses for this port. |
-| `Explorer:HttpPort` | `EXPLORER_HTTP_PORT` | `8080` | Port the explorer listens on |
+| `Explorer:HttpPort` | `EXPLORER_HTTP_PORT` | `8390` | Port the explorer listens on. Was `8080` before 1.1.0; changed because 8080 is taken on many development machines. |
 | `Explorer:ReadOnly` | `EXPLORER_READONLY` | `false` | Hides send, re-send and purge |
 | `Explorer:RefreshSeconds` | `EXPLORER_REFRESH_SECONDS` | `5` | Auto-refresh interval for counts (when auto-refresh is switched on in the UI) |
 
@@ -150,16 +150,21 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
 - **Send**: target queue or topic (from a subscription's explorer: its topic); body, content type (default `application/json`), subject, message ID (optional), correlation ID, session ID (required on a session-enabled queue), application properties as key/value rows, optional time to live and optional scheduled enqueue time (UTC).
   - Refused before sending: more than 256 KB, counted as UTF-8 bytes of the body and the properties; a time to live of 0 or more than 1 hour (the emulator's maximum); a body that is not valid JSON when the content type is JSON (`application/json` or `+json`). A refusal by the broker is shown with its text.
   - A message sent to a topic reaches every subscription whose rules match; the dialog says so.
+  - Since 1.1.0 (shared with `send_message`): a message sent without a message ID gets a new GUID from the explorer, so the sender learns the ID; the invalid-JSON refusal gives the line and byte of the error, not the parser's text, which can quote the body; and the log line of a send no longer contains the message ID, which an agent can later use as a selector.
 - **Re-send from dead-letter**: for selected dead-lettered messages, send a copy (body and properties, without the dead-letter reason and description) to the entity, then complete the dead-lettered message. For a subscription the copy goes to its topic, so every matching subscription receives it; the confirmation says so.
   - Service Bus cannot receive a non-deferred message by sequence number. The explorer lock-receives from the dead-letter queue in batches, sends and completes the selected messages, and abandons the others when the pass ends.
-  - A message is completed only after its copy was sent; a failed send abandons it and it stays in the dead-letter queue. Nothing is lost.
+  - A message is completed only after its copy was sent; after a failed send it stays in the dead-letter queue. Nothing is lost. A selected message that stays dead-lettered (failed, dropped as a duplicate, not verifiable) keeps its lock and is abandoned when the pass ends, like the unselected ones: abandoned at once it would be received again in the next batch and end the pass as a message that came round, with every later selected message unhandled.
   - If the copy was sent but completing the original fails (lock lost, connection drop), that message is reported as re-sent with the original kept: it is now on the entity and still in the dead-letter queue. The pass goes on with the next message.
   - Once a message's copy is being sent, its send and completion finish on their own timeout, not the caller's cancellation, so leaving the page cannot leave a duplicate. Cancellation is honoured between messages: the result keeps what already happened and reports the remaining selected messages as not processed (they stay dead-lettered).
   - The pass stops when every selected message was handled, the dead-letter queue was read to the end, or a message comes round again.
-  - A selected sequence number that is not in the dead-letter queue is reported as not found; nothing changes for it.
-  - Message ID (1.0.1): the automatic mode of the message ID rule in phase 8 (`resend_dead_letter`). When the target (the queue, or a subscription's topic) has duplicate detection, the copy gets a new message ID and the original ID goes into `OriginalMessageId` (an existing value is kept, so it names the first ID); otherwise the copy keeps the ID. The setting is read once per re-send through `IEntityService`; if it cannot be read, the re-send is refused before anything is received. The confirmation says when copies get new IDs, and each outcome reports the new ID ("re-sent as").
+  - A selected message the pass did not receive is reported as not found only when a peek at its sequence number no longer finds it (such a peek is exact and has no count limit). If it is still there (locked by another receiver, or the pass ended on a message that came round or on the stall limit), it is reported as not processed, with a text saying that nothing was sent for it and it can be re-sent again; if the peek fails, not processed with a text saying the check failed. The check after an empty receive (is a selected message still there?) uses the same exact peek, not the first 1000 messages.
+  - An error from the emulator in the middle of a pass (a receive or a peek fails after messages were handled) stops the pass and keeps the outcomes: the result carries the error text and the remaining selected messages are not processed. The same holds for a purge: the number removed so far is returned with the error text. An error before anything was handled or removed is thrown as before, so an unknown entity or an unreachable emulator is still reported as such. The error text is the exception's message, which never contains message content.
+  - An unexpected exception while one message is handled (not a failed send, verification or completion, which have their own outcomes) also stops the pass without losing outcomes: that message is reported as failed with a text saying it is not known how far its handling got and to check the queue and the dead-letter queue, it is released with the others when the pass ends, and the rest are not processed. Its outcome and the result's error text name only the exception's type. The result is built so that a selected message without a recorded outcome cannot make it fail.
+  - With a kept ID that is verified (below), dead letters are received one at a time, because each can take 10 seconds or more and a batch of locks would expire before its turn: the copy of a message whose lock expired would be sent and verified, and then could not be removed.
+  - Message ID (fixed after 1.0.0, ships in 1.1.0): the automatic mode of the message ID rule in phase 8 (`resend_dead_letter`). When the target (the queue, or a subscription's topic) has duplicate detection, the copy gets a new message ID and the original ID goes into `OriginalMessageId` (an existing value is kept, so it names the first ID); otherwise the copy keeps the ID. The setting is read once per re-send through `IEntityService`; if it cannot be read, the re-send is refused before anything is received. The confirmation says when copies get new IDs, and each outcome reports the new ID ("re-sent as").
+  - The confirmation reads the target's duplicate detection before it opens. While that read runs the action buttons are disabled and a second click is ignored; the previous action's result stays visible until the re-send is confirmed, so cancelling the dialog loses nothing.
   - Side effect: abandoned messages get their delivery count raised by one on Azure Service Bus. Emulator 2.0.1 does not count abandons in the dead-letter sub-queue (verified in task 22). The confirmation says both.
-  - The result lists each selected message as re-sent, re-sent with the original kept (with the reason), failed with the reason, not found, or not processed.
+  - The result lists each selected message as re-sent, re-sent with the original kept (with the reason), failed with the reason, not found, or not processed (with the reason, unless the re-send was cancelled).
 - **Purge**: queue or dead-letter queue. Confirmation naming the entity, the sub-queue and the current peek-based count (with its `+` when capped). Receives and completes in batches of 100, with a 2-second receive wait, until a receive comes back empty; shows the number removed and recounts. Scheduled and deferred messages cannot be received this way and stay. A cancellation (leaving the page) stops it, closes the receiver and reports what was removed so far; messages received but not completed come back when their lock is released.
 - **Session-enabled entities**: re-send and purge need a receive, which requires a session there. Both are disabled with a tooltip explaining why, and the service refuses them. Peek works; send works with a session ID.
 - All senders and receivers are created per operation over the single `ServiceBusClient` and disposed afterwards.
@@ -168,12 +173,12 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
 - A read-only Properties section on the queue explorer page, the subscription explorer page and the topic page, showing what the admin API reports for that entity:
   - Queue and subscription: status, lock duration, max delivery count, default message time to live, dead-lettering on message expiration, requires session, forward to, forward dead-lettered messages to.
   - Queue and topic: max size (MB), requires duplicate detection, duplicate detection history window.
-- Values come from the SDK admin client only, never from the emulator's JSON config file. The section says that it shows what the emulator reports, which can differ from the config file. Known case, measured on 2.0.1: for an entity with duplicate detection off, the emulator reports a window of 00:10:00 whatever the file says; with detection on it reports the configured window. The note text in the UI says this since 1.0.1 (1.0.0 said the window is always reported as 00:10:00).
+- Values come from the SDK admin client only, never from the emulator's JSON config file. The section says that it shows what the emulator reports, which can differ from the config file. Known case, measured on 2.0.1: for an entity with duplicate detection off, the emulator reports a window of 00:10:00 whatever the file says; with detection on it reports the configured window. The note text in the UI says this since 1.1.0 (1.0.0 said the window is always reported as 00:10:00).
 - Durations are shown the same way as in the message detail panel (`00:01:00`); empty forward targets show as a dash.
 - No editing: the explorer never changes entities.
 
 ### F5 Container
-- Image runs as non-root and exposes `Explorer:HttpPort` (default 8080).
+- Image runs as non-root and exposes `Explorer:HttpPort` (default 8390).
 - `docker inspect` reports `healthy` within 30 s of start next to a running emulator.
 
 ### F6 Local stack (docker-compose)
@@ -182,7 +187,7 @@ The repository carries its own stack so the project can be checked without any o
 - **`docker-compose.yaml`**: SQL Server and the Service Bus emulator only. Used with `dotnet run` or the IDE.
   - The emulator cannot run without SQL Server, so the file always contains both. The emulator gets `SQL_SERVER` (the SQL Server service name) and the same `MSSQL_SA_PASSWORD`.
   - Start order: SQL Server has a healthcheck, and the emulator starts only when it is healthy (`depends_on: condition: service_healthy`). The emulator image 2.0.1 has no shell, curl or wget, so its health is probed by the `emulator-health` busybox sidecar (`wget -q --spider http://servicebus-emulator:${EMULATOR_HTTP_PORT:-5300}/health`, image tag `BUSYBOX_IMAGE_TAG`, default `1.37.0`); the emulator itself has no healthcheck. The explorer in the overlay waits for `emulator-health: condition: service_healthy`.
-- **`docker-compose.explorer.yaml`**: overlay that adds the explorer, built from the local `Dockerfile`. Used to check the image, its `HEALTHCHECK` and the environment variables.
+- **`docker-compose.explorer.yaml`**: overlay that adds the explorer, built from the local `Dockerfile`. Used to check the image, its `HEALTHCHECK` and the environment variables. It publishes the explorer's port on `127.0.0.1` only.
 - Own compose project name (`servicebus-emulator-explorer`) and no fixed `container_name`, so it never collides with another stack's containers.
 - Every host port is a variable with a default: `EMULATOR_AMQP_HOST_PORT` (5672), `EMULATOR_HTTP_HOST_PORT` (5300), `EXPLORER_HOST_PORT` (5400). Another emulator already bound to 5672/5300 on the machine is handled by changing these, not by editing the file.
 - Image tags are variables with pinned defaults: `EMULATOR_IMAGE_TAG` (`2.0.1`), `MSSQL_IMAGE_TAG` (`2022-latest`).
@@ -484,7 +489,7 @@ Out of scope for this phase:
 | Area | Choice |
 |---|---|
 | MCP SDK | `ModelContextProtocol.AspNetCore` 2.4.0 (Apache-2.0), the official C# SDK. It targets net8.0, net9.0 and net10.0; the explorer on net11.0 uses the net10.0 assets (verified: restore, build and run on net11.0 without warnings). It brings three transitive packages: `ModelContextProtocol`, `ModelContextProtocol.Core` and `Microsoft.Extensions.AI.Abstractions` 10.11.0. A new dependency: approved together with this section. |
-| Transport | Streamable HTTP, one endpoint, `POST /mcp`, registered with `AddMcpServer().WithHttpTransport(...)` and `app.MapMcp("/mcp")`. Stateless mode, set explicitly although it is the SDK default: no sessions, no `Mcp-Session-Id`, GET and DELETE answer 405, and the legacy SSE endpoints stay off. This matches protocol revision 2026-07-28, where protocol-level sessions were removed. |
+| Transport | Streamable HTTP, one endpoint, `POST /mcp`, registered with `AddMcpServer().WithHttpTransport(...)` and `app.MapMcp("/mcp")`. Stateless mode, set explicitly although it is the SDK default: no sessions, no `Mcp-Session-Id`, GET and DELETE answer 405, and the legacy SSE endpoints stay off. The switch for those endpoints (`EnableLegacySse`) is obsolete in 2.4.0 and is not set; stateless mode leaves `/sse` and `/message` unmapped. This matches protocol revision 2026-07-28, where protocol-level sessions were removed. |
 | Protocol | Verified in a spike: one stateless server serves clients on 2026-07-28 (the SDK client's default) and on 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05, with no extra configuration. Tests pin one client to 2026-07-28 and one to 2025-06-18. |
 | Services | The tools call the existing `IEntityService`, `IMessageService` and `WriteGuard`. No second `ServiceBusClient`: the explorer still holds exactly one AMQP connection. |
 
@@ -495,9 +500,10 @@ Facts established by a spike against the 2.4.0 packages on net11.0 (a scratch ap
 - **Tool parameter names go out exactly as written in C#.** A serializer naming policy changes result fields only, not the input schema. Tool names are set with `Name`.
 - **Only the hints a tool sets are sent.** Unset hints fall back to the protocol defaults (`destructiveHint` true, `openWorldHint` true), so every tool sets all four explicitly.
 - **A typed result is sent as `structuredContent` plus one text block with the same JSON.**
+- **The generated output schema lists every member of the result record as required**, nullable ones typed with `null` (`["string","null"]`), but the SDK's default serializer options leave null members out (`WhenWritingNull`). A client that validates `structuredContent` against `outputSchema` (Claude Code does; the SDK's own client does not) rejects such a result. The explorer therefore registers its tools with the SDK options plus `DefaultIgnoreCondition = Never`, so nulls are written; the schemas themselves are unchanged.
 - **Errors.** An unexpected exception reaches the client as `isError` with a generic message; its detail goes only to the server log. A missing or wrongly typed argument also gets only the generic message. An `McpException` shows its message to the model but is logged at error level with a stack trace. A returned `CallToolResult` with `IsError` is the quiet form. An unregistered tool name is the protocol error -32602 "Unknown tool".
 - **Logging.** At Information and Debug the SDK logs neither arguments nor results. At Trace it logs every complete result, which for `peek_messages` means message bodies. The category is `ModelContextProtocol.Server.McpServer`.
-- **When `MapMcp` is not called, `/mcp` answers 404.**
+- **When `MapMcp` is not called, `/mcp` answers 404** in a bare app. In the explorer that does not hold: the Razor components' catch-all route takes the path (a POST gets 400, a GET the not-found page, and with the endpoint on a GET also falls through to it). The explorer therefore answers `/mcp` explicitly: 404 for every method when the endpoint is off, and 405 with `Allow: POST` for GET and DELETE when it is on.
 - **No server-side timeout.** A client that disconnects cancels the tool's `CancellationToken`.
 - **The SDK client runs against `WebApplicationFactory` in process** through `HttpClientTransport` with the factory's `HttpClient`, and sends a token through `AdditionalHeaders`.
 
@@ -509,9 +515,9 @@ Facts established by a spike against the 2.4.0 packages on net11.0 (a scratch ap
 | `Explorer:McpToken` | `EXPLORER_MCP_TOKEN` | empty | When set, every MCP request must carry `Authorization: Bearer <token>`. When empty, the endpoint is as open as the UI. |
 | `Explorer:McpAllowedHosts` | `EXPLORER_MCP_ALLOWED_HOSTS` | `localhost;127.0.0.1;[::1]` | Host names accepted in the `Host` header and as the host of the `Origin` header of MCP requests; the port is not compared. Add the compose service name when another container calls the endpoint. |
 
-- The same layering and startup validation as the other settings. A token that is set but shorter than 32 characters stops the explorer with a message naming the setting; the README shows `openssl rand -hex 32`.
+- The same layering and startup validation as the other settings. A token that is set but shorter than 32 characters stops the explorer with a message naming the setting; the README shows `openssl rand -hex 32`. A token that starts or ends with whitespace also stops the explorer, naming the setting: the HTTP stack trims header values, so no request could ever match it and every client would get 401. Neither message shows the token, and the options record prints only whether a token is set, so logging the options cannot leak it.
 - `Explorer:McpToken` is a sensitive key for the config guard: it stays empty in `appsettings.json`, and the token comes from the environment or user secrets only.
-- `EXPLORER_READONLY=true` means the three write tools are not registered at all, and the service refuses writes as it does for the UI. There is no separate MCP write switch.
+- `EXPLORER_READONLY=true` means the MCP server does not know the three write tools: they are taken out of its tool collection when its options are built, from the validated settings, before any request (the same effect as not registering them: absent from `tools/list`, and a call is the protocol error "Unknown tool"). The service refuses writes as it does for the UI. There is no separate MCP write switch.
 - Options records keep every member `required`; the README table and its test gain the three rows.
 - `docker-compose.explorer.yaml` passes the three variables through, and the README `.env` section lists them in the optional block:
 
@@ -529,10 +535,12 @@ The endpoint reads message bodies and can change data. These rules apply wheneve
 - **One request guard, as an endpoint filter on `/mcp`.** It runs the Host, Origin and token checks below, in that order, before the SDK sees the request.
 - **Origin check** (a MUST in the MCP specification; the SDK does not do it). A request whose `Origin` header is present and whose host is not one of the allowed hosts, including `Origin: null`, is answered with 403. A request without `Origin`, which is what command-line agents send, is accepted.
 - **Host check** (the SDK does not do it). A request whose `Host` header is not one of the allowed hosts is answered with 403. This and the Origin check are the DNS-rebinding protection. They apply to `/mcp` only, so the UI and the health endpoints keep working behind any host name.
-- **Token.** When `Explorer:McpToken` is set, a missing or wrong token gets 401 with `WWW-Authenticate: Bearer`. The comparison is constant-time. The token is accepted only in the `Authorization` header, never in the query string. It is never logged and never returned by a tool.
-- **Reachability.** From source the explorer listens on localhost only. In a container the published port decides; the README snippet publishes on `127.0.0.1`. The README says that binding to localhost is not authentication and recommends the token whenever the endpoint is enabled.
+- **Token.** When `Explorer:McpToken` is set, a missing or wrong token gets 401 with `WWW-Authenticate: Bearer`. The comparison is constant-time for content and for length: both sides are hashed with SHA-256 and the digests are compared, so a presented value of another length takes the same time. The token is accepted only in the `Authorization` header, never in the query string. It is never logged and never returned by a tool.
+- **Content type.** The guard adds no content-type check, because none is needed: the SDK maps `POST /mcp` for `application/json` only, so routing refuses any other type before the guard and before the SDK reads the body (the status code pages show that refusal as 400), and a POST without a content type fails in the SDK without being read as a message (500). This matters because the Origin check compares the host only: a page served from another localhost port passes it, and a browser sends `text/plain` or form posts across origins without a preflight. A regression test posts a complete `tools/call` with each such type and proves no handler runs. If an SDK upgrade ever accepts them, the guard gets a 415 check after the token check (Host, Origin, token, content type: a caller without the token learns nothing but 401).
+- **Warning without a token.** When the endpoint is on and `Explorer:McpToken` is empty, the explorer logs one warning at start-up naming the setting. The token itself is never logged.
+- **Reachability.** From source the explorer listens on localhost only. In a container the published port decides; the README snippet and `docker-compose.explorer.yaml` both publish on `127.0.0.1`, so another machine on the network cannot reach the port even when it sends an allowed `Host`. The README says that binding to localhost is not authentication and recommends the token whenever the endpoint is enabled.
 - **Write tools follow read-only mode,** enforced in `WriteGuard`, not only by hiding the tools.
-- **No message content in logs.** Tool calls are logged with tool name, entity, counts and outcome. Bodies, application property values and selector values are never logged, at any level. Two measures make that hold: the SDK's log categories (`ModelContextProtocol.*`) are capped at Debug by a logging filter that configuration cannot lower, because at Trace the SDK logs complete results; and no exception message ever contains message content, because the SDK logs exception messages.
+- **No message content in logs.** Tool calls are logged with tool name, entity, counts and outcome. Bodies, application property values and selector values are never logged, at any level. Two measures make that hold: the SDK's log categories (`ModelContextProtocol.*`) are capped at Debug, because at Trace the SDK logs complete results; and no exception message ever contains message content, because the SDK logs exception messages. The cap is enforced in the logger factory, by a decorator that wraps every logger of those categories, not by a logging filter: the most specific configured rule wins (a provider-specific rule beats any rule added in code), so a filter could be lowered by configuration.
 - **Hints are not controls.** Tool annotations tell a client which tools are read-only or destructive so it can ask the user; the specification tells clients not to trust them from unknown servers. The explorer's own protection is the read-only switch and the token.
 
 ### Tools
@@ -547,7 +555,7 @@ Tool names use lower case with underscores. Parameter and result field names are
 | `send_message` | changes state, not destructive, not idempotent | Sends one message to a queue or topic |
 | `purge` | destructive, idempotent | Removes every receivable message of a queue, subscription or dead-letter queue |
 
-Every tool sets all four hints explicitly, because the SDK sends only the hints that are set and the protocol defaults for the others are `destructive` and `open world`. All five set the open-world hint to false: they touch only the local emulator. Server identity is set explicitly to `servicebus-emulator-explorer` with the release version.
+Every tool sets all four hints explicitly, because the SDK sends only the hints that are set and the protocol defaults for the others are `destructive` and `open world`. All five set the open-world hint to false: they touch only the local emulator. Server identity is set explicitly to `servicebus-emulator-explorer` with the release version, which comes from `version.txt` through the build (`<Version>` in `Directory.Build.props`; the Dockerfile copies the file).
 
 **`list_entities`**
 - Parameter: `includeCounts` (default true).
@@ -555,40 +563,42 @@ Every tool sets all four hints explicitly, because the SDK sends only the hints 
 
 **`peek_messages`**
 - Parameters: the entity, `subQueue` (`active` or `dead-letter`, default `active`), `maxCount` (1 to 100, default 10), `fromSequenceNumber` (optional), `maxBodyBytes` (default 16384, at most 262144).
-- Returns per message: sequence number, message ID, state, enqueued time, delivery count, content type, subject, correlation ID, session ID, time to live, application properties, the dead-letter reason, description and source, and the body.
-- Body form: `bodyJson` when the body is valid JSON, `bodyText` when it is strict UTF-8 text, `bodyBase64` otherwise. `bodyBytes` is the full size, and `bodyTruncated` is true when the body was cut at `maxBodyBytes`. A truncated JSON body is returned as text.
+- Returns per message: sequence number, message ID, state, enqueued time, delivery count, content type, subject, correlation ID, session ID, time to live (a duration as `hh:mm:ss`), application properties, the dead-letter reason, description and source, and the body.
+- Body form: `bodyJson` when the body is valid JSON nested at most 48 levels deep (the serializer for results stops at depth 64, and the result and the protocol envelope nest the body further; a deeper body made the call fail without a reply), `bodyText` when it is strict UTF-8 text, `bodyBase64` otherwise. Exactly one of the three is set: a body that is the JSON literal `null` is returned as `bodyText` "null". `bodyBytes` is the full size, and `bodyTruncated` is true when the body was cut at `maxBodyBytes`. A truncated JSON body is returned as text.
 - Also returns `nextSequenceNumber` for the following call, or null at the end.
 - Works on session-enabled entities. Never changes delivery counts.
 
 **`resend_dead_letter`**
-- Parameters: the entity whose dead-letter queue is read; exactly one selector, which is `messageId`, `sequenceNumber`, or `bodyField` with `bodyValue` (a dot-separated path into a JSON body, compared as a string); `allMatches` (default false); `newMessageId` (default false).
+- Parameters: the entity whose dead-letter queue is read; exactly one selector, which is `messageId`, `sequenceNumber`, or `bodyField` with `bodyValue` (a dot-separated path into a JSON body, compared as a string; `bodyValue` "null" therefore matches a JSON null as well as the string "null"); `allMatches` (default false); `newMessageId` (default false).
 - Order: the copy is sent first, and the dead-lettered original is completed only after the send succeeded. A failed send leaves the original in place.
 - The copy keeps the body bytes, content type, subject, correlation ID, session ID and application properties. The dead-letter reason and description properties are removed. The message ID follows the rule below.
 - Message ID rule. Measured on the emulator: on an entity with duplicate detection, a copy that keeps the ID of a dead-lettered message is dropped silently while the send succeeds, as long as the ID is inside the detection window. Completing the original after such a send would lose the message. Therefore:
   - `newMessageId` has three states: not given (automatic), true, false.
   - Automatic: the copy gets a new ID when the target entity has duplicate detection enabled, and keeps the original ID otherwise. The result says which was done, and returns the old and the new ID.
   - True: always a new ID.
-  - False on an entity with duplicate detection: the copy keeps the ID, and the original is completed only after the copy was seen on the target by a peek within 10 seconds. If it is not seen, the original stays dead-lettered and the outcome says the broker dropped the copy as a duplicate and names `newMessageId`. For a topic the copy cannot be peeked, so this combination is refused with that explanation.
+  - False on an entity with duplicate detection: the copy keeps the ID, and the original is completed only after the copy was seen on the target by a peek within 10 seconds. If it is not seen, the original stays dead-lettered and the outcome says what was observed: the copy was not seen on the queue within 10 seconds, either because the broker dropped it as a duplicate or because a consumer already received it; check that before re-sending with `newMessageId` true, which would otherwise process the message twice. For a topic the copy cannot be peeked, so this combination is refused with that explanation. If the peek that records what is on the queue fails before the send, nothing is sent, the dead letter stays and the outcome is failed. If the check fails after the send, the dead letter stays and the outcome is re-sent with the original kept, saying that the copy was sent but could not be verified, so the queue may now hold it.
   - The original ID is kept in the application property `OriginalMessageId` whenever the copy gets a new one.
 - No match: a result with `resent` 0, `notFound` true and `scanned`, the number of dead letters examined. It is not an empty success.
 - Several matches without `allMatches`: nothing is re-sent. The result lists the matching sequence numbers and says how to proceed.
-- Every message that was received but not selected is released before the tool returns, so a second call right after does not find it locked.
+- Every message that was received but not selected, and every selected one that stays dead-lettered, is released before the tool returns, so a second call right after does not find it locked.
+- `notFound` as an outcome status means the dead letter is no longer there; a selected message that is still dead-lettered when the pass ends is `notProcessed` with the reason in `error`, and `note` says the call can be repeated. A pass or purge that stops on an error returns what it did, with `note` saying so (purge: `complete` false).
 - From a subscription the copy goes to the topic and reaches every matching subscription. The tool description says so.
-- Per-message outcomes use the same statuses as the UI: re-sent, re-sent with the original kept, failed, not found, not processed.
+- Per-message outcomes use the same statuses as the UI: re-sent, re-sent with the original kept, failed, not found, not processed. `resent` counts the copies sent: re-sent and re-sent with the original kept. `messageIdMode` is `automatic`, `new` or `keep`, mapped explicitly from the mode so that renaming an enum member cannot change the wire value.
 - Refused on session-enabled entities, as in the UI.
 
 **`send_message`**
-- Parameters: `queue` or `topic`; `body`; optional `contentType`, `subject`, `messageId`, `correlationId`, `sessionId`, `applicationProperties` (string values), `timeToLiveSeconds`, `scheduledEnqueueTimeUtc`.
+- Parameters: `queue` or `topic`; `body`; optional `contentType`, `subject`, `messageId`, `correlationId`, `sessionId`, `applicationProperties` (string values), `timeToLiveSeconds`, `scheduledEnqueueTimeUtc` (ISO 8601 with `Z` or an offset only; a time without either, a date alone and other notations are refused naming the format, because they would be guessed at).
 - The same checks as the UI before the broker is called: at most 256 KB, a time to live of at most 1 hour, a JSON content type requires a valid JSON body, and a session-enabled queue requires a session ID.
 - Returns the message ID, and the sequence number when the message was scheduled.
 
 **`purge`**
 - Parameters: the entity and `subQueue` (`active` or `dead-letter`). There is no default; the caller must name it.
-- Returns the number removed and whether the purge was complete. Scheduled and deferred messages stay. The emulator-lag handling of the UI purge applies.
+- Returns the number removed and whether the purge was complete; it is not complete when the emulator lagged and when the call was stopped. Scheduled and deferred messages stay. The emulator-lag handling of the UI purge applies.
 - Refused on session-enabled entities.
 
 **Results and errors**
 - Each tool returns structured content with an output schema, and the same JSON as text for clients that read only text.
+- Every result field is always present; a field without a value is written as `null`, never left out, so the result satisfies its own output schema. Tests check every tool's result against its advertised schema, including the null and empty cases.
 - A refusal or a failure the agent can act on (unknown entity, invalid arguments, a limit exceeded, a session entity, the emulator not answering) is a tool result with `isError` true and a short message that names the cause and, where there is one, the fix.
 - How: one call-tool filter turns the explorer's own refusal and argument exceptions (`WriteRefusedException`, a new `ToolArgumentException`, the emulator-unreachable case) into an error result. That keeps typed results on the tools, avoids the SDK's "An error occurred invoking" prefix, and keeps expected refusals out of the error log.
 - Every tool validates its own arguments and names the offending one, because the SDK reports a missing or wrongly typed argument only as a generic failure. Unknown extra arguments are ignored by the SDK.
@@ -622,7 +632,7 @@ Selecting dead letters by message ID or body field is added to `IMessageService`
 Release 1.0.0 always keeps the message ID when it re-sends, and completes the original as soon as the send returns. On an entity with duplicate detection, inside the window, that loses the message: the broker drops the copy silently and the explorer then removes the original. The message ID rule above is implemented in `IMessageService` and therefore fixes the UI too:
 
 - The UI uses the automatic mode. The confirmation dialog says when the target has duplicate detection and that the copies get new message IDs, with the original ID kept in `OriginalMessageId`.
-- This is a bug fix and does not wait for the rest of the phase: it is the first task of the plan and can ship on its own as 1.0.1.
+- This is a bug fix and did not wait for the rest of the phase: it was merged to `main` before phase 8. Release 1.0.1 was not published, so the fix ships in 1.1.0.
 
 ### Commands
 
@@ -674,6 +684,7 @@ public sealed class MessageTools(IMessageService messages)
 |---|---|---|
 | Unit | Argument validation for every tool; body form and truncation; selector matching, including nested JSON paths; the Host, Origin and token checks with every combination of present, absent, valid and invalid; token length validation; write tools absent from the list in read-only mode; every tool sets all four hints; the log filter caps the SDK categories | xUnit v3, NSubstitute for the services |
 | Integration | Each tool end to end over HTTP, with the SDK's MCP client (`HttpClientTransport` over the factory's `HttpClient`) against `WebApplicationFactory` and the emulator container | The shared emulator fixture; every test owns its entities |
+| Container (CI) | The `container` job checks `/mcp` on the built image: off answers 404; then, with the endpoint on and a generated, masked token: initialize and `tools/list` (five tools), 401 without the token or with a wrong one, 403 for a foreign `Host` or `Origin`, 405 for GET | `scripts/check-mcp-endpoint.sh` (curl only), the same script locally |
 
 Integration cases that must exist:
 - `list_entities` returns the fixture's entities with counts that match what the test sent.
@@ -720,6 +731,8 @@ Never:
 7. Every integration case above passes in CI, and no log line contains a message body.
 8. The README has a short section: what the server is for, the one-command registration, the tool list with read-only, changing and destructive marks, and the security note. `docs/mcp-server.md` has the full tool reference.
 
+Status before the 1.1.0 release (phase 8c): criteria 2 to 7 are proven by the integration tests with the SDK's MCP client (no log line contains a message body at Trace, the full suite passed three times in a row); 8 is written (task 36). Still open: 1 to 5 with a real agent against the local stack (the maintainer's check at checkpoints H and I), and 7 in CI on the pull request.
+
 ### Decisions
 
 | Topic | Decision |
@@ -732,7 +745,7 @@ Never:
 | Re-send message ID | Automatic by default: a new ID on entities with duplicate detection, the original ID elsewhere. Keeping the ID on such an entity is verified by a peek before the original is removed |
 | Dead letters received but not selected | Released before the tool returns |
 | Counts | The explorer's peek-based lower bounds |
-| Write tools in read-only mode | Not registered at startup; no list or call filter. A spike showed a list filter alone leaves a hidden tool callable |
+| Write tools in read-only mode | Taken out of the server's tool collection when its options are built (same effect as not registering); no list or call filter. A spike showed a list filter alone leaves a hidden tool callable |
 | Request checks | One endpoint filter on `/mcp` for Host, Origin and token; the SDK has none |
 | Names | Tool names snake_case; parameters and result fields camelCase, as the SDK sends C# names unchanged |
 | Expected errors | A call-tool filter maps refusals to error results; tools validate their own arguments |

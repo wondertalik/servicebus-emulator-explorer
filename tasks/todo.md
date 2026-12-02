@@ -143,7 +143,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 - [x] **Task 12: Docker image and explorer overlay**
   - Acceptance:
     - `App/Dockerfile` is multi-stage, builds from the repository root with locked restore, runs non-root on the chiseled .NET 11 ASP.NET image, and has the `HEALTHCHECK` from the spec. Outcome for R5 recorded.
-    - `docker-compose.explorer.yaml` builds the image, waits for `emulator-health: condition: service_healthy` (the busybox sidecar that probes the emulator's `/health`), maps `${EXPLORER_HOST_PORT:-5400}:${EXPLORER_HTTP_PORT:-8080}` and passes every explorer variable.
+    - `docker-compose.explorer.yaml` builds the image, waits for `emulator-health: condition: service_healthy` (the busybox sidecar that probes the emulator's `/health`), maps `${EXPLORER_HOST_PORT:-5400}:${EXPLORER_HTTP_PORT:-8390}` and passes every explorer variable.
     - `.dockerignore` keeps `bin`, `obj`, `.git`, `tests` output and `.env` out of the build context.
   - Verify: `docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build`; explorer `healthy` within 30 s; repeat with `EXPLORER_HTTP_PORT=9090 EXPLORER_HOST_PORT=5401`; `docker compose stop` the emulator and confirm ready is 503, container still healthy; `docker buildx build --platform linux/amd64,linux/arm64` succeeds.
   - Files: `App/Dockerfile`, `docker-compose.explorer.yaml`, `.dockerignore`, `tasks/plan.md`
@@ -353,7 +353,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 - [ ] Image pulls without login, both platforms (waits for the release)
 - [ ] README compose snippet works on a machine with only Docker (verified with the local image tagged as the published name; the real pull waits for the release)
 
-## Release 1.0.1: re-send on entities with duplicate detection
+## Fix after 1.0.0: re-send on entities with duplicate detection (ships in 1.1.0; release 1.0.1 was not published)
 
 - [x] **Fix: re-sent copies get a new message ID on entities with duplicate detection** (issue #4)
   - Acceptance:
@@ -364,3 +364,143 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Verify: integration tests on a duplicate-detection queue (PT20S) and topic: the emulator drops a same-ID message inside the window; a re-send inside the window arrives with a new ID and `OriginalMessageId`; a subscription re-send reaches every subscription; a second re-send keeps the earliest ID; queues without duplicate detection keep the ID. Unit and bUnit tests for the ID rule, the refusal and the wording. Browser check on a scratch stack.
   - Files: `Services/ResendCopy.cs` (new), `Services/MessageService.cs`, `Services/IEntityService.cs`, `Services/EntityService.cs`, `Services/WriteGuard.cs`, `Models/WriteResults.cs`, `Components/Pages/Explorer.razor`, `Components/Shared/EntityPropertiesSection.razor`, tests, `emulator-config.json` (tests), `README.md`, `tasks/spec.md`
   - Commits: `fix: give re-sent copies a new message id on entities with duplicate detection`, `fix: correct the duplicate detection note in entity properties`
+
+## Phase 8: MCP server (release 1.1.0)
+
+Spec: "Phase 8: MCP server (release 1.1.0)" in `spec.md`. Plan: "Implementation Plan: Phase 8" in `plan.md`.
+
+Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a fresh clone with `CI=true` a locked restore, a Release build with 0 warnings and the affected tests green. `Unit` and `Integration` stand for the two test projects.
+
+### Phase 8a: Guarded endpoint and read tools
+
+- [x] **Task 28: MCP endpoint, off by default**
+  - Acceptance:
+    - `ModelContextProtocol.AspNetCore` 2.4.0 is in `Directory.Packages.props`; lock files regenerated; the Docker image still builds with the locked restore and reports healthy.
+    - `Explorer:McpEnabled` / `EXPLORER_MCP_ENABLED` (default `false`) follows the existing settings pattern: options record, validator, flat variable, `appsettings.json`, README table row and its test.
+    - With the setting on, `POST /mcp` is served by the SDK in stateless mode (set explicitly), GET and DELETE answer 405, the legacy SSE endpoints are off, and the server identifies itself as `servicebus-emulator-explorer` with the release version. With it off, `/mcp` answers 404 and everything else behaves as before phase 8.
+    - The `ModelContextProtocol.*` log categories never log below Debug, even when configuration sets the exact category to Trace.
+  - Verify: `dotnet test --filter "FullyQualifiedName~McpEndpoint"` (integration with the SDK client over `WebApplicationFactory`: on → connects and lists zero tools; off → 404; a client pinned to 2026-07-28 and one pinned to 2025-06-18 both connect; unit: the log cap with the category configured as Trace); `docker build` plus `docker inspect` health. Records R14, R20 and R21.
+  - Files: `Directory.Packages.props`, three `packages.lock.json`, `src/.../Configuration/ExplorerOptions.cs`, `ExplorerSettings.cs`, `OptionsValidators.cs`, `appsettings.json`, `src/.../Mcp/McpEndpoint.cs`, `Program.cs`, `README.md` (table row), `Unit/Configuration/*`, `Unit/Mcp/McpLoggingTests.cs`, `Integration/Mcp/McpEndpointTests.cs`, `Integration/Fixtures/McpTestClient.cs`
+  - Depends: none. Size: M.
+  - Commit: `feat: mcp endpoint behind a setting`
+
+- [x] **Task 29: Request guard: host, origin and token**
+  - Acceptance:
+    - `Explorer:McpToken` / `EXPLORER_MCP_TOKEN` (default empty; when set, at least 32 characters or the explorer stops at startup naming the setting) and `Explorer:McpAllowedHosts` / `EXPLORER_MCP_ALLOWED_HOSTS` (default `localhost;127.0.0.1;[::1]`) follow the settings pattern. The token stays empty in `appsettings.json`, and the config guard treats the key as sensitive.
+    - One endpoint filter on `/mcp` checks, in order: `Host` not in the allowed hosts → 403; `Origin` present and its host not allowed, including `Origin: null` → 403; token configured and the `Authorization: Bearer` value missing or wrong → 401 with `WWW-Authenticate: Bearer`. The comparison is constant-time, the port is not compared, and a token in the query string is never accepted.
+    - A request without `Origin` passes the Origin check. `/`, `/health/live` and `/health/ready` are unaffected by a foreign `Host`.
+    - The token is never logged and never appears in a response.
+  - Verify: `dotnet test --filter "FullyQualifiedName~McpRequestGuard"` (unit: every combination of host, origin and token, host forms with and without port and IPv6, a service name added through the setting, token length validation; integration: 403, 401 and success over HTTP, the SDK client sending the token, a bare `tools/call` without a handshake held to the same checks, the UI and health endpoints still answering). `scripts/config-guard/check-config-secrets.sh` exit 0. Records R19.
+  - Files: `src/.../Mcp/McpRequestGuard.cs`, `McpEndpoint.cs`, `Configuration/*` (two settings), `appsettings.json`, `README.md` (two table rows), `Unit/Mcp/McpRequestGuardTests.cs`, `Unit/Configuration/*`, `Integration/Mcp/McpRequestGuardTests.cs`, `scripts/config-guard/*` only if the key is not already matched
+  - Depends: 28. Size: M.
+  - Commit: `feat: host, origin and token checks for the mcp endpoint`
+
+- [x] **Task 30: `list_entities` and tool error handling**
+  - Acceptance:
+    - `list_entities` (read-only, not destructive, idempotent, closed world; all four hints set) returns queues, and topics with their subscriptions, with status, requires-session and, unless `includeCounts` is false, the peek-based counts `active`, `scheduled` and `deadLetter`, each with `atLeast`. Entities are counted one at a time.
+    - The result is structured content with an output schema, plus the same JSON as text.
+    - `ToolArguments` validates the entity form shared by all tools (`queue`, or `topic` with `subscription`; exactly one form) and names the offending argument in its message.
+    - `ToolErrorFilter` turns `WriteRefusedException`, `ToolArgumentException` and the emulator-unreachable case into a result with `isError` true and a short message with the cause and the fix. Anything unexpected stays the SDK's generic error and is logged.
+    - The tool description says that counts are lower bounds, that the server is for the local emulator only, and that write tools are absent in read-only mode.
+  - Verify: `dotnet test --filter "FullyQualifiedName~ListEntities|FullyQualifiedName~ToolArguments|FullyQualifiedName~ToolErrorFilter"` (integration: the fixture's entities with counts matching what the test sent, `atLeast` on a capped queue, `includeCounts` false makes no peek; unit: every wrong entity combination and its message, each exception kind through the filter, hints and schema of the registered tool). Records R17.
+  - Files: `src/.../Mcp/EntityTools.cs`, `ToolArguments.cs`, `ToolErrorFilter.cs`, `Mcp/Models/EntityListResult.cs`, `McpEndpoint.cs`, `Unit/Mcp/*`, `Integration/Mcp/ListEntitiesTests.cs`, `Integration/emulator-config.json`
+  - Depends: 28. Size: M.
+  - Commit: `feat: list_entities tool`
+
+- [x] **Task 31: `peek_messages`**
+  - Acceptance:
+    - `IMessageService.PeekDetailsAsync` returns full message details for a page (the UI keeps using summaries); peeking still changes nothing and works on session entities.
+    - `peek_messages` takes the entity, `subQueue` (`active` or `dead-letter`, default `active`), `maxCount` (1 to 100, default 10), `fromSequenceNumber` and `maxBodyBytes` (default 16384, at most 262144), and returns per message every field listed in the spec plus `nextSequenceNumber`.
+    - Body: `bodyJson` for valid JSON, `bodyText` for strict UTF-8 text, `bodyBase64` otherwise; `bodyBytes` is the full size; `bodyTruncated` when cut at `maxBodyBytes`; a truncated JSON body comes back as text; truncation never splits a UTF-8 sequence.
+    - No log line contains a body, an application property value or a selector value, with the minimum level set to Trace.
+  - Verify: `dotnet test --filter "FullyQualifiedName~PeekMessages|FullyQualifiedName~MessageBody"` (written first; integration: every field round-trips, the three body forms, a 200 KB body truncated, paging with `nextSequenceNumber`, the dead-letter sub-queue with reason and description, a session queue, delivery counts unchanged, the log-capturing test; unit: body form and truncation edge cases, argument limits). Records R16.
+  - Files: `src/.../Mcp/MessageTools.cs`, `Mcp/Models/PeekResult.cs`, `Mcp/MessageBody.cs`, `Services/IMessageService.cs`, `MessageService.cs`, `Unit/Mcp/*`, `Integration/Mcp/PeekMessagesTests.cs`, `Integration/emulator-config.json`
+  - Depends: 30. Size: M.
+  - Commit: `feat: peek_messages tool`
+
+#### Checkpoint H: read-only MCP server
+- [x] MCP tests green from a fresh clone; inspection clean; endpoint off equals the state before phase 8 (except that every method on `/mcp` now answers 404)
+- [x] R14, R16, R17, R19, R20 and R21 recorded in `plan.md`
+- [x] A real agent (Claude Code) registered against the local stack lists entities and reads a dead letter's reason and body; R15 recorded
+- [ ] Maintainer review
+
+### Phase 8b: Write tools
+
+- [x] **Task 32: Write tools switch and `send_message`**
+  - Acceptance:
+    - `WriteTools` is registered only when `Explorer:ReadOnly` is false. In read-only mode the tool list has exactly the two read tools, and a direct call of a write tool is the protocol error "Unknown tool".
+    - `send_message` (not read-only, not destructive, not idempotent, closed world) takes `queue` or `topic`, `body` and the optional fields from the spec, and returns the message ID and, for a scheduled message, the sequence number.
+    - It goes through `IMessageService.SendAsync` and `WriteGuard`: over 256 KB, a time to live above 1 hour, invalid JSON with a JSON content type and a session queue without a session ID are refused before the broker is called, each as an error result that names the limit.
+  - Verify: `dotnet test --filter "FullyQualifiedName~SendMessage|FullyQualifiedName~McpReadOnly"` (integration: a sent message is peeked back with every field through `peek_messages`; scheduled; to a topic; each refusal leaves the entity empty; read-only app: two tools and "Unknown tool"; unit: argument mapping and messages).
+  - Files: `src/.../Mcp/WriteTools.cs`, `Mcp/Models/SendResult.cs`, `McpEndpoint.cs`, `Unit/Mcp/*`, `Integration/Mcp/SendMessageTests.cs`, `Integration/Mcp/McpReadOnlyTests.cs`, `Integration/emulator-config.json`
+  - Depends: 31. Size: M.
+  - Commit: `feat: send_message tool and read-only switch for write tools`
+
+- [x] **Task 33: `purge`**
+  - Acceptance:
+    - `purge` (destructive, idempotent, closed world) takes the entity and a mandatory `subQueue`; leaving it out is an argument error that names it.
+    - It returns the number removed and whether the purge was complete, with the UI's emulator-lag handling; scheduled and deferred messages stay.
+    - Refused on session entities with the UI's message. A call cancelled by a disconnect reports nothing false and leaves no receiver open.
+  - Verify: `dotnet test --filter "FullyQualifiedName~McpPurge"` (integration: one sub-queue emptied and the other untouched, both directions; missing `subQueue`; session queue; cancellation through the MCP client). Records the purge part of R22.
+  - Files: `src/.../Mcp/WriteTools.cs`, `Mcp/Models/PurgeToolResult.cs`, `Unit/Mcp/*`, `Integration/Mcp/PurgeTests.cs`, `Integration/emulator-config.json`
+  - Depends: 32. Size: S.
+  - Commit: `feat: purge tool`
+
+- [x] **Task 34: Dead-letter selection and `resend_dead_letter` (automatic IDs)**
+  - Acceptance:
+    - `IMessageService` gains a re-send by selector: `messageId`, `sequenceNumber`, or `bodyField` with `bodyValue` (dot-separated path into a JSON body, compared as a string). The existing re-send by sequence numbers, used by the UI, runs on the same code.
+    - No match: `resent` 0, `notFound` true and `scanned`. Several matches without `allMatches`: nothing is re-sent, and the result lists the matching sequence numbers and says how to proceed. With `allMatches`: all are re-sent.
+    - Every message received but not selected is released before the call returns; a second call right after finds nothing locked.
+    - `resend_dead_letter` (not read-only, not destructive, not idempotent, closed world) exposes this with exactly one selector required, uses the automatic message ID rule of the re-send fix, and returns per-message outcomes with the UI's statuses and the new ID where one was given. From a subscription the copy goes to the topic; the description says so.
+    - Selector values and body content never reach a log or an exception message.
+  - Verify: `dotnet test --filter "FullyQualifiedName~ResendDeadLetter|FullyQualifiedName~DeadLetterSelector"` (written first; integration: each selector kind, a nested body field, no match with the scanned count, several matches with and without `allMatches`, from a subscription with two subscriptions receiving, a failed send through a substituted sender leaves the original, a second call right after succeeds, session entity refused; unit: path matching against non-JSON, missing fields, numbers and booleans, selector validation).
+  - Files: `src/.../Services/IMessageService.cs`, `MessageService.cs`, `Services/DeadLetterSelector.cs`, `Models/WriteResults.cs`, `Mcp/WriteTools.cs`, `Mcp/Models/ResendToolResult.cs`, `Unit/Services/*`, `Unit/Mcp/*`, `Integration/Mcp/ResendDeadLetterTests.cs`, `Integration/emulator-config.json`
+  - Depends: 32. Size: L. If the selector work and the tool do not fit one session, land the service part first under the same commit message scope.
+  - Commit: `feat: resend_dead_letter tool with selectors`
+
+- [x] **Task 35: Message ID modes for re-send**
+  - Acceptance:
+    - `newMessageId` has three states: not given (automatic, as in task 34), true (always a new ID, original kept in `OriginalMessageId`), false (keep the ID).
+    - False on a queue with duplicate detection: the original is completed only after the copy was seen on the queue by a peek within 10 seconds; otherwise it stays dead-lettered and the outcome says the broker dropped the copy as a duplicate and names `newMessageId`. False on a topic with duplicate detection is refused with that explanation. False elsewhere keeps the ID as before.
+    - The result says which mode was applied and returns the old and the new ID.
+    - The UI keeps the automatic mode; its behaviour and tests from the re-send fix are unchanged.
+  - Verify: `dotnet test --filter "FullyQualifiedName~ResendMessageId"` (written first; integration on entities with a 20-second window: automatic arrives under a new ID; false inside the window leaves the original and reports the drop; false after the window re-sends with the original ID; true on an entity without detection gives a new ID; false on the detection topic is refused; cancellation through the MCP client keeps the started message consistent). Records R18 and the re-send part of R22.
+  - Files: `src/.../Services/MessageService.cs`, `Services/ResendCopy.cs`, `Models/WriteResults.cs`, `Mcp/WriteTools.cs`, `Unit/Services/*`, `Integration/Mcp/ResendMessageIdTests.cs`, `Integration/emulator-config.json`
+  - Depends: 34. Size: M.
+  - Commit: `feat: message id modes for resend_dead_letter`
+
+#### Checkpoint I: all five tools
+- [ ] Success criteria 2, 3, 4 and 5 pass with a real agent against the local stack (morning)
+- [ ] Read-only mode shows two tools (morning, with a real agent; proven by the integration tests)
+- [x] Full suite three times in a row; no message body in logs at Trace
+- [x] R18 and R22 recorded
+- [ ] Maintainer review
+
+### Phase 8c: Documentation and container check
+
+- [x] **Task 36: Compose pass-through and documentation**
+  - Acceptance:
+    - `docker-compose.explorer.yaml` passes the three MCP variables through with safe defaults (endpoint off, no token); the README's hand-made environment file section lists them in the optional block.
+    - The README has a short "MCP server" section: what it is for, turning it on, the one-command registration with and without a token, the tool list marked read-only, changing and destructive, and the security note (no login, localhost is not authentication, the token, read-only mode). The copyable compose snippet shows the two variables commented out.
+    - `docs/mcp-server.md` is the tool reference: every parameter, result field and error, the message ID modes, the topic behaviour of re-send, examples, and how to call the endpoint from another container.
+    - `CLAUDE.md` gains the commands and the `Mcp/` structure line; the spec's success criteria are ticked or annotated; the README table test covers the three settings.
+    - Every command in the new text was run as written.
+  - Verify: the registration command against the local stack built from the working copy, with and without a token; links checked; `dotnet test --filter "FullyQualifiedName~Readme"`; scrub.
+  - Files: `docker-compose.explorer.yaml`, `README.md`, `docs/mcp-server.md`, `CLAUDE.md`, `tasks/spec.md`, `tasks/plan.md`
+  - Depends: 35. Size: M.
+  - Commit: `docs: mcp server guide and compose settings`
+
+- [x] **Task 37: Container job exercises the endpoint**
+  - Acceptance:
+    - The `container` job in `build-and-test.yml` starts the stack with the endpoint on and a generated, masked token, and checks: `tools/list` with the token lists five tools; without the token 401; with a foreign `Host` 403. The job name is unchanged.
+    - The step uses `curl` only; nothing from the pull request is interpolated into a script.
+  - Verify: the same commands locally against the stack from a fresh clone under its own compose project name; workflow checker and `actionlint` if installed.
+  - Files: `.github/workflows/build-and-test.yml`, `docs/mcp-server.md` (if the curl example is reused), `tasks/spec.md` (Testing Strategy row)
+  - Depends: 36. Size: S.
+  - Commit: `ci: check the mcp endpoint in the container job`
+
+#### Checkpoint J: release 1.1.0
+- [ ] All 8 success criteria of phase 8 pass
+- [ ] CI green on the pull request, including the MCP step
+- [ ] Maintainer: merge the pull request with a merge commit, then the release pull request for 1.1.0
+- [ ] `docker pull ghcr.io/wondertalik/servicebus-emulator-explorer:1.1.0`, and the README registration command works against it

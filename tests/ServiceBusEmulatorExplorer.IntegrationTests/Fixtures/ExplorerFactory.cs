@@ -9,12 +9,17 @@ namespace ServiceBusEmulatorExplorer.IntegrationTests.Fixtures;
 /// </summary>
 public static class ExplorerFactory
 {
-    public static WebApplicationFactory<Program> Create(IReadOnlyDictionary<string, string?> settings)
+    /// <summary>
+    /// <paramref name="configure"/> adds test-only services or log providers.
+    /// </summary>
+    public static WebApplicationFactory<Program> Create(IReadOnlyDictionary<string, string?> settings,
+        Action<IWebHostBuilder>? configure = null)
     {
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Testing");
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(settings));
+            configure?.Invoke(builder);
         });
     }
 }

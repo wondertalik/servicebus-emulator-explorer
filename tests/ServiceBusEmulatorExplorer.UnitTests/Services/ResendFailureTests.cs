@@ -3,7 +3,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
-using ServiceBusEmulatorExplorer.Configuration;
 using ServiceBusEmulatorExplorer.Models;
 using ServiceBusEmulatorExplorer.Services;
 
@@ -208,7 +207,7 @@ public sealed class ResendFailureTests
     private MessageService Service()
     {
         WriteGuard guard =
-            new(Options.Create(new ExplorerOptions { HttpPort = 8080, ReadOnly = false, RefreshSeconds = 5 }),
+            new(Options.Create(TestOptions.Explorer()),
                 _entities);
         return new MessageService(_client, guard, _entities, NullLogger<MessageService>.Instance);
     }

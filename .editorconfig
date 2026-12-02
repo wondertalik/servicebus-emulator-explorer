@@ -245,3 +245,7 @@ dotnet_diagnostic.IDE0161.severity = suggestion
 dotnet_diagnostic.SA1127.severity = none  # Generic type constraints should be on their own line
 dotnet_diagnostic.SA1128.severity = none  # Put constructor initializers on their own line
 dotnet_diagnostic.SA1137.severity = none  # Elements should have the same indentation
+
+# MCP tool results are read by the JSON serializer through reflection, which the code inspection cannot see.
+[src/ServiceBusEmulatorExplorer/Mcp/Models/*.cs]
+resharper_not_accessed_positional_property_global_highlighting = none

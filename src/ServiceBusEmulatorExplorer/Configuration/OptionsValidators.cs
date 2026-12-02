@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using ServiceBusEmulatorExplorer.Mcp;
 
 namespace ServiceBusEmulatorExplorer.Configuration;
 
@@ -31,8 +32,28 @@ public sealed class ExplorerOptionsValidator : IValidateOptions<ExplorerOptions>
         List<string> failures = [];
         OptionsRules.Port(failures, ExplorerSettings.ExplorerHttpPort, options.HttpPort);
         OptionsRules.Range(failures, ExplorerSettings.ExplorerRefreshSeconds, options.RefreshSeconds, 1, 3600);
+        // The token value is never part of a message, only its length.
+        if (options.McpToken.Length is > 0 and < MinimumMcpTokenLength)
+        {
+            failures.Add(
+                $"{ExplorerSettings.ExplorerMcpToken} must be at least {MinimumMcpTokenLength} characters when set, got {options.McpToken.Length}; generate one with: openssl rand -hex 32");
+        }
+
+        if (options.McpToken.Length > 0 && options.McpToken != options.McpToken.Trim())
+        {
+            failures.Add(
+                $"{ExplorerSettings.ExplorerMcpToken} must not start or end with whitespace: header values are trimmed, so no request could ever match it");
+        }
+
+        if (McpHosts.Parse(options.McpAllowedHosts).Count == 0)
+        {
+            failures.Add($"{ExplorerSettings.ExplorerMcpAllowedHosts} must name at least one host");
+        }
+
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
+
+    public const int MinimumMcpTokenLength = 32;
 }
 
 internal static class OptionsRules

@@ -2,6 +2,7 @@ using Microsoft.FluentUI.AspNetCore.Components;
 using ServiceBusEmulatorExplorer.Components;
 using ServiceBusEmulatorExplorer.Configuration;
 using ServiceBusEmulatorExplorer.Health;
+using ServiceBusEmulatorExplorer.Mcp;
 using ServiceBusEmulatorExplorer.Services;
 
 if (SelfProbe.IsRequested(args))
@@ -22,6 +23,7 @@ builder.Services.AddSingleton<IEntityService, EntityService>();
 builder.Services.AddSingleton<WriteGuard>();
 builder.Services.AddSingleton<IMessageService, MessageService>();
 builder.Services.AddExplorerHealthChecks();
+builder.Services.AddExplorerMcp();
 
 WebApplication app = builder.Build();
 
@@ -32,6 +34,7 @@ if (!app.Environment.IsDevelopment())
 
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.MapExplorerHealthEndpoints();
+app.MapExplorerMcp();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

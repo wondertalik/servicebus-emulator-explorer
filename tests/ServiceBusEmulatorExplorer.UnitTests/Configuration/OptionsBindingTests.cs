@@ -8,6 +8,9 @@ namespace ServiceBusEmulatorExplorer.UnitTests.Configuration;
 
 public sealed class OptionsBindingTests
 {
+    // Invented for the test; not a credential anywhere.
+    private const string InventedToken = "test-only-token-0123456789abcdef0123456789";
+
     private readonly Faker _faker = new() { Random = new Randomizer(20261201) };
 
     [Fact]
@@ -23,9 +26,12 @@ public sealed class OptionsBindingTests
         });
         ConfigurationTestHost.Explorer(configuration).ShouldBe(new ExplorerOptions
         {
-            HttpPort = 8080,
+            HttpPort = 8390,
             ReadOnly = false,
-            RefreshSeconds = 5
+            RefreshSeconds = 5,
+            McpEnabled = false,
+            McpToken = "",
+            McpAllowedHosts = "localhost;127.0.0.1;[::1]"
         });
     }
 
@@ -74,7 +80,7 @@ public sealed class OptionsBindingTests
             .Skip(2)
             .TakeWhile(line => line.StartsWith('|'))
             .Select(line => line.Split('|', StringSplitOptions.TrimEntries))
-            .Select(cells => $"{cells[1].Trim('`')} {cells[2].Trim('`')} {cells[3].Trim('`')}")
+            .Select(cells => $"{cells[1].Trim('`')} {cells[2].Trim('`')} {DefaultCell(cells[3])}")
             .ToArray();
 
         table.ShouldBe(expected);
@@ -114,14 +120,20 @@ public sealed class OptionsBindingTests
             {
                 ["EXPLORER_HTTP_PORT"] = httpPort.ToString(),
                 ["EXPLORER_READONLY"] = "true",
-                ["EXPLORER_REFRESH_SECONDS"] = refreshSeconds.ToString()
+                ["EXPLORER_REFRESH_SECONDS"] = refreshSeconds.ToString(),
+                ["EXPLORER_MCP_ENABLED"] = "true",
+                ["EXPLORER_MCP_TOKEN"] = InventedToken,
+                ["EXPLORER_MCP_ALLOWED_HOSTS"] = "localhost;explorer"
             });
 
         ConfigurationTestHost.Explorer(configuration).ShouldBe(new ExplorerOptions
         {
             HttpPort = httpPort,
             ReadOnly = true,
-            RefreshSeconds = refreshSeconds
+            RefreshSeconds = refreshSeconds,
+            McpEnabled = true,
+            McpToken = InventedToken,
+            McpAllowedHosts = "localhost;explorer"
         });
     }
 
@@ -153,6 +165,14 @@ public sealed class OptionsBindingTests
             new Dictionary<string, string?> { ["Explorer:RefreshSeconds"] = "30" });
 
         ConfigurationTestHost.Explorer(configuration).RefreshSeconds.ShouldBe(30);
+    }
+
+    /// <summary>
+    /// A README default cell: a code span, or "(empty)" for an empty string.
+    /// </summary>
+    private static string DefaultCell(string cell)
+    {
+        return cell == "(empty)" ? "" : cell.Trim('`');
     }
 
     private static IEnumerable<string> OptionsKeys<T>(string section)

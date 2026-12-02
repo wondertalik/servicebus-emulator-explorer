@@ -22,8 +22,7 @@ public abstract class ExplorerComponentTest : BunitContext
         Services.AddSingleton(Entities);
         Services.AddSingleton(Messages);
         Services.AddSingleton(Health);
-        Services.AddSingleton(Options.Create(new ExplorerOptions
-            { HttpPort = 8080, ReadOnly = false, RefreshSeconds = 1 }));
+        Services.AddSingleton(Options.Create(TestOptions.Explorer(refreshSeconds: 1)));
         Services.AddSingleton(Options.Create(new EmulatorOptions
             { Host = "localhost", AmqpPort = 5672, HttpPort = 5300 }));
         Services.AddSingleton<WriteGuard>();
@@ -55,8 +54,7 @@ public abstract class ExplorerComponentTest : BunitContext
     /// </summary>
     protected void UseReadOnlyMode()
     {
-        Services.AddSingleton(Options.Create(new ExplorerOptions
-            { HttpPort = 8080, ReadOnly = true, RefreshSeconds = 1 }));
+        Services.AddSingleton(Options.Create(TestOptions.Explorer(true, 1)));
     }
 
     protected IMessageService Messages { get; } = Substitute.For<IMessageService>();

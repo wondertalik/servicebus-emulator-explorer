@@ -147,3 +147,153 @@ The plan is written for one session at a time. If split:
 ## Open Questions
 
 None.
+
+---
+
+# Implementation Plan: Phase 8, MCP server (release 1.1.0)
+
+Requirements: [`spec.md`](spec.md), section "Phase 8: MCP server (release 1.1.0)". Tasks: [`todo.md`](todo.md), section "Phase 8".
+
+## Overview
+
+Add an MCP endpoint to the running explorer so an AI agent can list entities, peek messages and, unless read-only mode is on, re-send, send and purge on the local emulator. The work is 10 tasks (28 to 37) in three steps: a guarded endpoint with the two read tools, the three write tools, then documentation and the container check. Each task leaves `main`-quality code: formatted, inspected, built from a fresh clone and green.
+
+## Architecture decisions
+
+- **The endpoint is part of the app, not a second host.** `AddMcpServer().WithHttpTransport(stateless)` in the existing `Program.cs`; `MapMcp("/mcp")` only when `Explorer:McpEnabled` is true. Off means the route does not exist.
+- **One request guard.** `McpRequestGuard` is an endpoint filter on the `/mcp` route: Host, then Origin, then token. It runs before the SDK and touches nothing else in the app. The SDK has no such checks.
+- **Tools are thin adapters.** Three tool classes under `Mcp/` call `IEntityService` and `IMessageService`. Anything the UI and the tools both need (peeking full details, selecting dead letters, the message ID modes) goes into the services, so there is one implementation and one `WriteGuard`.
+- **Write tools exist or they do not.** In read-only mode `WriteTools`' tools are taken out of the server's tool collection when its options are built (task 32), which has the same effect as not registering them. No list or call filters for visibility.
+- **Errors in one place.** `ToolErrorFilter`, a call-tool filter, turns the explorer's refusal and argument exceptions into error results. Tools validate their own arguments through `ToolArguments` and never put message content into an exception message.
+- **Names.** Tool names are snake_case through `Name`. Parameters and result fields are camelCase, written that way in C#.
+- **Logging cap in code.** The `ModelContextProtocol.*` categories never log below Debug, whatever the configuration says, because the SDK logs complete results at Trace.
+- **Tests talk MCP.** Integration tests use the SDK's `McpClient` over `HttpClientTransport` with the `WebApplicationFactory` client, against the shared emulator fixture. A small test helper owns client creation, so each test is a tool call and assertions.
+
+## Dependency graph
+
+```
+Settings (McpEnabled, McpToken, McpAllowedHosts) + package
+    └── Endpoint skeleton: AddMcpServer, MapMcp when enabled, server identity, log cap      [28]
+          ├── Request guard: Host, Origin, token                                           [29]
+          └── Tool foundation: ToolArguments, ToolErrorFilter, MCP test helper             [30]
+                ├── list_entities                                                          [30]
+                ├── peek_messages  ◄── IMessageService.PeekDetailsAsync, body forms        [31]
+                │        ── Checkpoint H: read-only server, tried with a real agent ──
+                └── Write tools registered when not read-only                              [32]
+                      ├── send_message                                                     [32]
+                      ├── purge                                                            [33]
+                      └── resend_dead_letter
+                            ├── Dead-letter selection in IMessageService                   [34]
+                            └── Message ID modes: automatic, new, keep with verification   [35]
+                                 ── Checkpoint I: all five tools ──
+Compose overlay, README, docs/mcp-server.md, CLAUDE.md                                     [36]
+Container job exercises /mcp                                                               [37]
+                                 ── Checkpoint J: release 1.1.0 ──
+```
+
+Task 29 and tasks 30 to 31 both depend only on 28. The guard goes first on purpose: no tool that returns message bodies exists before the endpoint is protected.
+
+## Phases
+
+### Phase 8a: Guarded endpoint and read tools (tasks 28–31)
+
+**Checkpoint H**
+- [x] `dotnet test --filter "FullyQualifiedName~Mcp"` green from a fresh clone; code inspection clean
+- [x] With the endpoint off, the explorer behaves as before phase 8 (1.0.0 plus the re-send fix) everywhere else, and every method on `/mcp` answers 404 (before, a POST there reached the Razor components' catch-all, which answered 400)
+- [x] Risks R14, R16, R17 and R21 have a recorded outcome in this file (also R19 and R20)
+- [x] A real agent connects: the server is registered in Claude Code against the local stack, lists entities and reads a dead letter's reason and body (success criterion 1); the result of R15 is recorded. Waits for the maintainer (morning).
+- [ ] Maintainer review
+
+### Phase 8b: Write tools (tasks 32–35)
+
+**Checkpoint I**
+- [ ] Success criteria 2, 3, 4 and 5 pass against the local stack with a real agent. Waits for the maintainer (morning); the same behaviour is proven by the integration tests.
+- [ ] In read-only mode the agent sees two tools. Waits for the maintainer; `McpReadOnlyTests` prove it with the SDK client.
+- [x] The full suite passes three times in a row; no log line contains a message body with the level set to Trace (every write tool has a Trace-level log test)
+- [ ] Maintainer review
+
+### Phase 8c: Documentation and container check (tasks 36–37)
+
+**Checkpoint J: release 1.1.0**
+- [ ] All 8 success criteria of phase 8 pass (2 to 7 and 8 proven locally; 1 to 5 with a real agent and 7 in CI wait)
+- [ ] CI green on the pull request, including the container job's MCP step (proven locally the way CI runs it)
+- [ ] The README registration command works as written against the published `1.1.0` image
+- [ ] Release pull request merged by the maintainer; image tags `1.1.0`, `1.1`, `latest`
+
+## Parallelization
+
+Written for one session at a time. If split:
+- Task 29 (guard) and tasks 30 to 31 (read tools) only share the endpoint registration from task 28.
+- Task 33 (purge) is independent of tasks 34 to 35 (re-send) once task 32 is done.
+- Task 36 (documentation) needs the final tool shapes, so it comes last; task 37 needs the compose pass-through from task 36.
+
+## Risks and mitigations
+
+| # | Risk | Impact | Mitigation | Retired in |
+|---|---|---|---|---|
+| R14 | The MCP package breaks the locked restore or the Docker restore layer (as the web-assets reference did in task 12), or the chiseled image | Medium | Task 28 regenerates the lock files, builds the image and checks its health, not only the local build. | Task 28 |
+| R15 | A third-party client (Claude Code) behaves differently from the SDK's own client, which is all the spike used: handshake, headers, how a token is sent | Medium | Checkpoint H tries a real agent before any write tool is built. Fallback: adjust transport options, record the client's requirements in the docs. | Checkpoint H |
+| R16 | The output schema cannot express a body that is arbitrary JSON, or the SDK rejects the result against its own schema | Medium | Task 31 starts with the result record and a test for the three body forms. Fallback: the JSON body as a string field plus a `bodyIsJson` flag. | Task 31 |
+| R17 | Optional entity parameters (`queue`, or `topic` with `subscription`) and the SDK's generic argument errors make the tools hard for an agent to use | Medium | `ToolArguments` validates and names the offending argument; task 30 tests the messages an agent would see, including every wrong combination. | Task 30 |
+| R18 | Tests that wait for a duplicate-detection window are slow or flaky | Low | A 20-second window on dedicated entities; one test waits for it, the rest stay inside it. The re-send fix (merged after 1.0.0, shipping in 1.1.0) already runs such tests. | Task 35 |
+| R19 | The Host check refuses legitimate callers: another container using the service name, or a client that sends a port or IPv6 form | Medium | Host names are compared without the port; the allowed list is a setting; tests cover `localhost`, `127.0.0.1`, `[::1]`, with and without port, and a service name. | Task 29 |
+| R20 | The SDK's attributes or generated code trip the analyzers or the code inspection | Low | Task 28 runs the inspection on the first tool-less build; fixes at the cause, as the rule says. | Task 28 |
+| R21 | A logging configuration lowers an SDK category to Trace despite the cap, because the most specific logging rule wins | High (message bodies in logs) | Task 28 implements the cap so that configuration cannot override it and proves it with a test that sets the exact category to Trace. If the logging filter rules cannot guarantee it, the cap is enforced in a logger provider wrapper instead. | Task 28 |
+| R22 | A cancelled tool call (the agent disconnects) leaves messages locked or half re-sent | Medium | The service rules from 1.0.0 apply unchanged; tasks 33 and 35 each have a cancellation test through the MCP client. | Tasks 33, 35 |
+
+### Outcomes (phase 8a)
+
+- **R14, retired (task 28).** `ModelContextProtocol.AspNetCore` 2.4.0 restores in locked mode in all three projects after `dotnet restore --force-evaluate` (transitive: `ModelContextProtocol`, `ModelContextProtocol.Core`, `Microsoft.Extensions.AI.Abstractions`). The Docker image builds with the locked restore layer unchanged (13 s with cached base images), runs on the chiseled runtime, reports `healthy` in about 8 s, and answers `POST /mcp` with server info `servicebus-emulator-explorer` `1.0.0`. The version now comes from `version.txt` through `<Version>` in `Directory.Build.props` (only when the file exists); the Dockerfile copies `version.txt` after the restore layer, so a release does not invalidate it.
+- **R16, retired (task 31), no fallback.** `peek_messages` has a real output schema (`type: object` with `messages`); `bodyJson` is a `JsonElement?`, which the schema allows as any JSON. Objects with nested arrays, numbers, booleans and null, a text body and a binary body all round-trip through the SDK client as structured content plus the same JSON as text.
+- **R17, retired (task 30).** `ToolArguments` names the offending argument for every wrong entity form (none, queue with topic or subscription, topic alone, subscription alone, blank values) and for every range (`subQueue`, `maxCount`, `fromSequenceNumber`, `maxBodyBytes`). `ToolErrorFilter` returns these messages unchanged (no "An error occurred invoking" prefix), and also turns an unknown entity and an unreachable emulator into error results with the fix. `ToolArgumentException` derives from `Exception`, not `ArgumentException`, which would append "(Parameter 'x')" to the message.
+- **R19, retired (task 29).** Hosts are compared without port and without case through `HostString`; tests cover `localhost`, `127.0.0.1` and `[::1]` with and without port, upper case, near misses (`localhost.evil.example`, `127.0.0.2`, `[::2]`), a service name refused by default and accepted once added to `Explorer:McpAllowedHosts`, and a setting entry written with a port. The UI, `/health/live` and `/health/ready` answer the same behind a foreign host.
+- **R20, retired (tasks 28 to 31).** Two findings, both fixed at the cause: `HttpServerTransportOptions.EnableLegacySse` is obsolete in 2.4.0 (MCP9004, an error under warnings-as-errors), so it is not set; stateless mode leaves `/sse` and `/message` unmapped, which a test proves. The inspection flags the positional properties of the tool result records as never accessed; they are read by the JSON serializer through reflection, so `.editorconfig` turns that one inspection off for `Mcp/Models/*.cs` only, with the reason.
+- **R21, retired (task 28), with the fallback.** Filter rules cannot guarantee the cap: a provider-specific rule (`Logging:<Provider>:LogLevel:<category>`) beats any rule added in code. The cap is in a logger factory decorator (`McpLogging.AddMcpLogCap`) that wraps every logger of a `ModelContextProtocol*` category and drops anything below Debug, whatever the configuration or provider. Proven by a unit test and by an integration test that sets `ModelContextProtocol.Server.McpServer` to Trace globally and for the capturing provider, calls a test tool returning a marker, and finds Trace entries from other categories, Debug entries from the SDK, and no marker. With the cap removed the same test fails (the SDK logs the result at Trace). The peek log test does the same for a body and a property value.
+
+### Outcomes (phase 8b)
+
+- **R22, purge part, retired (task 33).** A client that gives up on a `purge` call through the MCP client cancels the tool's token on the server: the service stops between messages and logs what it removed "before it was cancelled". A peek right after finds exactly the messages it did not remove (peek also shows the ones still locked from the stopped batch, which come back when their lock expires, as the UI says). Over the in-process test server the client sees the abort as an `HttpRequestException` or an `OperationCanceledException`; both are accepted.
+- **R22, re-send part, retired (task 35).** A client that gives up on a `resend_dead_letter` call over 60 dead letters cancels the tool's token; the service finishes the message it had started, stops between messages and logs how many it re-sent "cancelled before the rest". Right after, every selected message is in exactly one place (on the queue or still dead-lettered, never both, none lost), the number on the queue equals the logged count, and a second call re-sends the rest at once: the messages received but not processed were released, so nothing is left locked.
+- **R18, retired (task 35).** The message ID tests run on a dedicated queue with a 20-second window (`mcp-resend-ids`). Only one test waits for the window (25 seconds) to prove that keeping the ID after it re-sends with the original ID; the others stay inside it, including the one that proves a kept ID inside the window is reported as `droppedAsDuplicate` while the dead letter stays. The keep-ID check peeks the queue for up to 10 seconds for a message with that ID that was not there before the send. Refusing `newMessageId` false on a topic with duplicate detection reuses the re-send fix's fixture topic `resend-dedup-topic`, because the refusal happens before anything is read or changed.
+
+### Outcomes (phase 8c)
+
+- No new risk. R15 (a third-party client) still waits for the maintainer's real-agent check.
+- A latent bug from before phase 8 surfaced in the full runs of task 37 (6 of 6) and is fixed: after a cancelled purge or re-send, closing the receiver drains its AMQP link, and on the emulator that drain can time out after 10 seconds. The `TimeoutException` came out of `DisposeAsync`, outside the service's handling, so the UI (or an MCP client) got an error instead of "stopped after N". The receiver of a purge or re-send is now closed through a lease that logs a failed close and lets the locks expire; red-first unit tests cover both paths. Peeks are unaffected (they take no receive credit).
+- Found while checking the compose file: `docker compose`, run from the repository root, loads the hand-made environment file by itself, also for `config`. Every compose command in agent runs therefore passes `--env-file /dev/null`; the proposed CLAUDE.md rule is in the 8c report.
+- The container job's MCP step (task 37) was proven locally the way CI runs it, under its own compose project and with generated secrets: off 404; on with a token 200 for initialize and `tools/list` (five tools), 401, 403 for a foreign host and for a foreign origin, 405 for GET. `actionlint` is not installed on the maintainer's machine; the workflow checker passed.
+
+### Outcomes (real-agent check)
+
+- **R15, hit and fixed.** In the maintainer's check, Claude Code rejected `purge` ("data must have required property 'note'") and `peek_messages` ("... 'nextSequenceNumber'") on an empty dead-letter queue; `list_entities` worked only because its call counted. Cause: the generated output schemas list every result field as required (nullable ones typed with `null`), while the SDK's default serializer options (`McpJsonUtilities.DefaultOptions`, `WhenWritingNull`) leave nulls out. The SDK's own client, which all tests used, does not validate `structuredContent` against `outputSchema`. Fix: the tools are registered with the SDK options plus `DefaultIgnoreCondition = Never` (`McpEndpoint.ToolSerializerOptions`), so nulls are written and the text block, which mirrors the JSON, matches. Input and output schemas are byte-for-byte unchanged. `ToolOutputSchemaTests` (queue `mcp-schema`, the emulator's 50th and last entity) checks every tool's result against the schema from `tools/list` with a hand-written walker (`required` at every level, `type`, `$ref`, `items`, `additionalProperties`, `pattern`, `date-time`); it failed 6 of 10 cases before the fix, each on exactly the null fields. The rest of R15 (handshake, headers, token) waited for the maintainer's rerun.
+- **Rerun with the fix, without a token: passed.** Claude Code, registered over HTTP against the local stack, listed the entities and found the two dead letters in `orders-expiring` with reason `TTLExpiredException` and their bodies; re-sent the one whose `order.id` is `A-1` (same message ID, removed from the dead-letter queue); and purged the dead-letter queue (1 removed). No schema errors. R15 is retired for handshake and headers. Still to try with a real agent: the token header and read-only mode showing two tools; both are proven by the integration tests and the container check.
+
+### Outcomes (review before merge)
+
+- **Compose overlay.** `docker-compose.explorer.yaml` published the explorer on every interface while the README snippet bound `127.0.0.1`; with the endpoint on and no token another machine could call tools by sending `Host: localhost`. The overlay now publishes on `127.0.0.1`. The container job and `scripts/check-mcp-endpoint.sh` call `localhost` and are unchanged; not run in this round (no compose runs), checked by reading.
+- **Non-JSON posts, not reproduced, nothing changed.** The suspicion was that a `text/plain` POST from a page on another localhost port (which passes the Origin check and needs no preflight) reaches a tool when no token is set. It does not: the SDK maps the endpoint for `application/json` only, so routing refuses `text/plain`, form and multipart posts before the guard (400 through the status code pages), a POST without a content type fails in the SDK (500, an unhandled-exception log entry that names only the content type), and a preflight gets no CORS grant. Kept as regression tests (`McpEndpoint_never_handles_a_post_that_is_not_json`, `McpEndpoint_grants_no_cross_origin_preflight`); the spec says where a 415 check would go if an upgrade changes this.
+- **Start-up warning.** With the endpoint on and no token the explorer logs one warning naming the setting.
+- **Token comparison.** `FixedTimeEquals` returns at once on a length difference, so the comparison now runs on SHA-256 digests of both sides. No test can show a timing difference; the existing token tests (wrong, longer, shorter, empty) cover the behaviour.
+- **Deeply nested JSON body, reproduced and fixed.** A body nested 60 levels made `peek_messages` end without a reply ("Streamable HTTP POST response completed without a reply"): the body parsed (limit 64) but the result serializer, also limited to 64, nests it further. JSON deeper than 48 levels is now returned as `bodyText`.
+- **Small corrections.** A body that is the JSON literal `null` came back with all three body fields null; it is now `bodyText` "null". `scheduledEnqueueTimeUtc` took "10:30", "12/02/2026" and times without an offset through `DateTimeOffset.TryParse`; it now takes ISO 8601 with `Z` or `+hh:mm` only and names the format. `messageIdMode` is mapped explicitly. The guide now says that `resent` includes `resentOriginalKept`, that purge `complete` is false for a stopped call, that `bodyValue` "null" matches a JSON null, and how `timeToLive` is written.
+- **Re-send and purge outcomes, reproduced with substitutes and fixed.** (1) An error from a later receive or peek threw away the outcomes of messages already re-sent, and the count of a purge; both now stop, return what was done and say they stopped on an error (new `Error` text on `ResendResult` and `PurgeResult`; the tool contracts are unchanged, `note` carries it). An error before anything was done is still thrown. (2) False `notFound`: a selected message that stayed dead-lettered (failed send, dropped duplicate, failed verification) was abandoned at once, came back in the next batch, ended the pass as "came round again", and every later selected message was reported `notFound`. Such messages are now held until the pass ends. (3) `notFound` is reported only after a peek at the sequence number finds nothing; a message still there is `notProcessed` with the reason. The after-empty-receive check uses the same exact peek instead of the first 1000 messages. (4) With a verified kept ID, dead letters are received one at a time, so no lock waits behind another message's 10-second verification. Not covered by a test: the 30-second stall with a message locked by another receiver (the reporting after it is the same code as the tested wrap case), and a real lock expiry on the emulator. Known limit, documented: a kept-ID call that outlasts the lock duration ends when a held message comes round, with the rest `notProcessed`.
+- **Options and the token.** The options record's generated `ToString()` printed the token; it now prints only whether one is set. A token with whitespace at either end passed validation but could never match (header values are trimmed); it now stops the explorer at start-up, naming the setting. `SentMessage` moved to its own file, which gives `OutgoingMessage` its summary back.
+- **Log tests were not vacuous, and now say so.** In the three tool log tests the capture provider does receive Trace entries (from ASP.NET Core categories), Debug and Information entries of `ModelContextProtocol.Server.McpServer` (never below Debug, because of the cap) and the tools' own Information lines. Only the peek test asserted that; all three now assert it through `ShouldHaveCapturedAtTrace`.
+- **Cancel tests no longer race the emulator.** The three tests that stop a purge or re-send midway cancelled on a timer (300 or 400 ms). They now cancel at an exact point: the service logs a Debug line after each purge batch and after each re-sent message, and the test cancels on the thread that writes the first such line; for the MCP tests that thread also waits until the server has seen the request abort (`ClientGivesUp`). The direct purge test now asserts exactly 100 removed and cancelled, instead of accepting a purge that finished.
+- **Re-send confirmation.** Opening it set no busy flag, so a double click read the admin API twice, and it cleared the previous action's result before the dialog opened, so cancelling lost it. It now ignores a second click while reading, disables the buttons meanwhile, and leaves the previous result until the re-send is confirmed.
+- **Unexpected exception while handling one message (found in the review of this round).** The message was taken out of the wanted set before its handling, so an exception outside the handled failures left it with no outcome: building the result threw `KeyNotFoundException`, the earlier outcomes were lost and its lock was not released. It is now reported as failed with a "not known, check the queue" text, released at the end, the pass stops, and the result building has a fallback for a missing outcome. Reproduced with a logger that throws inside the handling.
+
+## Outside this plan
+
+- The release itself (merging the release pull request) and branch protection on `main`: the maintainer's.
+- Issue #3 (`actionlint` in CI) and issue #5 (sample queue with duplicate detection): separate small pull requests. Issue #5 is useful before checkpoint I, because the manual check of success criterion 3 needs such a queue.
+- A stdio transport, OAuth, resources and prompts: out of scope in the spec.
+
+## Order and commits
+
+- One commit per task with the suggested message, made by the control session after review, on `feat/mcp-server`. The maintainer pushes.
+- One pull request for the phase, merged with a merge commit so each tool has its own changelog line. The `feat:` commits make the release 1.1.0.
+
+## Open questions
+
+None.
