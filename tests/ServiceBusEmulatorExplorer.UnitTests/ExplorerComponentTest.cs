@@ -26,6 +26,9 @@ public abstract class ExplorerComponentTest : BunitContext
         Services.AddSingleton(Options.Create(new EmulatorOptions
             { Host = "localhost", AmqpPort = 5672, HttpPort = 5300 }));
         Services.AddSingleton<WriteGuard>();
+        Services.AddScoped<EntityCountState>();
+        Services.AddScoped<BrowserScript>();
+        Services.AddScoped<UiSettings>();
         Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns([]);
         Entities.GetTopicsAsync(Arg.Any<CancellationToken>()).Returns([]);
         Entities.GetNamespaceNameAsync(Arg.Any<CancellationToken>()).Returns("sbemulatorns");

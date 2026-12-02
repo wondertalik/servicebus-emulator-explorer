@@ -127,7 +127,60 @@ public sealed class TopicPageTests : ExplorerComponentTest
         {
             IRenderedComponent<FluentMessageBar> bar = page.FindComponent<FluentMessageBar>();
             bar.Instance.Title.ShouldBe("Topic not found");
-            bar.Find("a[href='']").TextContent.ShouldBe("Back to queues and topics");
+            bar.Find("a[href='topics']").TextContent.ShouldBe("Back to topics");
         });
+    }
+
+    [Fact]
+    public void Subscription_counts_link_to_the_tab_that_lists_them()
+    {
+        EntityAddress all = EntityAddress.ForSubscription("events", "all");
+        Entities.GetSubscriptionsAsync("events", Arg.Any<CancellationToken>())
+            .Returns([new SubscriptionSummary("events", "all", "Active", 3, false, [])]);
+        Messages.CountAsync(all, Arg.Any<CancellationToken>())
+            .Returns(new MessageCounts(new MessageCount(1000, true), MessageCount.Zero, new MessageCount(4, false)));
+
+        IRenderedComponent<Topic> page =
+            Render<Topic>(parameters => parameters.Add(topic => topic.TopicName, "events"));
+
+        page.WaitForAssertion(() =>
+            page.Find("a[href='topics/events/subscriptions/all']").Closest("tr")!.QuerySelectorAll("td a[aria-label]")
+                .Select(link => (link.GetAttribute("href"), link.GetAttribute("aria-label")))
+                .ShouldBe([
+                    ("topics/events/subscriptions/all", "1004+ messages of events/subscriptions/all"),
+                    ("topics/events/subscriptions/all", "1000+ active messages of events/subscriptions/all"),
+                    ("topics/events/subscriptions/all/dead-letter", "4 dead letters of events/subscriptions/all")
+                ]));
+    }
+
+    [Fact]
+    public void Topic_page_has_no_breadcrumb()
+    {
+        IRenderedComponent<Topic> page =
+            Render<Topic>(parameters => parameters.Add(topic => topic.TopicName, "events"));
+
+        page.FindAll(".breadcrumbs").ShouldBeEmpty();
+        page.FindAll("a[href='topics']").ShouldBeEmpty();
+        page.Find("h1").TextContent.ShouldBe("events");
+    }
+
+    [Fact]
+    public async Task Refresh_is_an_icon_button_disabled_while_loading_that_reads_the_subscriptions_again()
+    {
+        TaskCompletionSource<MessageCounts> counting = new();
+        Entities.GetSubscriptionsAsync("events", Arg.Any<CancellationToken>())
+            .Returns([new SubscriptionSummary("events", "all", "Active", 10, false, [])]);
+        Messages.CountAsync(Arg.Any<EntityAddress>(), Arg.Any<CancellationToken>()).Returns(counting.Task);
+        IRenderedComponent<Topic> page =
+            Render<Topic>(parameters => parameters.Add(topic => topic.TopicName, "events"));
+        page.WaitForAssertion(() => RefreshButton.Find(page).Instance.Disabled.ShouldBeTrue());
+
+        RefreshButton.ShouldBeAnIconButtonNamedRefresh(RefreshButton.Find(page));
+        counting.SetResult(new MessageCounts(MessageCount.Zero, MessageCount.Zero, MessageCount.Zero));
+        page.WaitForAssertion(() => RefreshButton.Find(page).Instance.Disabled.ShouldBeFalse());
+        IRenderedComponent<FluentButton> refresh = RefreshButton.Find(page);
+        await page.InvokeAsync(() => refresh.Instance.OnClick.InvokeAsync());
+
+        await Entities.Received(2).GetSubscriptionsAsync("events", Arg.Any<CancellationToken>());
     }
 }

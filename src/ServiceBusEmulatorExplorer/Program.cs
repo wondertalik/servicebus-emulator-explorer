@@ -22,6 +22,9 @@ builder.Services.AddEmulatorClients();
 builder.Services.AddSingleton<IEntityService, EntityService>();
 builder.Services.AddSingleton<WriteGuard>();
 builder.Services.AddSingleton<IMessageService, MessageService>();
+builder.Services.AddScoped<EntityCountState>();
+builder.Services.AddScoped<BrowserScript>();
+builder.Services.AddScoped<UiSettings>();
 builder.Services.AddExplorerHealthChecks();
 builder.Services.AddExplorerMcp();
 

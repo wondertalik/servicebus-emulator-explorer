@@ -8,13 +8,12 @@
 
 <PageTitle>@TopicName</PageTitle>
 
-<p><a href="">Queues and topics</a> / topics</p>
 <h1>@TopicName</h1>
 
 @if (_notFound)
 {
     <FluentMessageBar Intent="MessageBarIntent.Warning" Title="Topic not found" AllowDismiss="false">
-        The emulator has no topic named &quot;@TopicName&quot;. <a href="">Back to queues and topics</a>
+        The emulator has no topic named &quot;@TopicName&quot;. <a href="@Hrefs.Topics">Back to topics</a>
     </FluentMessageBar>
 }
 else
@@ -22,7 +21,9 @@ else
     <EntityPropertiesSection Properties="_properties" Error="_propertiesError"/>
 
     <div class="toolbar">
-        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="RefreshAsync" Disabled="_loading">Refresh</FluentButton>
+        <FluentButton Class="refresh-button" Appearance="ButtonAppearance.Subtle" OnClick="RefreshAsync"
+                      Disabled="_loading" IconStart="@(new Icons.Regular.Size20.ArrowClockwise())" IconOnly="true"
+                      Title="Refresh" aria-label="Refresh"/>
         <AutoRefresh OnRefresh="RefreshAsync"/>
         @if (!Guard.ReadOnly)
         {
@@ -47,17 +48,17 @@ else
                 <EmptyContent>@(_loaded ? "This topic has no subscriptions." : "Loading…")</EmptyContent>
                 <ChildContent>
                     <TemplateColumn Title="Name" SortBy="SubscriptionSorts.Name" IsDefaultSortColumn="true" Class="name-cell">
-                        <a href="@ExplorerHref(context.Subscription)" title="@context.Subscription.Name">@context.Subscription.Name</a>
+                        <a href="@Hrefs.Subscription(context.Subscription.TopicName, context.Subscription.Name)" title="@context.Subscription.Name">@context.Subscription.Name</a>
                     </TemplateColumn>
                     <PropertyColumn Title="Status" Property="@(row => row.Subscription.Status)" Sortable="true"/>
                     <TemplateColumn Title="Total" SortBy="SubscriptionSorts.Total" Align="DataGridCellAlignment.End">
-                        @Display(context.Counts?.Total)
+                        <CountLink Count="@context.Counts?.Total" Entity="@context.Subscription.Address" What="message"/>
                     </TemplateColumn>
                     <TemplateColumn Title="Active" SortBy="SubscriptionSorts.Active" Align="DataGridCellAlignment.End">
-                        @Display(context.Counts?.Active)
+                        <CountLink Count="@context.Counts?.Active" Entity="@context.Subscription.Address" What="active message"/>
                     </TemplateColumn>
                     <TemplateColumn Title="Dead-letter" SortBy="SubscriptionSorts.DeadLetter" Align="DataGridCellAlignment.End">
-                        @Display(context.Counts?.DeadLetter)
+                        <CountLink Count="@context.Counts?.DeadLetter" Entity="@context.Subscription.Address" DeadLetter="true" What="dead letter"/>
                     </TemplateColumn>
                     <PropertyColumn Title="Max delivery count" Property="@(row => row.Subscription.MaxDeliveryCount)"
                                     Sortable="true" Align="DataGridCellAlignment.End"/>
@@ -283,16 +284,6 @@ else
                 StateHasChanged();
             }
         }
-    }
-
-    private static string ExplorerHref(SubscriptionSummary subscription)
-    {
-        return $"topics/{Uri.EscapeDataString(subscription.TopicName)}/subscriptions/{Uri.EscapeDataString(subscription.Name)}";
-    }
-
-    private static string Display(MessageCount? count)
-    {
-        return count?.ToString() ?? "…";
     }
 
     private sealed record SubscriptionRow(SubscriptionSummary Subscription, MessageCounts? Counts);

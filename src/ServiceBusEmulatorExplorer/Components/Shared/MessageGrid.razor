@@ -1,6 +1,7 @@
 @using System.Globalization
 @implements IDisposable
 @inject IMessageService Messages
+@inject UiSettings Settings
 @inject ILogger<MessageGrid> Logger
 @inject IOptions<EmulatorOptions> EmulatorSettings
 
@@ -14,8 +15,10 @@
     <FluentButton OnClick="PeekFromSequenceAsync" Disabled="@(_loading || !TryParseSequence(out _))">
         Peek from sequence number
     </FluentButton>
-    <FluentSelect TOption="int" TValue="int" Items="PageSizes" @bind-Value="_pageSize" OptionText="@(size => size.ToString())"
-                  OptionValue="@(size => size)" Label="Page size" LabelPosition="LabelPosition.Before"/>
+    <FluentSelect TOption="int" TValue="int" Items="PageSizes" Value="_pageSize" ValueChanged="ChangePageSizeAsync"
+                  OptionText="@(size => size.ToString())"
+                  OptionValue="@(size => size)" Label="Page size" LabelPosition="LabelPosition.Before"
+                  Disabled="_loading"/>
     @if (_loading)
     {
         <FluentSpinner AriaLabel="Peeking"/>
@@ -56,9 +59,8 @@ else
                 </TemplateColumn>
                 <PropertyColumn Title="Message ID" Property="@(message => message.MessageId)"/>
                 <TemplateColumn Title="Enqueued">
-                    <span title="@($"{context.EnqueuedTime.UtcDateTime:yyyy-MM-dd HH:mm:ss.fff} UTC")">
-                        @context.EnqueuedTime.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
-                    </span>
+                    @{ var enqueued = TimeText.Format(context.EnqueuedTime, Settings); }
+                    <span title="@enqueued.Hover">@enqueued.Shown</span>
                 </TemplateColumn>
                 <PropertyColumn Title="Delivery count" Property="@(message => message.DeliveryCount)" Align="DataGridCellAlignment.End"/>
                 <PropertyColumn Title="State" Property="@(message => message.State)"/>
@@ -70,7 +72,7 @@ else
 }
 
 @code {
-    private static readonly int[] PageSizes = [10, 25, 50, 100];
+    private static readonly IReadOnlyList<int> PageSizes = [10, 25, 50, 100];
     private readonly HashSet<long> _checked = [];
     private readonly CancellationTokenSource _disposed = new();
     private IReadOnlyList<MessageSummary> _messages = [];
@@ -131,16 +133,28 @@ else
         await LoadAsync(null, true);
     }
 
+    protected override void OnInitialized()
+    {
+        Settings.Changed += OnSettingsChanged;
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
+            await Settings.LoadAsync();
             await LoadAsync(null, fromStart: true);
         }
     }
 
+    private void OnSettingsChanged()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
     public void Dispose()
     {
+        Settings.Changed -= OnSettingsChanged;
         _disposed.Cancel();
         _disposed.Dispose();
     }
@@ -162,6 +176,15 @@ else
     private Task PeekFromStartAsync()
     {
         return LoadAsync(null, fromStart: true);
+    }
+
+    /// <summary>
+    /// A new page size applies at once, as a peek from the start.
+    /// </summary>
+    private Task ChangePageSizeAsync(int pageSize)
+    {
+        _pageSize = pageSize;
+        return PeekFromStartAsync();
     }
 
     private Task PeekNextAsync()

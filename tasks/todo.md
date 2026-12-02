@@ -504,3 +504,155 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
 - [ ] CI green on the pull request, including the MCP step
 - [ ] Maintainer: merge the pull request with a merge commit, then the release pull request for 1.1.0
 - [ ] `docker pull ghcr.io/wondertalik/servicebus-emulator-explorer:1.1.0`, and the README registration command works against it
+
+## Phase 9: Navigation, links and settings (release 1.2.0)
+
+Spec: "Phase 9: Navigation, links and settings (release 1.2.0)" in `spec.md`. Plan: "Implementation Plan: Phase 9" in `plan.md`.
+
+Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a fresh clone with `CI=true` a locked restore, a Release build with 0 warnings and the affected tests green. `Unit` and `Integration` stand for the two test projects. "Browser check" means: run the explorer against the local stack, look, and write the result under the plan's outcomes.
+
+### Phase 9a: Bar and list pages
+
+- [x] **Task 38: Queues and Topics as pages, with the navigation bar**
+  - Acceptance:
+    - `/` and `/queues` show the queues list, `/topics` the topics list; the Queues/Topics tab strip is gone. The Topics page does not count queues.
+    - The bar shows logo, product name, Home, Queues, Topics, and on the right the connection badge. Logo, name and Home link to `/`. All are `<a href>`.
+    - The item for the current area is marked (`aria-current="page"`): Queues on `/`, `/queues` and a queue's explorer; Topics on `/topics`, a topic and a subscription's explorer.
+    - Breadcrumbs on the topic and explorer pages link to `/queues` or `/topics` instead of "Queues and topics". Every 1.1.0 URL still works.
+  - Verify: `dotnet test --filter "FullyQualifiedName~QueuesPage|FullyQualifiedName~TopicsPage|FullyQualifiedName~NavBar"` (bUnit: lists, links, current marker per route); Integration: `/`, `/queues`, `/topics`, a queue, a topic and a subscription URL answer 200. Every assertion of the old `NamespacePageTests` is moved or its removal explained (R29).
+  - Files: `Components/Pages/Queues.razor`, `Topics.razor` (from `Namespace.razor`, deleted), `Components/Layout/NavBar.razor`, `MainLayout.razor`, `Pages/Topic.razor`, `Pages/Explorer.razor` (breadcrumbs), `wwwroot/app.css`, `Unit/Pages/QueuesPageTests.cs`, `TopicsPageTests.cs`, `Unit/Layout/NavBarTests.cs`, `Integration/AppStartsTests.cs`
+  - Depends: none. Size: M.
+  - Commit: `feat: navigation bar with queues and topics as pages`
+
+- [x] **Task 39: Entity counts in the bar**
+  - Acceptance:
+    - The bar reads "Queues (41)" and "Topics (4)". The numbers come from the admin API, never from peeking.
+    - They are read once when the app opens on any page, and updated by every load, Refresh and auto-refresh of a list page, without a second admin call for the same data.
+    - Unknown or unreachable: the labels read "Queues" and "Topics" without a number, and no error is shown in the bar.
+  - Verify: `dotnet test --filter "FullyQualifiedName~NavBar|FullyQualifiedName~EntityCountState"` (bUnit: with counts, without, after a page refresh, emulator failing; a list page load makes one `GetQueuesAsync` call, not two).
+  - Files: `Services/EntityCountState.cs`, `Program.cs` (registration), `Components/Layout/NavBar.razor`, `Pages/Queues.razor`, `Pages/Topics.razor`, `Unit/Layout/NavBarTests.cs`, `Unit/Services/EntityCountStateTests.cs`
+  - Depends: 38. Size: S.
+  - Commit: `feat: queue and topic counts in the navigation bar`
+
+- [x] **Task 40: Compact list pages and the filter in the URL**
+  - Acceptance:
+    - The two list pages have no visible heading; a visually hidden `h1` stays for focus and screen readers (R27). Browser titles are "Queues" and "Topics".
+    - One toolbar row above the grid: filter, Refresh, auto-refresh, spinner, and the namespace name as secondary text at the end (left out when it cannot be read).
+    - `?filter=` holds the name filter: typing updates the address without a history entry; opening a URL with it applies it; an empty filter removes the parameter.
+    - The grid's column header stays visible while the list scrolls, or R28's fallback is recorded.
+  - Verify: `dotnet test --filter "FullyQualifiedName~QueuesPage|FullyQualifiedName~TopicsPage"` (bUnit: hidden heading, toolbar order, filter from the URL and to the URL). Browser check at 1440x900: first queue row at most 120 px from the top; bar in one row at 1024 px; sticky header.
+  - Files: `Pages/Queues.razor`, `Pages/Topics.razor`, `wwwroot/app.css`, the two page test classes, `tasks/plan.md` (outcomes)
+  - Depends: 38. Size: M.
+  - Commit: `feat: compact list pages with the filter in the url`
+
+#### Checkpoint K
+- [ ] Tests green from a fresh clone; inspection clean; the old URLs answer 200
+- [ ] The 120 px and 1024 px measures are recorded in the plan
+- [ ] Maintainer looks at the bar and both lists, light and dark
+
+### Phase 9b: URLs and count links
+
+- [x] **Task 41: The explorer's tab in the path**
+  - Acceptance:
+    - `/queues/{queue}/dead-letter` and `/topics/{topic}/subscriptions/{subscription}/dead-letter` open the Dead-letter tab; the URLs without the suffix open Messages.
+    - Switching the tab changes the address and adds a history entry; Back and Forward switch the tab. Both grids keep their loaded page and checked messages across a tab switch (R23, or its fallback agreed with the maintainer).
+    - Entity names with a slash, the name `dead-letter` and a name ending in `/dead-letter` reach the right entity and tab (R24).
+    - Any other last segment is the not-found page.
+  - Verify: spike result for R23 written in the plan before the rest; `dotnet test --filter "FullyQualifiedName~ExplorerPage|FullyQualifiedName~ExplorerRoute"` (bUnit: tab from the route, tab switch navigates, state kept; route tests for the R24 names); Integration: the four explorer URLs answer 200. Browser check: Back and Forward.
+  - Files: `Pages/Explorer.razor`, `Unit/Pages/ExplorerPageTests.cs`, `Unit/Pages/ExplorerRouteTests.cs`, `Integration/AppStartsTests.cs`, `tasks/plan.md` (outcomes)
+  - Depends: 38 (breadcrumbs). Size: M.
+  - Commit: `feat: the dead-letter tab has its own url`
+
+- [x] **Task 42: The open message in the URL**
+  - Acceptance:
+    - Opening a message adds `?message={sequenceNumber}`; closing it removes the parameter; neither adds a history entry. Switching the tab drops the parameter.
+    - Opening a URL with `message` shows the tab and the detail panel of that message, also when it is not on the first peeked page.
+    - A message that is not in that sub-queue shows the tab with "Message {n} is no longer here"; a value that is not a number is ignored.
+    - Only the sequence number goes into the URL, never content.
+  - Verify: `dotnet test --filter "FullyQualifiedName~ExplorerPage|FullyQualifiedName~MessageDetailPanel"` (bUnit: select, close, deep link, missing message, bad value, tab switch). Browser check: a copied dead-letter URL with a message opens the same view in a new browser tab.
+  - Files: `Pages/Explorer.razor`, `Shared/MessageDetailPanel.razor` (the note's text), `Unit/Pages/ExplorerPageTests.cs`, `Unit/Shared/MessageDetailPanelTests.cs`
+  - Depends: 41. Size: S.
+  - Commit: `feat: an open message can be linked`
+
+- [x] **Task 43: Count links**
+  - Acceptance:
+    - Queues list: Total, Active and Scheduled link to the queue's Messages tab, Dead-letter to its Dead-letter tab. Topic page: Total and Active to the subscription's Messages tab, Dead-letter to its Dead-letter tab.
+    - 0 and a count still loading are plain text; a capped count (`1000+`) is a link. Sorting by a count column still works.
+    - Each link has an accessible name that says where it goes, for example "3 dead letters of orders".
+  - Verify: `dotnet test --filter "FullyQualifiedName~CountLink|FullyQualifiedName~QueuesPage|FullyQualifiedName~TopicPage"` (bUnit: targets, plain zero, capped, accessible name, escaped names). Browser check: one click from the list to a queue's dead letters; Cmd-click opens a new tab.
+  - Files: `Components/Shared/CountLink.razor`, `Pages/Queues.razor`, `Pages/Topic.razor`, `Unit/Shared/CountLinkTests.cs`, the two page test classes
+  - Depends: 41. Size: S.
+  - Commit: `feat: message counts link to their messages`
+
+#### Checkpoint L
+- [ ] The seven URLs of the spec's table open the view they name
+- [ ] Back, Forward, shared link and new-tab checks recorded
+- [ ] R23 and R24 recorded
+- [ ] Maintainer review
+
+### Phase 9c: Settings and copy
+
+- [x] **Task 44: Settings panel with the theme**
+  - Acceptance:
+    - A Settings button at the right of the bar opens a panel; it closes with its close button, Escape and a click outside.
+    - Theme: System (default), Light, Dark, applied at once and kept across a reload. System follows the operating system. How the library stores it is recorded (R26); if it does not use the `explorer.` prefix, the spec line is corrected in this task.
+    - Reloading with Dark chosen on a light system shows no light flash.
+    - `wwwroot/explorer.js` and the scoped `UiSettings` service exist, with local storage read and write that fall back to defaults on unknown or damaged values and when storage is blocked.
+  - Verify: `dotnet test --filter "FullyQualifiedName~SettingsPanel|FullyQualifiedName~UiSettings"` (bUnit with a fake script runtime: defaults, change, damaged value, storage throwing). Browser check: the three themes, reload, restart of the explorer, no flash.
+  - Files: `wwwroot/explorer.js`, `Services/UiSettings.cs`, `Program.cs`, `Components/Layout/SettingsPanel.razor`, `NavBar.razor`, `Components/App.razor` (pre-paint), `wwwroot/app.css`, `Unit/Layout/SettingsPanelTests.cs`, `Unit/Services/UiSettingsTests.cs`, `tasks/spec.md` only for the storage-key line
+  - Depends: 38. Size: M.
+  - Commit: `feat: settings panel with system, light and dark theme`
+
+- [x] **Task 45: Time shown as local or UTC**
+  - Acceptance:
+    - Setting "Time": Local (default) or UTC, applied at once to every time the UI shows: the grid's enqueued time, the detail panel's times, entity properties and action results. The other form is the hover text.
+    - Local is the browser's time zone, also when the explorer runs in the container (R25, or its recorded fallback).
+    - One helper formats every time; no component calls `ToLocalTime` any more.
+  - Verify: `dotnet test --filter "FullyQualifiedName~TimeText|FullyQualifiedName~MessageGrid|FullyQualifiedName~MessageDetailPanel"` (unit: a fixed instant in two zones and across a daylight-saving change; bUnit: the setting switches what is shown). Container check: the image resolves the browser's zone, result recorded.
+  - Files: `Services/TimeText.cs`, `Services/UiSettings.cs`, `wwwroot/explorer.js`, `Shared/MessageGrid.razor`, `Shared/MessageDetailPanel.razor`, `Shared/EntityPropertiesSection.razor`, `Shared/SendDialog.razor`, `Layout/SettingsPanel.razor`, `Unit/Services/TimeTextTests.cs`, grid and panel tests
+  - Depends: 44. Size: M.
+  - Commit: `feat: times in the browser's time zone or utc`
+
+- [x] **Task 46: Default page size** (removed afterwards by the maintainer's decision: no page-size setting; a grid starts at 25 and its Page size selector peeks from the start at once; see "Outcomes (Home, breadcrumbs and page size)" in plan.md)
+  - Acceptance:
+    - Setting "Default page size": 10, 25 (default), 50, 100. A newly opened explorer starts with it on both tabs.
+    - Changing the selector on a page does not change the setting; changing the setting does not reload a grid that is already shown.
+  - Verify: `dotnet test --filter "FullyQualifiedName~MessageGrid|FullyQualifiedName~SettingsPanel"` (bUnit: the first peek uses the setting; a damaged stored value gives 25).
+  - Files: `Shared/MessageGrid.razor`, `Services/UiSettings.cs`, `Layout/SettingsPanel.razor`, `Unit/Shared/MessageGridTests.cs`, `Unit/Layout/SettingsPanelTests.cs`
+  - Depends: 44. Size: S.
+  - Commit: `feat: default page size setting`
+
+- [x] **Task 47: Copy the message body**
+  - Acceptance:
+    - A Copy button next to the body copies the whole body, also when the display is truncated: pretty-printed JSON, text, or base64 of the bytes for a body that is not valid UTF-8 (the button then reads "Copy as base64"). An empty body has no button.
+    - "Copied" shows for about two seconds; when the browser refuses, "Copy is not available on this address" shows and nothing else happens.
+    - No body text in a log line or exception message at any level, proven by a Trace-level log test.
+    - A 256 KB body copies (R30, or its recorded cap).
+  - Verify: `dotnet test --filter "FullyQualifiedName~MessageDetailPanel"` (bUnit with a fake script runtime: the three kinds, truncated display, refusal, log test). Browser check on `localhost`: paste the three kinds; the 256 KB body.
+  - Files: `Shared/MessageDetailPanel.razor`, `wwwroot/explorer.js`, `wwwroot/app.css`, `Unit/Shared/MessageDetailPanelTests.cs`
+  - Depends: 44. Size: S.
+  - Commit: `feat: copy button for the message body`
+
+#### Checkpoint M
+- [ ] Settings survive a reload and a restart; no theme flash
+- [ ] Copy checked for JSON, text and binary; R25, R26 and R30 recorded
+- [ ] Read-only mode and the MCP tests unchanged and green
+- [ ] Maintainer review
+
+### Phase 9d: Documentation
+
+- [x] **Task 48: README, screenshots and spec structure**
+  - Acceptance:
+    - README "What you see" describes the bar, the URLs, count links, settings and copy; the screenshots are retaken (light theme, 1440x900, sample entities and invented data only).
+    - `tasks/spec.md`: the Project Structure tree and the Layout, F1 and F3 sections say what phase 9 changed, in one line each with a pointer to the phase 9 section.
+    - Nothing in the changed files names another repository, a company, a host or a real person.
+  - Verify: links in the README resolve; the screenshots show the current UI; `scripts/config-guard/check-config-secrets.sh` clean; the full suite green.
+  - Files: `README.md`, `docs/images/*`, `tasks/spec.md`
+  - Depends: 38 to 47. Size: S.
+  - Commit: `docs: readme and screenshots for the navigation bar, links and settings`
+
+#### Checkpoint N: release 1.2.0
+- [ ] All five success criteria of phase 9 pass
+- [ ] CI green on the pull request
+- [ ] Maintainer: merge the pull request, then the release pull request for 1.2.0
+- [ ] `docker pull ghcr.io/wondertalik/servicebus-emulator-explorer:1.2.0` shows the new bar

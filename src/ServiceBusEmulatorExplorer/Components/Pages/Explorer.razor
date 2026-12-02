@@ -1,6 +1,10 @@
 @page "/queues/{QueueName}"
+@page "/queues/{QueueName}/dead-letter"
 @page "/topics/{TopicName}/subscriptions/{SubscriptionName}"
+@page "/topics/{TopicName}/subscriptions/{SubscriptionName}/dead-letter"
 @implements IDisposable
+@using System.Globalization
+@inject NavigationManager Navigation
 @inject IMessageService Messages
 @inject IEntityService Entities
 @inject WriteGuard Guard
@@ -9,19 +13,11 @@
 
 <PageTitle>@Entity</PageTitle>
 
-<p>
-    <a href="">Queues and topics</a>
-    @if (TopicName is not null)
-    {
-        <span> / </span>
-        <a href="@($"topics/{Uri.EscapeDataString(TopicName)}")">@TopicName</a>
-        <span> / subscriptions</span>
-    }
-    else
-    {
-        <span> / queues</span>
-    }
-</p>
+@* The bar leads back to the lists; only a subscription needs a way to its topic. *@
+@if (TopicName is not null)
+{
+    <a class="parent-topic" href="@Hrefs.Topic(TopicName)">Topic @TopicName</a>
+}
 <h1>@(SubscriptionName ?? QueueName)</h1>
 
 <EntityPropertiesSection Properties="_properties" Error="_propertiesError"/>
@@ -60,9 +56,9 @@
     <ErrorBar Title="The action failed" Error="_actionError"/>
 }
 
-<div class="explorer-layout @(_selected is null ? "" : "with-detail")">
+<div class="explorer-layout @(Selected is null ? "" : "with-detail")">
     <div class="explorer-messages">
-        <FluentTabs @bind-ActiveTabId="_activeTab">
+        <FluentTabs ActiveTabId="@ActiveTab" ActiveTabIdChanged="SwitchTab">
             <FluentTab Id="tab-messages" Header="@($"Messages ({Display(_counts is null ? null : MainCount(_counts))})")">
                 <MessageGrid @key="@($"{Entity}-main")" @ref="_mainGrid" Entity="Entity" SubQueue="SubQueueKind.Main"
                              Selected="@SelectedIn(SubQueueKind.Main)"
@@ -80,7 +76,7 @@
         </FluentTabs>
     </div>
 
-    @if (_selected is { } selected)
+    @if (Selected is { } selected)
     {
         <MessageDetailPanel Entity="Entity" SubQueue="selected.SubQueue" SequenceNumber="selected.SequenceNumber"
                             EntityDefaultTimeToLive="_properties?.DefaultMessageTimeToLive" OnClose="CloseDetail"/>
@@ -155,8 +151,6 @@
     private MessageCounts? _counts;
     private EmulatorError? _countError;
     private bool _counting;
-    private string? _activeTab = "tab-messages";
-    private (SubQueueKind SubQueue, long SequenceNumber)? _selected;
     private MessageGrid? _mainGrid;
     private MessageGrid? _deadLetterGrid;
     private IReadOnlyCollection<long> _checked = [];
@@ -180,6 +174,24 @@
 
     [Parameter] public string? SubscriptionName { get; set; }
 
+    /// <summary>
+    /// Whether the address names the Dead-letter tab; the tab always follows the address.
+    /// </summary>
+    public bool DeadLetterTab { get; private set; }
+
+    private string ActiveTab => DeadLetterTab ? "tab-dead-letter" : "tab-messages";
+
+    /// <summary>
+    /// Sequence number of the open message, on the tab the path names; only the number is ever in the address.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "message")]
+    public string? Message { get; set; }
+
+    private (SubQueueKind SubQueue, long SequenceNumber)? Selected =>
+        long.TryParse(Message, NumberStyles.None, CultureInfo.InvariantCulture, out long sequenceNumber)
+            ? (DeadLetterTab ? SubQueueKind.DeadLetter : SubQueueKind.Main, sequenceNumber)
+            : null;
+
     private EntityAddress Entity => TopicName is not null && SubscriptionName is not null
         ? EntityAddress.ForSubscription(TopicName, SubscriptionName)
         : EntityAddress.ForQueue(QueueName ?? "");
@@ -192,8 +204,15 @@
         ? SendTarget.Topic(TopicName)
         : SendTarget.Queue(QueueName ?? "");
 
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
     protected override async Task OnParametersSetAsync()
     {
+        DeadLetterTab = AddressTab() ?? DeadLetterTab;
+
         // Blazor reuses this page when only the entity in the route changes: forget the previous one.
         if (Entity == _shownEntity)
         {
@@ -207,8 +226,6 @@
         _counts = null;
         _countError = null;
         _counting = false;
-        _selected = null;
-        _activeTab = "tab-messages";
         _checked = [];
         _requiresSession = null;
         _properties = null;
@@ -462,8 +479,47 @@
         return outcome.NewMessageId is { } newId ? $"re-sent as {newId}" : "re-sent";
     }
 
+    /// <summary>
+    /// Back and Forward between the two tabs change no route parameter, so the page hears of them only here.
+    /// </summary>
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        // An address that is not this entity's means the page is being left: keep the tab as it is.
+        if (Hrefs.TabOf(Navigation.ToBaseRelativePath(args.Location), Entity) is { } deadLetter &&
+            deadLetter != DeadLetterTab)
+        {
+            DeadLetterTab = deadLetter;
+            InvokeAsync(StateHasChanged);
+        }
+    }
+
+    /// <summary>
+    /// A tab switch is a navigation with its own history entry, so Back returns to the previous tab.
+    /// </summary>
+    private void SwitchTab(string? tabId)
+    {
+        // While the page is torn down the tabs report changes; the address has moved on, so they are ignored.
+        bool deadLetter = tabId == "tab-dead-letter";
+        if (deadLetter == DeadLetterTab || AddressTab() is null)
+        {
+            return;
+        }
+
+        DeadLetterTab = deadLetter;
+        Navigation.NavigateTo(Hrefs.Explorer(Entity, deadLetter));
+    }
+
+    /// <summary>
+    /// The tab the current address names on this entity; null once the address belongs to another page.
+    /// </summary>
+    private bool? AddressTab()
+    {
+        return Hrefs.TabOf(Navigation.ToBaseRelativePath(Navigation.Uri), Entity);
+    }
+
     public void Dispose()
     {
+        Navigation.LocationChanged -= OnLocationChanged;
         _entityWork.Cancel();
         _entityWork.Dispose();
         _disposed.Cancel();
@@ -510,17 +566,26 @@
 
     private void Select(SubQueueKind subQueue, MessageSummary message)
     {
-        _selected = (subQueue, message.SequenceNumber);
+        // The grids of both tabs are rendered, but only the shown tab's grid can be clicked.
+        if (subQueue == SubQueueKind.DeadLetter == DeadLetterTab && AddressTab() is not null)
+        {
+            Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("message", message.SequenceNumber), replace: true);
+        }
     }
 
     private void CloseDetail()
     {
-        _selected = null;
+        if (AddressTab() is null)
+        {
+            return;
+        }
+
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("message", (string?)null), replace: true);
     }
 
     private long? SelectedIn(SubQueueKind subQueue)
     {
-        return _selected is { } selected && selected.SubQueue == subQueue ? selected.SequenceNumber : null;
+        return Selected is { } selected && selected.SubQueue == subQueue ? selected.SequenceNumber : null;
     }
 
     private static MessageCount MainCount(MessageCounts counts)

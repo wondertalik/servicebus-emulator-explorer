@@ -1,0 +1,76 @@
+@implements IDisposable
+@inject NavigationManager Navigation
+@inject IEntityService Entities
+@inject ILogger<ListToolbar> Logger
+
+<div class="toolbar">
+    <FluentTextInput Class="filter-input" Value="@Filter" ValueChanged="FilterChanged" Immediate="true"
+                     Placeholder="Filter by name" AriaLabel="Filter by name"/>
+    <FluentButton Class="refresh-button" Appearance="ButtonAppearance.Subtle" OnClick="@(() => OnRefresh())"
+                  Disabled="Loading" IconStart="@(new Icons.Regular.Size20.ArrowClockwise())" IconOnly="true"
+                  Title="Refresh" aria-label="Refresh"/>
+    <AutoRefresh OnRefresh="OnRefresh"/>
+    @if (Loading)
+    {
+        <FluentSpinner AriaLabel="Loading"/>
+    }
+    @if (_namespaceName is not null)
+    {
+        <span class="namespace-name">Namespace @_namespaceName</span>
+    }
+</div>
+
+@code {
+    private readonly CancellationTokenSource _disposed = new();
+    private string? _namespaceName;
+
+    /// <summary>
+    /// The name filter as the address holds it.
+    /// </summary>
+    [Parameter]
+    public string? Filter { get; set; }
+
+    [Parameter] [EditorRequired] public required Func<Task> OnRefresh { get; set; }
+
+    [Parameter] public bool Loading { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadNamespaceNameAsync();
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+
+    /// <summary>
+    /// Typing replaces the current history entry, so Back leaves the list instead of undoing keystrokes.
+    /// </summary>
+    private void FilterChanged(string? filter)
+    {
+        string? value = string.IsNullOrEmpty(filter) ? null : filter;
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("filter", value), replace: true);
+    }
+
+    /// <summary>
+    /// The namespace name is secondary: when it cannot be read the toolbar simply does not show it.
+    /// </summary>
+    private async Task LoadNamespaceNameAsync()
+    {
+        try
+        {
+            _namespaceName = await Entities.GetNamespaceNameAsync(_disposed.Token);
+            StateHasChanged();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Logger.LogDebug(exception, "Reading the namespace name failed");
+        }
+    }
+
+}

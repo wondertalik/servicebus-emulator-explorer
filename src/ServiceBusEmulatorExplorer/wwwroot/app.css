@@ -2,21 +2,68 @@ h1:focus {
     outline: none;
 }
 
-.app-title {
-    font-weight: 600;
-    margin-inline-start: 0.5rem;
-    color: inherit;
-    text-decoration: none;
+.nav-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
 }
 
-.app-title:hover {
-    text-decoration: underline;
+.nav-bar a {
+    padding: 0.25rem 0.625rem;
+    border-radius: 4px;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+/* The links keep the bar's text colour in every state; only the background shows hover and focus. */
+.nav-bar a:is(:link, :visited, :hover, :focus, :active) {
+    color: inherit;
+}
+
+.nav-bar a:hover,
+.nav-bar a:focus-visible {
+    background: rgba(255, 255, 255, 0.14);
+}
+
+.nav-bar a[aria-current="page"] {
+    font-weight: 600;
+    box-shadow: inset 0 -2px 0 currentColor;
+}
+
+.nav-bar a.app-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-inline-end: 0.75rem;
+    font-weight: 600;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
 }
 
 .namespace-name {
-    margin-block: -0.5rem 0.5rem;
+    margin-inline-start: auto;
     color: var(--colorNeutralForeground3, #616161);
     font-size: 0.875rem;
+}
+
+/* The content area is the scroll container, so the column header sticks to its top while the list scrolls.
+   The container has no top padding, so no row shows between the bar and the header. */
+.list-grid .fluent-data-grid th[cell-type="columnheader"] {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--colorNeutralBackground1, #ffffff);
 }
 
 .fluent-data-grid td.name-cell {
@@ -36,7 +83,13 @@ h1:focus {
     }
 
 .fluent-layout-item[area="content"] {
-    padding: 1rem 1.5rem;
+    padding: 0 1.5rem 1rem;
+}
+
+@media (max-width: 1100px) {
+    .fluent-layout-item[area="content"] {
+        padding-inline: 1rem;
+    }
 }
 
 .toolbar {
@@ -44,7 +97,29 @@ h1:focus {
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
-    margin-block: 0.5rem 1rem;
+    margin-block: 0;
+}
+
+/* The name filter: 24rem on a wide window, narrower with the window, so the toolbar stays one row at 1024 px. */
+.toolbar .filter-input {
+    width: clamp(12rem, 30vw, 24rem);
+}
+
+.toolbar .filter-input fluent-text-input {
+    width: 100%;
+}
+
+/* Below 1024 px the queues grid keeps readable columns and the content area scrolls sideways; it stays the one
+   scroll container, so the column header still sticks under the bar. The toolbar stays in view meanwhile. */
+@media (max-width: 1023.98px) {
+    .queue-grid .fluent-data-grid {
+        min-width: 65rem;
+    }
+
+    .fluent-layout-item[area="content"] .toolbar {
+        position: sticky;
+        left: 0;
+    }
 }
 
 .rules {
@@ -64,8 +139,26 @@ h1:focus {
 }
 
 .connection-badge {
-    margin-inline-end: 1rem;
+    margin-inline-end: 0.5rem;
     cursor: help;
+}
+
+.settings-button {
+    color: inherit;
+}
+
+/* One setting per row; the radios sit closer than Fluent's form spacing, as in a short list. */
+.setting {
+    display: grid;
+    margin-block: 0 1.25rem;
+}
+
+.setting fluent-radio-group {
+    gap: 0;
+}
+
+.setting fluent-radio-group > fluent-field {
+    margin-block: 0.25rem;
 }
 
 .explorer-layout {
@@ -98,7 +191,9 @@ h1:focus {
     cursor: pointer;
 }
 
-h2 {
+/* Fluent's reboot styles load after this file and zero heading top margins, so a section heading in the content
+   needs the scoped rule; the detail panel and the dialogs keep their own heading spacing. */
+.fluent-layout-item[area="content"] h2:not(.message-detail h2, .dialog h2) {
     margin-block-start: 1.5rem;
 }
 
@@ -279,4 +374,35 @@ h2 {
     margin-block: 0 0.75rem;
     color: var(--colorNeutralForeground3, #616161);
     font-size: 0.875rem;
+}
+
+.body-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-block-end: 0.5rem;
+}
+
+.body-bar .body-meta {
+    margin-block: 0;
+}
+
+.copy-status {
+    color: var(--colorNeutralForeground3, #616161);
+}
+
+/* The content area has no top padding (for the sticky grid header), so a page heading keeps its own distance
+   from the bar; a subscription's link to its topic takes that place, with the heading close below it. */
+.fluent-layout-item[area="content"] h1:not(.visually-hidden) {
+    margin-block-start: 0.75rem;
+}
+
+.parent-topic {
+    display: inline-block;
+    margin-block-start: 0.75rem;
+    font-size: 0.875rem;
+}
+
+.fluent-layout-item[area="content"] .parent-topic + h1 {
+    margin-block-start: 0.125rem;
 }

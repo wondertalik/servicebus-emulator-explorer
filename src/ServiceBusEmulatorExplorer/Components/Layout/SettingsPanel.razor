@@ -1,0 +1,86 @@
+@implements IDisposable
+@inject UiSettings Settings
+@inject IThemeService ThemeService
+
+<div class="settings-panel" @onkeydown="OnKeyDownAsync">
+    <FluentDialogBody>
+        <TitleTemplate>Settings</TitleTemplate>
+        <ChildContent>
+            @* The groups keep the labels of their first render, so they wait for the stored values and the zone. *@
+            @if (_loaded)
+            {
+                <FluentRadioGroup TValue="ThemeChoice" Class="setting" Label="Theme" Name="theme"
+                                  Orientation="Orientation.Vertical" Items="@Themes"
+                                  RadioLabel="@(theme => theme.ToString())" Value="@Settings.Theme"
+                                  ValueChanged="ChooseThemeAsync"/>
+                <FluentRadioGroup TValue="TimeDisplay" Class="setting" Label="Time" Name="time"
+                                  Orientation="Orientation.Vertical" Items="@Times" RadioLabel="@TimeLabel"
+                                  Value="@Settings.Time" ValueChanged="@(time => Settings.SetTimeAsync(time))"/>
+            }
+        </ChildContent>
+        <ActionTemplate>
+            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="CloseAsync">Close</FluentButton>
+        </ActionTemplate>
+    </FluentDialogBody>
+</div>
+
+@code {
+    private static readonly ThemeChoice[] Themes = Enum.GetValues<ThemeChoice>();
+
+    private static readonly TimeDisplay[] Times = [TimeDisplay.Local, TimeDisplay.Utc];
+
+    private bool _loaded;
+
+    [CascadingParameter] public required IDialogInstance Dialog { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Settings.Changed += OnSettingsChanged;
+        await Settings.LoadAsync();
+        _loaded = true;
+    }
+
+    public void Dispose()
+    {
+        Settings.Changed -= OnSettingsChanged;
+    }
+
+    /// <summary>
+    /// Applied at once through Fluent UI, which also restores it on the next visit; the explorer's own copy is for
+    /// this panel and for the background painted before the app starts.
+    /// </summary>
+    private async Task ChooseThemeAsync(ThemeChoice theme)
+    {
+        await Settings.SetThemeAsync(theme);
+        await ThemeService.SetThemeAsync(theme switch
+        {
+            ThemeChoice.Light => ThemeMode.Light,
+            ThemeChoice.Dark => ThemeMode.Dark,
+            _ => ThemeMode.System
+        });
+    }
+
+    private string TimeLabel(TimeDisplay time)
+    {
+        return time == TimeDisplay.Utc ? "UTC" : Settings.ZoneLabel is { } zone ? $"Local ({zone})" : "Local";
+    }
+
+    private Task CloseAsync()
+    {
+        return Dialog.CloseAsync();
+    }
+
+    /// <summary>
+    /// The panel's own Close button turns off the dialog's default Escape shortcut, so Escape is handled here.
+    /// </summary>
+    private Task OnKeyDownAsync(KeyboardEventArgs args)
+    {
+        return args.Key == "Escape" ? Dialog.CancelAsync() : Task.CompletedTask;
+    }
+
+    private void OnSettingsChanged()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+}

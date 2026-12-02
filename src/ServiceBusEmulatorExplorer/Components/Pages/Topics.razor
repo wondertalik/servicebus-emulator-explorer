@@ -1,0 +1,119 @@
+@page "/topics"
+@implements IDisposable
+@inject EntityCountState Counts
+@inject ILogger<Topics> Logger
+@inject IOptions<EmulatorOptions> EmulatorSettings
+
+<PageTitle>Topics</PageTitle>
+
+<h1 class="visually-hidden">Topics</h1>
+
+<ListToolbar Filter="@Filter" OnRefresh="RefreshAsync" Loading="_loading"/>
+
+@if (_error is not null)
+{
+    <ErrorBar Title="The emulator could not be read" Error="_error"/>
+}
+else
+{
+    <div class="list-grid">
+        <FluentDataGrid Items="FilteredTopics" TGridItem="TopicSummary" ShowHover="true"
+                        GridTemplateColumns="minmax(10rem, 1fr) 7rem 9rem 9.5rem">
+            <EmptyContent>@(_loaded ? "No topics match." : "Loading…")</EmptyContent>
+            <ChildContent>
+                <TemplateColumn Title="Name" SortBy="TopicSorts.Name" IsDefaultSortColumn="true" Class="name-cell">
+                    <a href="@Hrefs.Topic(context.Name)" title="@context.Name">@context.Name</a>
+                </TemplateColumn>
+                <PropertyColumn Title="Status" Property="@(topic => topic.Status)" Sortable="true"/>
+                <PropertyColumn Title="Subscriptions" Property="@(topic => topic.SubscriptionCount)" Sortable="true"
+                                Align="DataGridCellAlignment.End"/>
+                <PropertyColumn Title="Max size (MB)" Property="@(topic => topic.MaxSizeInMegabytes)" Sortable="true"
+                                Align="DataGridCellAlignment.End"/>
+            </ChildContent>
+        </FluentDataGrid>
+    </div>
+}
+
+@code {
+    private readonly CancellationTokenSource _disposed = new();
+    private IReadOnlyList<TopicSummary> _topics = [];
+    private EmulatorError? _error;
+    private bool _loading;
+    private bool _loaded;
+
+    /// <summary>
+    /// The name filter, kept in the address so a filtered list can be linked.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "filter")]
+    public string? Filter { get; set; }
+
+    private IQueryable<TopicSummary> FilteredTopics => _topics
+        .Where(topic => Matches(topic.Name))
+        .AsQueryable();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await RefreshAsync();
+        }
+    }
+
+    /// <summary>
+    /// Reloads the topics; a refresh still running is not started again.
+    /// </summary>
+    public Task RefreshAsync()
+    {
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        _loading = true;
+        _error = null;
+        CancellationToken cancellationToken = _disposed.Token;
+        try
+        {
+            _topics = await Counts.GetTopicsAsync(cancellationToken);
+            _loaded = true;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Loading the topics failed");
+            _error = EmulatorErrorText.Describe(exception, EmulatorSettings.Value.Host, EmulatorSettings.Value.HttpPort);
+        }
+        finally
+        {
+            _loading = false;
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                StateHasChanged();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+
+    private bool Matches(string name)
+    {
+        return string.IsNullOrWhiteSpace(Filter) || name.Contains(Filter.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static class TopicSorts
+    {
+        public static readonly GridSort<TopicSummary> Name = GridSort<TopicSummary>.ByAscending(topic => topic.Name);
+    }
+
+}

@@ -297,3 +297,172 @@ Written for one session at a time. If split:
 ## Open questions
 
 None.
+
+---
+
+# Implementation Plan: Phase 9, navigation, links and settings (release 1.2.0)
+
+Requirements: [`spec.md`](spec.md), section "Phase 9: Navigation, links and settings (release 1.2.0)". Tasks: [`todo.md`](todo.md), section "Phase 9".
+
+## Overview
+
+Replace the header and the Queues/Topics tab strip with one navigation bar, give every tab and open message its own URL, link the counts, tighten the list pages, add a settings panel and a copy button for the body. The work is 11 tasks (38 to 48) in four steps: bar and list pages, URLs and count links, settings and copy, then documentation. It is UI only: no service, MCP tool, setting on the server or package changes. Each task leaves `main`-quality code: formatted, inspected, built from a fresh clone and tested.
+
+## Architecture decisions
+
+- **Two list pages from one.** `Namespace.razor` becomes `Queues.razor` (`/` and `/queues`) and `Topics.razor` (`/topics`). Each loads only what it shows, so the Topics page no longer counts 41 queues by peeking.
+- **The bar lives in the layout and gets its numbers from shared state.** `EntityCountState` (scoped, one per browser tab) holds the queue and topic counts and raises an event. A list page writes to it after loading; the bar reads once on first render when nothing is there yet. The bar never peeks: the numbers are entity counts from the admin API.
+- **The tab is a route, not component state.** `Explorer.razor` gets two more routes ending in `/dead-letter`. Switching the tab calls `NavigationManager.NavigateTo`; the active tab is derived from the route in `OnParametersSet`. Blazor reuses the page instance between routes of the same component, and the page already keeps its state while the entity is unchanged, so both grids stay loaded (confirmed by a spike in task 41).
+- **The open message is a query parameter.** `[SupplyParameterFromQuery(Name = "message")]`; selecting and closing navigate with `replace: true`, so Back leaves the entity instead of walking through every message looked at.
+- **Links are anchors.** Count cells and bar items render `<a href>` through one small `CountLink` component and plain markup; nothing navigates from `@onclick` except the tab switch, which mirrors a real link's target.
+- **Theme through the library.** Fluent UI Blazor 5 has `ThemeService.SetThemeAsync(ThemeMode)`, which also remembers the choice in local storage. The settings panel calls it; the app does not write its own theme code beyond the pre-paint background in `App.razor`.
+- **One settings service, one small script.** `UiSettings` (scoped) holds time display, default page size and the browser's time zone, loaded once per circuit through `wwwroot/explorer.js` (an ES module: local storage read/write, time zone, clipboard). Components read `UiSettings` and re-render on its change event. No build step.
+- **One place formats a time.** A `TimeText` helper takes a `DateTimeOffset` and `UiSettings` and returns the shown text and the hover text; grid, detail panel and properties all use it.
+- **Copy sends text the server already has.** The detail panel builds the full text (pretty JSON, text, or base64) and hands it to the clipboard function; the body is not logged on the way.
+
+## Dependency graph
+
+```
+Queues.razor + Topics.razor, routes /, /queues, /topics; NavBar with links and current marker   [38]
+    ├── Counts in the bar: EntityCountState                                                   [39]
+    └── Compact list pages: one toolbar row, no heading, sticky header, ?filter=              [40]
+             ── Checkpoint K: the maintainer looks at the bar and the lists ──
+Explorer tab in the path: /dead-letter routes, tab switch navigates                           [41]
+    ├── Open message in the URL: ?message=, note when it is gone                              [42]
+    └── Count links on the Queues list and the Topic page                                     [43]
+             ── Checkpoint L: every view has a link ──
+explorer.js + UiSettings + settings panel with Theme                                          [44]
+    ├── Time: Local (browser zone) or UTC, everywhere                                         [45]
+    ├── Default page size                                                                     [46]
+    └── Copy the message body (uses explorer.js)                                              [47]
+             ── Checkpoint M: settings and copy ──
+README, screenshots, spec project structure                                                   [48]
+             ── Checkpoint N: release 1.2.0 ──
+```
+
+Tasks 39 and 40 depend only on 38. Tasks 42 and 43 depend only on 41. Tasks 45, 46 and 47 depend only on 44. Task 41 does not depend on 39 or 40.
+
+## Phases
+
+### Phase 9a: Bar and list pages (tasks 38–40)
+
+**Checkpoint K**
+- [ ] Unit and integration tests green from a fresh clone; code inspection clean
+- [ ] `/`, `/queues`, `/topics` and every 1.1.0 URL answer 200
+- [ ] Measured in a browser at 1440x900: the first queue row starts at most 120 px from the top; the bar is one row at 1024 px
+- [ ] Maintainer looks at the bar and both lists in the browser, light and dark
+
+### Phase 9b: URLs and count links (tasks 41–43)
+
+**Checkpoint L**
+- [ ] The seven URLs of the spec's table open the view they name
+- [ ] In a browser: Back and Forward move between the two tabs; a copied dead-letter URL with `message` opens the same tab and message in a new browser tab; Cmd-click on a count opens a new tab
+- [ ] R23 and R24 have a recorded outcome in this file
+- [ ] Maintainer review
+
+### Phase 9c: Settings and copy (tasks 44–47)
+
+**Checkpoint M**
+- [ ] Theme, time and page size survive a reload and a restart of the explorer (browser check)
+- [ ] No light flash on reload with the dark theme chosen while the system is light (browser check)
+- [ ] Copy works on `localhost` for a JSON, a text and a binary body; R25 and R26 have a recorded outcome
+- [ ] Read-only mode still hides every write control; the MCP tests are untouched and green
+- [ ] Maintainer review
+
+### Phase 9d: Documentation (task 48)
+
+**Checkpoint N: release 1.2.0**
+- [ ] All five success criteria of phase 9 pass
+- [ ] CI green on the pull request
+- [ ] README shows the new screens; no screenshot contains real data
+- [ ] Maintainer merges the pull request, then the release pull request for 1.2.0; image tags `1.2.0`, `1.2`, `latest`
+
+## Parallelization
+
+Written for one session at a time. If split:
+- Tasks 39 and 40 touch the same two list pages: one after the other.
+- Phase 9c can start before phase 9b is finished: tasks 44 to 47 touch the layout, `MessageGrid` and `MessageDetailPanel`, while 41 to 43 touch the explorer page and the count cells. Tasks 42 and 47 both edit `MessageDetailPanel.razor`: not at the same time.
+
+## Risks and mitigations
+
+| # | Risk | Impact | Mitigation | Retired in |
+|---|---|---|---|---|
+| R23 | Navigating between the explorer's two tab routes re-creates the page, so the grids reload and checked messages are lost | Medium | Spike first in task 41. Fallback: keep one route and put the tab in the query string, which is a spec change to ask the maintainer about | 41 |
+| R24 | An entity name with a slash or one that ends in `dead-letter` is matched by the wrong route | Medium | Names stay escaped as one path segment; tests with `a/b`, `dead-letter` and `orders/dead-letter` as names against the route table | 41 |
+| R25 | The chiseled runtime image has no time zone data, so the browser's zone name cannot be resolved on the server | Medium | Test in the container in task 45. Fallback: use the browser's current UTC offset for every shown time and label the setting with it, for example "Local (UTC+01:00)" | 45 |
+| R26 | Fluent UI's theme service does not offer System, stores under its own key, or applies the theme after the first paint | Low | Check the 5.1.0 API in task 44. Fallbacks: map System to the operating system's preference in the script; keep the existing pre-paint background rule and extend it to the stored choice | 44 |
+| R27 | With the heading gone, focus after navigation (`FocusOnNavigate` on `h1`) and screen-reader orientation break on the list pages | Low | Keep a visually hidden `h1` on the list pages; bUnit asserts it exists | 40 |
+| R28 | A sticky column header does not work inside the grid's scroll container, or hides the first row | Low | Browser check in task 40. Fallback: leave the header as it is and record it; the 120 px measure does not depend on it | 40 |
+| R29 | Existing page tests assert the old markup (tab headers, heading, breadcrumb text) and are rewritten carelessly | Medium | Each old assertion is moved to the test class of the page that now owns it or deleted with the reason in the commit body; the test count per area is compared before and after | 38 |
+| R30 | A large body makes the copy call slow or exceeds a SignalR limit | Low | Test with a 256 KB body in task 47. Fallback: cap the copy at the size that works and say so next to the button | 47 |
+
+## Outcomes
+
+### Outcomes (phase 9a)
+
+- **Task 38.** `Namespace.razor` became `Queues.razor` (`/`, `/queues`) and `Topics.razor` (`/topics`). The Topics page reads only the topics and counts nothing. `NavBar.razor` holds logo and name (one link), Home, Queues, Topics and the connection badge; all are `<a href>`, and the current area is marked with `aria-current="page"`, derived from the first path segment. Breadcrumbs link to `queues` or `topics`. All app URLs now come from one `Components/Hrefs.cs`: ReSharper reported every literal `href="queues"` as a missing file under `wwwroot`, and the helper also keeps the escaping of entity names in one place.
+- **R29: retired.** Every assertion of `NamespacePageTests` (7 tests) is accounted for. Moved to `QueuesPageTests`: queue list with counts, namespace name, namespace name left out, case-insensitive filter, error bar, refresh not started twice. Moved to `TopicsPageTests`: topics with subscription count. Removed: "Queues (2)" and "Topics (1)" as tab headers (the tab strip is gone; the counts are asserted on the bar in `NavBarTests`) and the visible `h1` "Queues and topics" (replaced by the hidden `h1` tests of task 40). `TopicPageTests` asserted the not-found link "Back to queues and topics" with `href=''`; it now asserts "Back to topics" with `href='topics'`. Unit tests 368 before, 388 after task 38.
+- **Task 39.** `EntityCountState` (scoped) is the only way the list pages read their entities, so one read gives the page its list and the bar its number. The bar reads on first render only the counts the current page does not read itself: on the Queues list only the topics, on the Topics list only the queues, elsewhere both. A read that runs while another caller arrives is shared. A failed read makes the count unknown again, so the label drops its number; the bar shows no error. bUnit asserts one `GetQueuesAsync` and one `GetTopicsAsync` when the Queues list opens with the bar, and the same for the Topics list.
+- **Task 40.** Both list pages share `Shared/ListToolbar.razor`: filter, Refresh, auto-refresh, spinner, and the namespace name pushed to the end of the row. The filter lives only in the address (`[SupplyParameterFromQuery]`); typing navigates with `replace: true`, and an empty filter removes the parameter. The content area's top padding went from 1rem to 0.5rem and the toolbar's margins from 0.5rem/1rem to 0.25rem/0.5rem.
+- **R27: retired.** Each list page keeps an `h1` with the class `visually-hidden`, so `FocusOnNavigate` still finds it; bUnit asserts it and that no visible `h1` or `h2` is left.
+- **R28: built, not checked in a browser.** The list grids are no longer wrapped in `grid-scroll` (which made its own scroll container); the column header cells are `position: sticky; top: 0` against the layout's content area, which is the scroll container. Whether it sticks and does not cover the first row is open for the maintainer's browser check.
+- **Open browser checks at the time:** first queue row at most 120 px from the top at 1440x900; the bar in one row at 1024 px; the sticky header; light and dark look of the bar. The estimate written here (about 120 px) was wrong: measured 148 px. See "Outcomes (review fixes)".
+
+### Outcomes (phase 9b)
+
+- **R23: retired, no fallback.** Spike: `ExplorerRouteTests` runs the app's real route table through the framework `Router` in bUnit, navigates from `queues/orders` to `queues/orders/dead-letter` and back, and asserts the same `Explorer` instance, the same two `MessageGrid` instances and one peek per sub-queue. `RouteView` renders the page by its type, so the routes of one component share the instance. The spike was written together with the task's code, not run before it; what it proves (instance reuse) is the framework's behaviour, not this code's. Because only the literal `/dead-letter` segment differs, no route parameter changes and Blazor does not call `OnParametersSet` on Back and Forward; the page therefore also listens to `LocationChanged` and takes the tab from the address there. `ExplorerPageTests` asserts that checked messages and the loaded page stay across a tab switch.
+- **R24: retired.** Names are escaped as one segment (`Hrefs`), and the tab is told by the number of segments, not by the name: `Hrefs.IsDeadLetterTab` and the router tests cover `dead-letter`, `orders/dead-letter`, `a/b` as queue, topic and subscription names, and the not-found page for any other last segment.
+- **Task 42.** The open message is `[SupplyParameterFromQuery] message`; the detail panel follows it. Opening and closing navigate with `replace: true`; the tab links carry no query, so a tab switch drops it. A value that is not a non-negative integer is ignored. The panel's note now reads "Message {n} is no longer here. It may have been received, moved or expired." One existing test, `Changing_the_queue_in_the_route_resets_counts_selection_and_messages`, changed only the route parameter while the address still held `?message=7`; it now navigates to the new queue's address first, as the router does.
+- **Task 43.** `Shared/CountLink.razor` renders a count: "…" while loading, plain text for 0, otherwise a link (also for `1000+`) with an accessible name such as "3 dead letters of orders" (singular for 1). Sorting by a count column is asserted by clicking the grid's sort button.
+- **Open browser checks:** Back and Forward across the two tabs; a copied dead-letter URL with `message` in a new browser tab; Cmd-click and middle click on a count.
+
+### Outcomes (phase 9c)
+
+- **Task 44.** Settings open from a "Settings" button at the end of the bar as a modal drawer from the right (`IDialogService.ShowDrawerAsync`); Escape and the Close button close it. `Services/UiSettings.cs` (scoped) holds theme, time and default page size, reads them once per circuit through `wwwroot/explorer.js` (local storage, prefix `explorer.`), and raises `Changed` so open pages redraw without a reload. A damaged stored value falls back to the default. The code of this task was written before its tests; the tests were added before the task was closed.
+- **R26: materialized in part, fallback used.** Fluent UI 5.1.0 offers `ThemeMode.System` (follows the operating system, also later changes), but stores its choice under its own key `fluentui-blazor:theme-settings` and applies it in its startup script, after the first paint. The explorer keeps its own `explorer.theme` as the source of truth, sets the Fluent theme from it, and an inline script in `App.razor` sets `data-explorer-theme` on `<html>` before the first paint so the background matches the stored choice. The spec's storage line (N5) now names the Fluent key.
+- **Task 45.** Times in the grid, the detail panel and the send dialog's result go through `Services/TimeText.cs`: Local shows the browser's zone with UTC as hover text, UTC shows UTC with the local time as hover text. Tests and code were written together.
+- **R25: materialized, fallback in effect.** In the runtime image (`aspnet:11.0.0-resolute-chiseled`) `/usr/share/zoneinfo` is empty and `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true` is set, so an IANA name from the browser cannot be resolved. `UiSettings.ResolveZone` uses the zone when it resolves (local runs, tests) and otherwise a fixed zone with the browser's current offset, labelled for example "Local (UTC+01:00)". In the image, a time on the other side of a daylight-saving change is therefore off by the change. A full fix is a base image with time zone data (the `-extra` variant), which is a base-image change for the maintainer to decide.
+- **Task 46.** The default page size (10, 25, 50, 100; default 25) applies to the first peek of a grid; changing the page size on a page does not change the setting, and changing the setting does not reload a grid already shown.
+- **Task 47.** The detail panel has a Copy button next to the body description ("Copy as base64" for a body that is not valid UTF-8; none for an empty body). It copies the whole body, also when the display is truncated: pretty JSON, text, or base64. "Copied" or "Copy is not available on this address" shows in a `role="status"` span for two seconds. A script error is logged at Debug with its type only, because a script error message may quote the argument; a Trace-level test asserts that no log line contains the body.
+- **R30: tested in bUnit, not in a browser.** A 256 KB body reaches the script call whole. The body travels from server to browser; SignalR's 32 KB receive limit applies to messages from the browser, and the reply is a boolean. No cap was added. Whether the browser copies 256 KB promptly is open for the browser check.
+- **Open browser checks:** the three themes after a reload and after a restart of the app, and no flash of the wrong background; Local and UTC in the image (offset label); paste of a JSON, a text and a binary body copied from `localhost`; the 256 KB body; the refusal message on a plain-HTTP address other than `localhost`.
+
+### Outcomes (review fixes)
+
+- **Send dialog.** The time is typed in UTC, so the confirmation names its form: "… for 2026-12-02 18:00:00 UTC." with the UTC setting or while the browser zone is unknown, and "… for 2026-12-03 03:00:00 local time (2026-12-02 18:00:00 UTC)." with Local.
+- **One owner for the script module.** `Services/BrowserScript.cs` (scoped) imports `explorer.js` once per circuit and is the only place with the fail-soft catch list; a script error is logged at Debug with the function name and the exception type, never the arguments or the script's message. `UiSettings` and the detail panel's Copy call it; no component holds an `IJSObjectReference`.
+- **Leaving an explorer page bounced back (bug).** While the page was torn down, the tabs reported tab changes and `SwitchTab` navigated, so a click on Topics, Queues or Home from a queue or subscription ended back on it. `Hrefs.TabOf` tells whether an address is one of this entity's two tab URLs; `SwitchTab`, opening and closing a message navigate only then, and a location change to another page leaves the tab as it is. Explorer page tests now render at the page's own address, as the router does. Browser: after the click the URL is `/topics` with exactly one history push.
+- **Sticky header gap.** The content area (the scroll container) has no top padding, so the header sticks at its top edge and no row shows between the bar and the header; the header background is opaque in light and dark.
+- **Bar.** Settings is a gear icon (`Icons.Regular.Size20.Settings`, icon-only, accessible name and title "Settings"); Home stays text. The links keep the bar's text colour on hover, focus and visited; hover and keyboard focus show a translucent background, and the current page's underline uses the text colour.
+- **Settings panel.** The three settings are `FluentRadioGroup`s with Fluent's field labels (14 px regular, below the 20 px semibold title) and tighter spacing. The groups render once the stored settings are loaded: a group keeps the labels of its first render, so before this the time option showed "Local" without the zone in the browser (a bUnit test with a late zone answer covers it).
+- **1024 px.** The queues grid fits: the name column's minimum is 6rem, a few fixed columns are 0.5 to 1rem narrower, and the content area's side padding is 1rem below 1100 px. Long names are cut with an ellipsis at that width; the full name stays in the cell's title.
+- **First row measured, not estimated:** 128 px from the top at 1440x900 (was 148): bar 44, toolbar row 44 (the text field is 36 px with its own spacing), column header 40. The target of 120 px is not met: the grid writes `min-height: 40px` inline on header cells, and 5.1.0 has no parameter for it; overriding an inline library style with `!important` was left out.
+- **Browser checks run (headless Chrome, read-only against the local emulator):** the control session's `check1.mjs`, `check2.mjs` and `check3.mjs` up to its theme step (that step targets the old native radio inputs); my own scripts for the header gap in light and dark, hover and focus colours, the gear button, the settings panel in light and dark, the zone label, keyboard order and arrow keys in the panel, theme Dark on a light system stored, applied at once and present at first paint after a reload, Escape, and the 1024 px width.
+
+### Outcomes (Home, breadcrumbs and page size)
+
+- **Home removed from the bar.** Logo and product name are the one link to `/`, which shows the Queues list with Queues marked current.
+- **Breadcrumbs removed.** A queue explorer and a topic page have none; the bar's Queues and Topics lead back, and the topic page's not-found message keeps "Back to topics". A subscription explorer has one small link "Topic {topic}" above its heading. With the content area's top padding gone (sticky header), headings got their own 0.75rem top margin, so they do not touch the bar.
+- **Default page size setting removed** (maintainer's decision, reverses task 46): no `DefaultPageSize` in `UiSettings`, nothing read from or written to `explorer.page-size` (an old value stays in the browser untouched), and the panel shows Theme and Time only. Every grid starts at 25. Tests removed with it: the panel's "Default page size offers the four sizes and stores the choice"; the grid's "first peek uses the default page size setting" (six cases), "changing the setting does not reload a grid already shown" and "changing the page size on the page does not change the setting". Replaced by: the first peek takes 25 also with an old stored value; an old stored value is neither read nor removed.
+- **Page size reloads at once.** Changing a grid's Page size selector peeks from the start with the new size, through the same path as "Peek from start": the checked messages stay, as they do on "Peek from start" (only a reload after an action clears them). A change while a peek runs starts no second peek; the next peek uses the new size.
+
+### Outcomes (toolbar and narrow windows)
+
+- **Name filter** sized with the window: `clamp(12rem, 30vw, 24rem)` on the field (24rem at 1440 px, about 19rem at 1024, 15rem at 800); the toolbar stays one row at 1024 px.
+- **Refresh** is an icon button (`ArrowClockwise`, subtle, title and accessible name "Refresh") on the Queues and Topics lists (shared toolbar) and on the topic page's own Refresh; it stays disabled while a load runs and the spinner stays.
+- **Narrow windows.** The reported "only the Name column" did not reproduce in headless Chrome at 975 px: every column fitted, but the name column was squeezed to about 6rem. Below 1024 px the queues grid now keeps a minimum width of 65rem (name column about 12rem) and the content area, still the one scroll container, scrolls sideways; the column header keeps sticking under the bar, and the toolbar stays in view while the list scrolls sideways. Measured: at 975 and 800 px every column can be scrolled to and the header sticks at 44 px; at 1024 and 1440 px nothing changed (no sideways scroll, header at 44 px). The Topics list fits at 800 px and is unchanged.
+
+## Outside this plan
+
+- A density setting, an overview page, a Scheduled tab, sort order or page size in the URL: out of scope in the spec.
+- Issues #3 (`actionlint` in CI) and #5 (sample queue with duplicate detection): separate small pull requests.
+- The release itself and closing issue #9: the maintainer's.
+
+## Order and commits
+
+- One commit per task with the suggested message, made by the control session after review, on `feat/navigation-links-settings`. The maintainer pushes.
+- One pull request for the phase. The `feat:` commits make the release 1.2.0, with a merge commit or a squash.
+
+## Open questions
+
+None. The two questions the spec left for the plan are risks R23 and R26, each with a fallback.
