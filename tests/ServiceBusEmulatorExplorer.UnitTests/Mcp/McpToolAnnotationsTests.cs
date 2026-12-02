@@ -45,6 +45,7 @@ public sealed class McpToolAnnotationsTests
 
     [Theory]
     [InlineData("send_message", false, false, false)]
+    [InlineData("purge", false, true, true)]
     public void Write_tool_hints_follow_the_spec(string name, bool readOnly, bool destructive, bool idempotent)
     {
         ToolAnnotations annotations = RegisteredTools().Single(tool => tool.Name == name).Annotations!;

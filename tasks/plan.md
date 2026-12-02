@@ -250,6 +250,10 @@ Written for one session at a time. If split:
 - **R20, retired (tasks 28 to 31).** Two findings, both fixed at the cause: `HttpServerTransportOptions.EnableLegacySse` is obsolete in 2.4.0 (MCP9004, an error under warnings-as-errors), so it is not set; stateless mode leaves `/sse` and `/message` unmapped, which a test proves. The inspection flags the positional properties of the tool result records as never accessed; they are read by the JSON serializer through reflection, so `.editorconfig` turns that one inspection off for `Mcp/Models/*.cs` only, with the reason.
 - **R21, retired (task 28), with the fallback.** Filter rules cannot guarantee the cap: a provider-specific rule (`Logging:<Provider>:LogLevel:<category>`) beats any rule added in code. The cap is in a logger factory decorator (`McpLogging.AddMcpLogCap`) that wraps every logger of a `ModelContextProtocol*` category and drops anything below Debug, whatever the configuration or provider. Proven by a unit test and by an integration test that sets `ModelContextProtocol.Server.McpServer` to Trace globally and for the capturing provider, calls a test tool returning a marker, and finds Trace entries from other categories, Debug entries from the SDK, and no marker. With the cap removed the same test fails (the SDK logs the result at Trace). The peek log test does the same for a body and a property value.
 
+### Outcomes (phase 8b)
+
+- **R22, purge part, retired (task 33).** A client that gives up on a `purge` call through the MCP client cancels the tool's token on the server: the service stops between messages and logs what it removed "before it was cancelled". A peek right after finds exactly the messages it did not remove (peek also shows the ones still locked from the stopped batch, which come back when their lock expires, as the UI says). Over the in-process test server the client sees the abort as an `HttpRequestException` or an `OperationCanceledException`; both are accepted.
+
 ## Outside this plan
 
 - The release itself (merging the release pull request) and branch protection on `main`: the maintainer's.

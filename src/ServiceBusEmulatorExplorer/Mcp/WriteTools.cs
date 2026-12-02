@@ -75,4 +75,43 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
             message.ScheduledEnqueueTime is not null);
         return new SendResult(target.ToString(), sent.MessageId, sent.SequenceNumber, message.ScheduledEnqueueTime);
     }
+
+    [McpServerTool(Name = "purge", Title = "Purge a queue, subscription or dead-letter queue", ReadOnly = false,
+        Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description(
+        "Removes every message that can be received from one sub-queue of a queue or subscription on the local " +
+        "Service Bus emulator: subQueue active, or dead-letter. The other sub-queue is not touched. Scheduled and " +
+        "deferred messages stay. The removed messages are gone; there is no undo. Returns the number removed and " +
+        "whether the purge was complete; when the emulator stops handing out messages that a peek still finds, " +
+        "complete is false and calling purge again removes the rest. Refused on session-enabled entities. This " +
+        "server works on the local emulator only.")]
+    public async Task<PurgeToolResult> PurgeAsync(
+        [Description("Queue name. Give this, or topic and subscription.")]
+        string? queue = null,
+        [Description("Topic name, together with subscription.")]
+        string? topic = null,
+        [Description("Subscription name, together with topic.")]
+        string? subscription = null,
+        [Description("active or dead-letter. Required: purge never picks one for you.")]
+        string? subQueue = null,
+        CancellationToken cancellationToken = default)
+    {
+        EntityAddress entity = ToolArguments.Entity(queue, topic, subscription);
+        SubQueueKind kind = ToolArguments.SubQueue(ToolArguments.Required(nameof(subQueue), subQueue,
+            "active or dead-letter; purge never picks one for you."));
+
+        PurgeResult result = await messages.PurgeAsync(entity, kind, cancellationToken);
+        logger.LogInformation("Tool purge: removed {Removed} from {Entity} {SubQueue}, complete {Complete}",
+            result.Removed, entity, ToolArguments.SubQueueName(kind), !result.Cancelled && !result.Incomplete);
+        string? note = result switch
+        {
+            { Cancelled: true } => "The purge was stopped; messages it had received but not removed come back " +
+                                   "once their lock is released or expires.",
+            { Incomplete: true } => "The emulator stopped handing out messages that a peek still finds. Call purge " +
+                                    "again to remove the rest.",
+            _ => null
+        };
+        return new PurgeToolResult(ToolArguments.Describe(entity), ToolArguments.SubQueueName(kind), result.Removed,
+            !result.Cancelled && !result.Incomplete, note);
+    }
 }

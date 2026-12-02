@@ -7,7 +7,7 @@ public static class McpTools
 {
     public static readonly string[] ReadToolNames = ["list_entities", "peek_messages"];
 
-    public static readonly string[] WriteToolNames = ["send_message"];
+    public static readonly string[] WriteToolNames = ["send_message", "purge"];
 
     public static string[] AllToolNames => [.. ReadToolNames, .. WriteToolNames];
 }

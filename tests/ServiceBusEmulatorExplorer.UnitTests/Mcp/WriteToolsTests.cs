@@ -18,7 +18,7 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
     private CancellationToken CancellationToken => testContextAccessor.Current.CancellationToken;
 
     [Theory]
-    [InlineData(false, new[] { "list_entities", "peek_messages", "send_message" })]
+    [InlineData(false, new[] { "list_entities", "peek_messages", "send_message", "purge" })]
     [InlineData(true, new[] { "list_entities", "peek_messages" })]
     public void McpReadOnly_server_options_hold_the_write_tools_only_when_not_read_only(bool readOnly,
         string[] expected)
@@ -94,6 +94,36 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
 
         (exception.Argument, exception.Message).ShouldBe((argument, message));
         await _messages.DidNotReceive().SendAsync(Arg.Any<SendTarget>(), Arg.Any<OutgoingMessage>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(false, false, true, null)]
+    [InlineData(true, false, false,
+        "The purge was stopped; messages it had received but not removed come back once their lock is released or expires.")]
+    [InlineData(false, true, false,
+        "The emulator stopped handing out messages that a peek still finds. Call purge again to remove the rest.")]
+    public async Task McpPurge_reports_whether_the_purge_was_complete(bool cancelled, bool incomplete, bool complete,
+        string? note)
+    {
+        EntityAddress dead = EntityAddress.ForSubscription("events", "all");
+        _messages.PurgeAsync(dead, SubQueueKind.DeadLetter, Arg.Any<CancellationToken>())
+            .Returns(new PurgeResult(7, cancelled, incomplete));
+
+        PurgeToolResult result = await Tools().PurgeAsync(topic: "events", subscription: "all",
+            subQueue: "dead-letter", cancellationToken: CancellationToken);
+
+        result.ShouldBe(new PurgeToolResult("topic events subscription all", "dead-letter", 7, complete, note));
+    }
+
+    [Fact]
+    public async Task McpPurge_without_subQueue_never_calls_the_service()
+    {
+        ToolArgumentException exception = await Should.ThrowAsync<ToolArgumentException>(() =>
+            Tools().PurgeAsync(queue: "orders", cancellationToken: CancellationToken));
+
+        exception.Argument.ShouldBe("subQueue");
+        await _messages.DidNotReceive().PurgeAsync(Arg.Any<EntityAddress>(), Arg.Any<SubQueueKind>(),
             Arg.Any<CancellationToken>());
     }
 

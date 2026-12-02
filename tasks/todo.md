@@ -436,7 +436,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Depends: 31. Size: M.
   - Commit: `feat: send_message tool and read-only switch for write tools`
 
-- [ ] **Task 33: `purge`**
+- [x] **Task 33: `purge`**
   - Acceptance:
     - `purge` (destructive, idempotent, closed world) takes the entity and a mandatory `subQueue`; leaving it out is an argument error that names it.
     - It returns the number removed and whether the purge was complete, with the UI's emulator-lag handling; scheduled and deferred messages stay.
