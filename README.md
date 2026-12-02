@@ -4,7 +4,10 @@ A web UI for the [Azure Service Bus emulator](https://learn.microsoft.com/azure/
 
 This project is not affiliated with or endorsed by Microsoft.
 
-![Queues page: the navigation bar with Queues (3) and Topics (1), the name filter and refresh button, and the sample queues orders, orders-expiring and orders-sessions with their total, active, dead-letter and scheduled counts](docs/images/queues-and-topics.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/queues-and-topics-dark.png">
+  <img src="docs/images/queues-and-topics.png" alt="Queues page: the navigation bar with Queues (3) and Topics (1), the name filter and refresh button, and the sample queues orders, orders-expiring and orders-sessions with their total, active, dead-letter and scheduled counts">
+</picture>
 
 ## Add it to your compose file
 
@@ -90,7 +93,10 @@ The image's Docker `HEALTHCHECK` runs `dotnet ServiceBusEmulatorExplorer.dll --h
 
 ## What you see
 
-![Explorer page for the orders queue, Messages tab: active and scheduled order messages in a grid, with the detail panel open on a JSON order message showing its pretty-printed body, a Copy button and its system properties](docs/images/queue-message-detail.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/queue-message-detail-dark.png">
+  <img src="docs/images/queue-message-detail.png" alt="Explorer page for the orders queue, Messages tab: active and scheduled order messages in a grid, with the detail panel open on a JSON order message showing its pretty-printed body, a Copy button and its system properties">
+</picture>
 
 - **Navigation bar**: the product name (it leads to the queues), Queues and Topics with their counts, the connection state, and Settings. Every page has its own address, so Back, Forward, reload and a shared link work.
 - **Queues and Topics**: every queue or topic of the namespace, with counts that refresh on their own. A filter (kept in the address), Refresh and auto-refresh sit in one row. A count links to the messages it counts: a dead-letter count opens the Dead-letter tab.
@@ -98,11 +104,20 @@ The image's Docker `HEALTHCHECK` runs `dotnet ServiceBusEmulatorExplorer.dll --h
 - **Topic page**: its subscriptions with their counts, and the rules of each subscription.
 - **Settings**: theme (system, light or dark), times in the browser's time zone or in UTC (the other form shows on hover). They are kept in the browser. A grid's Page size selector reloads the grid at once.
 
-![Dead-letter tab of the orders queue: three dead letters ticked for Re-send selected, and the detail panel showing the dead-letter reason payment-declined and its description](docs/images/dead-letter-reason.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dead-letter-reason-dark.png">
+  <img src="docs/images/dead-letter-reason.png" alt="Dead-letter tab of the orders queue: three dead letters ticked for Re-send selected, and the detail panel showing the dead-letter reason payment-declined and its description">
+</picture>
 
-![Topic page for the events topic: three subscriptions with their message counts, and their rules expanded: the default rule, a correlation filter on the subject and a SQL filter on a priority property](docs/images/topic-rules.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/topic-rules-dark.png">
+  <img src="docs/images/topic-rules.png" alt="Topic page for the events topic: three subscriptions with their message counts, and their rules expanded: the default rule, a correlation filter on the subject and a SQL filter on a priority property">
+</picture>
 
-![Send dialog for the orders queue: a JSON order body with its size, content type, subject, correlation ID and an application property priority set to high](docs/images/send-dialog.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/send-dialog-dark.png">
+  <img src="docs/images/send-dialog.png" alt="Send dialog for the orders queue: a JSON order body with its size, content type, subject, correlation ID and an application property priority set to high">
+</picture>
 
 ## What works on the emulator, and what does not
 

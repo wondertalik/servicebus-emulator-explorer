@@ -849,7 +849,7 @@ Where this phase and "Layout", F1, F2 or F3 above disagree, this phase wins. Eve
 - Integration (WebApplicationFactory): every route in the N2 table answers 200, and the 1.1.0 URLs too.
 - Explorer tests: the tab comes from the path, `message` opens the detail, a missing message shows the note, tab changes navigate.
 - Manual, in a browser: Back and Forward across tabs, open in a new tab, no theme flash, the 120 px measure at 1440x900, the bar at 1024 px. Recorded in the plan like the earlier browser checks.
-- README screenshots are retaken (light theme, 1440x900, sample entities and invented data only).
+- README screenshots are retaken in light and dark (a `-dark.png` copy of each, shown through `<picture>`), 1440x900, sample entities and invented data only.
 
 ### Boundaries (additions)
 
