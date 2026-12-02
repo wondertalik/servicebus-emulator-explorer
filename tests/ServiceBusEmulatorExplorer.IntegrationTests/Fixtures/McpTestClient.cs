@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
 
 namespace ServiceBusEmulatorExplorer.IntegrationTests.Fixtures;
 
@@ -49,6 +51,45 @@ public sealed class McpTestClient : IAsyncDisposable
             await transport.DisposeAsync();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Calls a tool and returns its result, error or not.
+    /// </summary>
+    public Task<CallToolResult> CallAsync(string tool, IReadOnlyDictionary<string, object?> arguments,
+        CancellationToken cancellationToken)
+    {
+        return Client.CallToolAsync(tool, arguments, cancellationToken: cancellationToken).AsTask();
+    }
+
+    /// <summary>
+    /// The structured content of a successful result, also checked to equal the JSON of its single text block.
+    /// </summary>
+    public static JsonElement Structured(CallToolResult result)
+    {
+        result.IsError.ShouldNotBe(true, string.Concat(result.Content.OfType<TextContentBlock>().Select(b => b.Text)));
+        JsonElement structured = JsonSerializer.SerializeToElement(result.StructuredContent);
+        string text = result.Content.OfType<TextContentBlock>().ShouldHaveSingleItem().Text;
+        JsonSerializer.Serialize(JsonDocument.Parse(text).RootElement)
+            .ShouldBe(JsonSerializer.Serialize(structured));
+        return structured;
+    }
+
+    /// <summary>
+    /// The structured content as the app's own result record.
+    /// </summary>
+    public static T Read<T>(CallToolResult result)
+    {
+        return Structured(result).Deserialize<T>(JsonSerializerOptions.Web)!;
+    }
+
+    /// <summary>
+    /// The text of an error result.
+    /// </summary>
+    public static string ErrorText(CallToolResult result)
+    {
+        result.IsError.ShouldBe(true);
+        return result.Content.OfType<TextContentBlock>().ShouldHaveSingleItem().Text;
     }
 
     public async ValueTask DisposeAsync()

@@ -110,7 +110,7 @@ public sealed class McpRequestGuardTests(ITestContextAccessor testContextAccesso
         await using (McpTestClient mcp = await McpTestClient.ConnectAsync(factory, CancellationToken,
                          token: InventedToken))
         {
-            (await mcp.Client.ListToolsAsync(cancellationToken: CancellationToken)).ShouldBeEmpty();
+            (await mcp.Client.ListToolsAsync(cancellationToken: CancellationToken)).ShouldNotBeEmpty();
         }
 
         HttpRequestException refused = await Should.ThrowAsync<HttpRequestException>(() =>
@@ -163,7 +163,14 @@ public sealed class McpRequestGuardTests(ITestContextAccessor testContextAccesso
     private static WebApplicationFactory<Program> Factory(Dictionary<string, string?>? settings = null,
         Action<IWebHostBuilder>? configure = null)
     {
-        Dictionary<string, string?> all = new(settings ?? []) { ["Explorer:McpEnabled"] = "true" };
+        // The emulator settings point at a closed port, so no test here can reach an emulator the developer runs.
+        Dictionary<string, string?> all = new(settings ?? [])
+        {
+            ["Explorer:McpEnabled"] = "true",
+            ["Emulator:Host"] = "127.0.0.1",
+            ["Emulator:AmqpPort"] = "1",
+            ["Emulator:HttpPort"] = "1"
+        };
         return ExplorerFactory.Create(all, configure);
     }
 

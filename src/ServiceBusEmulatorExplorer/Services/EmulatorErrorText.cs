@@ -29,13 +29,29 @@ public static class EmulatorErrorText
 
         string detail = string.Join(Environment.NewLine,
             chain.Select(item => $"{item.GetType().Name}: {item.Message}"));
-        string summary = chain.Any(IsUnreachable)
+        string summary = IsUnreachable(exception)
             ? $"The emulator did not answer at {host}:{port}."
             : FirstLine(exception.Message);
         return new EmulatorError(summary, detail);
     }
 
-    private static bool IsUnreachable(Exception exception)
+    /// <summary>
+    /// True when the exception, or one it wraps, means the emulator did not answer at all.
+    /// </summary>
+    public static bool IsUnreachable(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (IsUnreachableOne(current))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsUnreachableOne(Exception exception)
     {
         return exception switch
         {

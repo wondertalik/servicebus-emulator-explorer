@@ -34,7 +34,9 @@ public static class McpEndpoint
             .WithHttpTransport(transport =>
                 // The SDK default, set so that an upgrade cannot turn sessions on. Stateless mode also leaves the
                 // legacy SSE endpoints unmapped (the switch for them is obsolete in 2.4.0).
-                transport.SessionMode = HttpServerSessionMode.Stateless);
+                transport.SessionMode = HttpServerSessionMode.Stateless)
+            .WithRequestFilters(filters => filters.AddCallToolFilter(ToolErrorFilter.Create))
+            .WithTools<EntityTools>();
         services.AddMcpLogCap();
         services.AddSingleton<McpRequestGuard>();
         return services;

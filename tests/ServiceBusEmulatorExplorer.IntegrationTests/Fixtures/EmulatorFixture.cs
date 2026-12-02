@@ -28,6 +28,8 @@ public sealed class EmulatorFixture : IAsyncLifetime
 
     private WebApplicationFactory<Program>? _factory;
 
+    private WebApplicationFactory<Program>? _mcpFactory;
+
     private ServiceBusClient? _client;
 
     /// <summary>
@@ -35,6 +37,12 @@ public sealed class EmulatorFixture : IAsyncLifetime
     /// </summary>
     public WebApplicationFactory<Program> Factory =>
         _factory ?? throw new InvalidOperationException("Fixture not started");
+
+    /// <summary>
+    /// The explorer app with the MCP endpoint on, shared by the MCP tests.
+    /// </summary>
+    public WebApplicationFactory<Program> McpFactory =>
+        _mcpFactory ?? throw new InvalidOperationException("Fixture not started");
 
     /// <summary>
     /// The one test-side client: seeds and reads messages for the tests.
@@ -46,6 +54,7 @@ public sealed class EmulatorFixture : IAsyncLifetime
         await _container.StartAsync();
 
         _factory = CreateFactory(new Dictionary<string, string?>());
+        _mcpFactory = CreateFactory(new Dictionary<string, string?> { ["Explorer:McpEnabled"] = "true" });
         _client = new ServiceBusClient(
             _container.GetConnectionString(),
             new ServiceBusClientOptions { TransportType = ServiceBusTransportType.AmqpTcp });
@@ -76,6 +85,11 @@ public sealed class EmulatorFixture : IAsyncLifetime
         if (_factory is not null)
         {
             await _factory.DisposeAsync();
+        }
+
+        if (_mcpFactory is not null)
+        {
+            await _mcpFactory.DisposeAsync();
         }
 
         await _container.DisposeAsync();

@@ -16,18 +16,26 @@ namespace ServiceBusEmulatorExplorer.IntegrationTests.Mcp;
 /// </summary>
 public sealed class McpEndpointTests(ITestContextAccessor testContextAccessor)
 {
-    private static readonly Dictionary<string, string?> Enabled = new() { ["Explorer:McpEnabled"] = "true" };
+    // The emulator settings point at a closed port, so no test here can reach an emulator the developer runs.
+    private static readonly Dictionary<string, string?> Enabled = new()
+    {
+        ["Explorer:McpEnabled"] = "true",
+        ["Emulator:Host"] = "127.0.0.1",
+        ["Emulator:AmqpPort"] = "1",
+        ["Emulator:HttpPort"] = "1"
+    };
 
     private CancellationToken CancellationToken => testContextAccessor.Current.CancellationToken;
 
     [Fact]
-    public async Task McpEndpoint_on_connects_and_lists_no_tools_yet_with_the_server_identity()
+    public async Task McpEndpoint_on_connects_and_lists_the_read_tools_with_the_server_identity()
     {
         await using WebApplicationFactory<Program> factory = ExplorerFactory.Create(Enabled);
 
         await using McpTestClient mcp = await McpTestClient.ConnectAsync(factory, CancellationToken);
 
-        (await mcp.Client.ListToolsAsync(cancellationToken: CancellationToken)).ShouldBeEmpty();
+        (await mcp.Client.ListToolsAsync(cancellationToken: CancellationToken)).Select(tool => tool.Name)
+            .ShouldBe(McpTools.ReadToolNames, ignoreOrder: true);
         Implementation server = mcp.Client.ServerInfo.ShouldNotBeNull();
         server.Name.ShouldBe("servicebus-emulator-explorer");
         server.Version.ShouldBe(ReleaseVersion());
@@ -44,7 +52,10 @@ public sealed class McpEndpointTests(ITestContextAccessor testContextAccessor)
             await McpTestClient.ConnectAsync(factory, CancellationToken, protocolVersion);
 
         mcp.Client.NegotiatedProtocolVersion.ShouldBe(protocolVersion);
-        (await mcp.Client.ListToolsAsync(cancellationToken: CancellationToken)).ShouldBeEmpty();
+        CallToolResult result = await mcp.Client.CallToolAsync("list_entities",
+            new Dictionary<string, object?> { ["includeCounts"] = false }, cancellationToken: CancellationToken);
+        // No emulator here: the call completes as an error result, which is enough to prove the revision works.
+        result.IsError.ShouldBe(true);
     }
 
     [Fact]
