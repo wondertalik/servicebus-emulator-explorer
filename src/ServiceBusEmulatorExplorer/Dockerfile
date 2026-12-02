@@ -10,6 +10,8 @@ COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY src/ServiceBusEmulatorExplorer/ServiceBusEmulatorExplorer.csproj src/ServiceBusEmulatorExplorer/packages.lock.json src/ServiceBusEmulatorExplorer/
 RUN dotnet restore src/ServiceBusEmulatorExplorer/ServiceBusEmulatorExplorer.csproj --locked-mode
 
+# After the restore layer, so a release (which changes version.txt) does not invalidate it.
+COPY version.txt ./
 COPY src/ServiceBusEmulatorExplorer/ src/ServiceBusEmulatorExplorer/
 RUN dotnet publish src/ServiceBusEmulatorExplorer/ServiceBusEmulatorExplorer.csproj \
     --configuration Release --no-restore --output /app -p:UseAppHost=false

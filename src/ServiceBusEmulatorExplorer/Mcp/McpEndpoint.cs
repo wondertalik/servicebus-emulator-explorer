@@ -1,0 +1,73 @@
+using System.Reflection;
+using Microsoft.Extensions.Options;
+using ModelContextProtocol.AspNetCore;
+using ModelContextProtocol.Protocol;
+using ServiceBusEmulatorExplorer.Configuration;
+
+namespace ServiceBusEmulatorExplorer.Mcp;
+
+/// <summary>
+/// The MCP server: registered always, mapped at <see cref="Path"/> only when <c>Explorer:McpEnabled</c> is true.
+/// </summary>
+public static class McpEndpoint
+{
+    public const string Path = "/mcp";
+
+    public const string ServerName = "servicebus-emulator-explorer";
+
+    /// <summary>
+    /// The release version (from version.txt through the build), without the source revision suffix.
+    /// </summary>
+    public static string ReleaseVersion { get; } = ReadReleaseVersion();
+
+    /// <summary>
+    /// Registers the MCP server over stateless Streamable HTTP and caps the SDK's logging.
+    /// </summary>
+    public static IServiceCollection AddExplorerMcp(this IServiceCollection services)
+    {
+        services.AddMcpServer(options =>
+            {
+                options.ServerInfo = new Implementation { Name = ServerName, Version = ReleaseVersion };
+                // Present even when no tool is registered, so tools/list answers with an empty list.
+                options.ToolCollection ??= [];
+            })
+            .WithHttpTransport(transport =>
+                // The SDK default, set so that an upgrade cannot turn sessions on. Stateless mode also leaves the
+                // legacy SSE endpoints unmapped (the switch for them is obsolete in 2.4.0).
+                transport.SessionMode = HttpServerSessionMode.Stateless);
+        services.AddMcpLogCap();
+        return services;
+    }
+
+    /// <summary>
+    /// Maps the endpoint when the setting is on. The paths are answered explicitly either way, because the Razor
+    /// components' catch-all route would otherwise take them (a POST gets 400, a GET the not-found page).
+    /// </summary>
+    public static WebApplication MapExplorerMcp(this WebApplication app)
+    {
+        if (!app.Services.GetRequiredService<IOptions<ExplorerOptions>>().Value.McpEnabled)
+        {
+            app.Map(Path, () => Results.Text(
+                $"The MCP endpoint is off. Set {ExplorerSettings.ExplorerMcpEnabled} to true to turn it on.",
+                statusCode: StatusCodes.Status404NotFound));
+            return app;
+        }
+
+        app.MapMcp(Path);
+        // Stateless: no session stream to GET and no session to DELETE.
+        app.MapMethods(Path, [HttpMethods.Get, HttpMethods.Delete], (HttpContext context) =>
+        {
+            context.Response.Headers.Allow = HttpMethods.Post;
+            return Results.Text("The MCP endpoint is stateless and takes POST only.",
+                statusCode: StatusCodes.Status405MethodNotAllowed);
+        });
+        return app;
+    }
+
+    private static string ReadReleaseVersion()
+    {
+        string? informational = typeof(McpEndpoint).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        return informational?.Split('+')[0] ?? "0.0.0";
+    }
+}

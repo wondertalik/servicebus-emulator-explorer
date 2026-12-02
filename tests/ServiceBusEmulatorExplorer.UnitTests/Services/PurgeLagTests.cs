@@ -2,7 +2,6 @@ using Azure.Messaging.ServiceBus;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
-using ServiceBusEmulatorExplorer.Configuration;
 using ServiceBusEmulatorExplorer.Models;
 using ServiceBusEmulatorExplorer.Services;
 
@@ -71,7 +70,7 @@ public sealed class PurgeLagTests
     {
         IEntityService entities = Substitute.For<IEntityService>();
         WriteGuard guard = new(
-            Options.Create(new ExplorerOptions { HttpPort = 8080, ReadOnly = false, RefreshSeconds = 5 }),
+            Options.Create(TestOptions.Explorer()),
             entities);
         return new MessageService(_client, guard, entities, NullLogger<MessageService>.Instance);
     }

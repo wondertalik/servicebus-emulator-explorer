@@ -25,7 +25,8 @@ public sealed class OptionsBindingTests
         {
             HttpPort = 8080,
             ReadOnly = false,
-            RefreshSeconds = 5
+            RefreshSeconds = 5,
+            McpEnabled = false
         });
     }
 
@@ -114,14 +115,16 @@ public sealed class OptionsBindingTests
             {
                 ["EXPLORER_HTTP_PORT"] = httpPort.ToString(),
                 ["EXPLORER_READONLY"] = "true",
-                ["EXPLORER_REFRESH_SECONDS"] = refreshSeconds.ToString()
+                ["EXPLORER_REFRESH_SECONDS"] = refreshSeconds.ToString(),
+                ["EXPLORER_MCP_ENABLED"] = "true"
             });
 
         ConfigurationTestHost.Explorer(configuration).ShouldBe(new ExplorerOptions
         {
             HttpPort = httpPort,
             ReadOnly = true,
-            RefreshSeconds = refreshSeconds
+            RefreshSeconds = refreshSeconds,
+            McpEnabled = true
         });
     }
 

@@ -51,6 +51,7 @@ This is a local development tool for the emulator only. Do not expose its port b
 | `Explorer:HttpPort` | `EXPLORER_HTTP_PORT` | `8080` | Port the explorer listens on |
 | `Explorer:ReadOnly` | `EXPLORER_READONLY` | `false` | Hides send, re-send and purge |
 | `Explorer:RefreshSeconds` | `EXPLORER_REFRESH_SECONDS` | `5` | Auto-refresh interval for message counts |
+| `Explorer:McpEnabled` | `EXPLORER_MCP_ENABLED` | `false` | Maps the MCP endpoint at `/mcp`; when false it answers 404 |
 
 Settings come from these sources, from lowest to highest precedence:
 

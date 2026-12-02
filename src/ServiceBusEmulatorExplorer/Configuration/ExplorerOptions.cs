@@ -21,4 +21,9 @@ public sealed record ExplorerOptions
     /// Auto-refresh interval for counts, in seconds.
     /// </summary>
     public required int RefreshSeconds { get; init; }
+
+    /// <summary>
+    /// Maps the MCP endpoint at <c>/mcp</c>; when false the route does not exist.
+    /// </summary>
+    public required bool McpEnabled { get; init; }
 }

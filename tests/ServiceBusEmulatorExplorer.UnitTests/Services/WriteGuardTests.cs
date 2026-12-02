@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Options;
 using NSubstitute;
-using ServiceBusEmulatorExplorer.Configuration;
 using ServiceBusEmulatorExplorer.Models;
 using ServiceBusEmulatorExplorer.Services;
 
@@ -108,7 +107,7 @@ public sealed class WriteGuardTests(ITestContextAccessor testContextAccessor)
     private WriteGuard Guard(bool readOnly)
     {
         return new WriteGuard(
-            Options.Create(new ExplorerOptions { HttpPort = 8080, ReadOnly = readOnly, RefreshSeconds = 5 }),
+            Options.Create(TestOptions.Explorer(readOnly)),
             _entities);
     }
 

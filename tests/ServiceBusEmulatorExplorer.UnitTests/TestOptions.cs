@@ -1,0 +1,20 @@
+using ServiceBusEmulatorExplorer.Configuration;
+
+namespace ServiceBusEmulatorExplorer.UnitTests;
+
+/// <summary>
+/// Explorer options for tests that do not care about most settings.
+/// </summary>
+internal static class TestOptions
+{
+    public static ExplorerOptions Explorer(bool readOnly = false, int refreshSeconds = 5)
+    {
+        return new ExplorerOptions
+        {
+            HttpPort = 8080,
+            ReadOnly = readOnly,
+            RefreshSeconds = refreshSeconds,
+            McpEnabled = false
+        };
+    }
+}
