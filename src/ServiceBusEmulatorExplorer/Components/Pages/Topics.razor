@@ -1,0 +1,143 @@
+@page "/topics"
+@implements IDisposable
+@inject IEntityService Entities
+@inject ILogger<Topics> Logger
+@inject IOptions<EmulatorOptions> EmulatorSettings
+
+<PageTitle>Topics</PageTitle>
+
+<h1>Topics</h1>
+@if (_namespaceName is not null)
+{
+    <p class="namespace-name">Namespace @_namespaceName</p>
+}
+
+<div class="toolbar">
+    <FluentTextInput @bind-Value="_filter" Immediate="true" Placeholder="Filter by name" AriaLabel="Filter by name"/>
+    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="RefreshAsync" Disabled="_loading">Refresh</FluentButton>
+    <AutoRefresh OnRefresh="RefreshAsync"/>
+    @if (_loading)
+    {
+        <FluentSpinner AriaLabel="Loading"/>
+    }
+</div>
+
+@if (_error is not null)
+{
+    <ErrorBar Title="The emulator could not be read" Error="_error"/>
+}
+else
+{
+    <div class="grid-scroll">
+        <FluentDataGrid Items="FilteredTopics" TGridItem="TopicSummary" ShowHover="true"
+                        GridTemplateColumns="minmax(10rem, 1fr) 7rem 9rem 9.5rem">
+            <EmptyContent>@(_loaded ? "No topics match." : "Loading…")</EmptyContent>
+            <ChildContent>
+                <TemplateColumn Title="Name" SortBy="TopicSorts.Name" IsDefaultSortColumn="true" Class="name-cell">
+                    <a href="@Hrefs.Topic(context.Name)" title="@context.Name">@context.Name</a>
+                </TemplateColumn>
+                <PropertyColumn Title="Status" Property="@(topic => topic.Status)" Sortable="true"/>
+                <PropertyColumn Title="Subscriptions" Property="@(topic => topic.SubscriptionCount)" Sortable="true"
+                                Align="DataGridCellAlignment.End"/>
+                <PropertyColumn Title="Max size (MB)" Property="@(topic => topic.MaxSizeInMegabytes)" Sortable="true"
+                                Align="DataGridCellAlignment.End"/>
+            </ChildContent>
+        </FluentDataGrid>
+    </div>
+}
+
+@code {
+    private readonly CancellationTokenSource _disposed = new();
+    private IReadOnlyList<TopicSummary> _topics = [];
+    private string? _filter;
+    private EmulatorError? _error;
+    private bool _loading;
+    private bool _loaded;
+    private string? _namespaceName;
+
+    private IQueryable<TopicSummary> FilteredTopics => _topics
+        .Where(topic => Matches(topic.Name))
+        .AsQueryable();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadNamespaceNameAsync();
+            await RefreshAsync();
+        }
+    }
+
+    /// <summary>
+    /// Reloads the topics; a refresh still running is not started again.
+    /// </summary>
+    public Task RefreshAsync()
+    {
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        _loading = true;
+        _error = null;
+        CancellationToken cancellationToken = _disposed.Token;
+        try
+        {
+            _topics = await Entities.GetTopicsAsync(cancellationToken);
+            _loaded = true;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Loading the topics failed");
+            _error = EmulatorErrorText.Describe(exception, EmulatorSettings.Value.Host, EmulatorSettings.Value.HttpPort);
+        }
+        finally
+        {
+            _loading = false;
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                StateHasChanged();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The namespace name is secondary: when it cannot be read the page simply does not show it.
+    /// </summary>
+    private async Task LoadNamespaceNameAsync()
+    {
+        try
+        {
+            _namespaceName = await Entities.GetNamespaceNameAsync(_disposed.Token);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Logger.LogDebug(exception, "Reading the namespace name failed");
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+
+    private bool Matches(string name)
+    {
+        return string.IsNullOrWhiteSpace(_filter) || name.Contains(_filter.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static class TopicSorts
+    {
+        public static readonly GridSort<TopicSummary> Name = GridSort<TopicSummary>.ByAscending(topic => topic.Name);
+    }
+
+}

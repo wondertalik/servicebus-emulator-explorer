@@ -1,0 +1,79 @@
+using Bunit;
+using Microsoft.FluentUI.AspNetCore.Components;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
+using ServiceBusEmulatorExplorer.Components.Pages;
+using ServiceBusEmulatorExplorer.Models;
+
+namespace ServiceBusEmulatorExplorer.UnitTests.Pages;
+
+public sealed class TopicsPageTests : ExplorerComponentTest
+{
+    private static readonly TopicSummary Events = new("events", "Active", 1024, 3);
+
+    private static readonly TopicSummary Audit = new("audit", "Active", 2048, 1);
+
+    [Fact]
+    public void Topics_page_lists_topics_with_their_subscription_count()
+    {
+        Entities.GetTopicsAsync(Arg.Any<CancellationToken>()).Returns([Events]);
+
+        IRenderedComponent<Topics> page = Render<Topics>();
+
+        page.WaitForAssertion(() =>
+            page.Find("a[href='topics/events']").Closest("tr")!.QuerySelectorAll("td")
+                .Select(cell => cell.TextContent.Trim())
+                .ShouldBe(["events", "Active", "3", "1024"]));
+    }
+
+    [Fact]
+    public void Topics_page_does_not_read_or_count_queues()
+    {
+        Entities.GetTopicsAsync(Arg.Any<CancellationToken>()).Returns([Events]);
+
+        IRenderedComponent<Topics> page = Render<Topics>();
+
+        page.WaitForAssertion(() => page.Find("a[href='topics/events']"));
+        page.FindComponents<FluentTabs>().ShouldBeEmpty();
+        Entities.DidNotReceive().GetQueuesAsync(Arg.Any<CancellationToken>());
+        Messages.DidNotReceive().CountAsync(Arg.Any<EntityAddress>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Topic_name_filter_is_case_insensitive()
+    {
+        Entities.GetTopicsAsync(Arg.Any<CancellationToken>()).Returns([Events, Audit]);
+        IRenderedComponent<Topics> page = Render<Topics>();
+        page.WaitForAssertion(() => page.FindAll("a[href^='topics/']").Count.ShouldBe(2));
+
+        IRenderedComponent<FluentTextInput> filter = page.FindComponent<FluentTextInput>();
+        await page.InvokeAsync(() => filter.Instance.ValueChanged.InvokeAsync("AUD"));
+
+        page.WaitForAssertion(() =>
+            page.FindAll("a[href^='topics/']").Select(link => link.TextContent).ShouldBe(["audit"]));
+    }
+
+    [Fact]
+    public void Topics_page_shows_an_emulator_error_in_a_message_bar()
+    {
+        Entities.GetTopicsAsync(Arg.Any<CancellationToken>())
+            .ThrowsAsync(new HttpRequestException("Connection refused (localhost:5300)"));
+
+        IRenderedComponent<Topics> page = Render<Topics>();
+
+        page.WaitForAssertion(() =>
+        {
+            page.FindComponent<FluentMessageBar>().Find(".error-summary").TextContent
+                .ShouldBe("The emulator did not answer at localhost:5300.");
+            page.FindAll("a[href^='topics/']").ShouldBeEmpty();
+        });
+    }
+
+    [Fact]
+    public void Topics_page_shows_the_namespace_name()
+    {
+        IRenderedComponent<Topics> page = Render<Topics>();
+
+        page.WaitForAssertion(() => page.Find(".namespace-name").TextContent.ShouldBe("Namespace sbemulatorns"));
+    }
+}

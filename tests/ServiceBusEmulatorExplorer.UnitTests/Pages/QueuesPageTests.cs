@@ -7,14 +7,14 @@ using ServiceBusEmulatorExplorer.Models;
 
 namespace ServiceBusEmulatorExplorer.UnitTests.Pages;
 
-public sealed class NamespacePageTests : ExplorerComponentTest
+public sealed class QueuesPageTests : ExplorerComponentTest
 {
     private static readonly QueueSummary Orders = new("orders", "Active", 1024, false);
 
     private static readonly QueueSummary Invoices = new("invoices", "Active", 1024, true);
 
     [Fact]
-    public void Queues_tab_lists_queues_with_counts_from_peeking()
+    public void Queues_page_lists_queues_with_counts_from_peeking()
     {
         Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns([Orders, Invoices]);
         Messages.CountAsync(EntityAddress.ForQueue("orders"), Arg.Any<CancellationToken>())
@@ -23,11 +23,10 @@ public sealed class NamespacePageTests : ExplorerComponentTest
         Messages.CountAsync(EntityAddress.ForQueue("invoices"), Arg.Any<CancellationToken>())
             .Returns(new MessageCounts(new MessageCount(1000, true), MessageCount.Zero, MessageCount.Zero));
 
-        IRenderedComponent<Namespace> page = Render<Namespace>();
+        IRenderedComponent<Queues> page = Render<Queues>();
 
         page.WaitForAssertion(() =>
         {
-            page.Markup.ShouldContain("Queues (2)");
             page.Find("a[href='queues/orders']").TextContent.ShouldBe("orders");
             page.Find("a[href='queues/invoices']").TextContent.ShouldBe("invoices");
             CellTexts(page, "orders").ShouldBe(["orders", "Active", "6", "3", "1", "2", "1024", "No"]);
@@ -36,25 +35,33 @@ public sealed class NamespacePageTests : ExplorerComponentTest
     }
 
     [Fact]
-    public void Start_page_is_titled_queues_and_topics_with_the_namespace_name_below()
+    public void Queues_page_has_no_tab_strip_and_does_not_read_topics()
     {
-        IRenderedComponent<Namespace> page = Render<Namespace>();
+        Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns([Orders]);
 
-        page.WaitForAssertion(() =>
-        {
-            page.Find("h1").TextContent.ShouldBe("Queues and topics");
-            page.Find(".namespace-name").TextContent.ShouldBe("Namespace sbemulatorns");
-        });
+        IRenderedComponent<Queues> page = Render<Queues>();
+
+        page.WaitForAssertion(() => page.Find("a[href='queues/orders']"));
+        page.FindComponents<FluentTabs>().ShouldBeEmpty();
+        Entities.DidNotReceive().GetTopicsAsync(Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public void Start_page_leaves_out_the_namespace_name_when_it_cannot_be_read()
+    public void Queues_page_shows_the_namespace_name()
+    {
+        IRenderedComponent<Queues> page = Render<Queues>();
+
+        page.WaitForAssertion(() => page.Find(".namespace-name").TextContent.ShouldBe("Namespace sbemulatorns"));
+    }
+
+    [Fact]
+    public void Queues_page_leaves_out_the_namespace_name_when_it_cannot_be_read()
     {
         Entities.GetNamespaceNameAsync(Arg.Any<CancellationToken>())
             .ThrowsAsync(new HttpRequestException("Connection refused"));
         Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns([Orders]);
 
-        IRenderedComponent<Namespace> page = Render<Namespace>();
+        IRenderedComponent<Queues> page = Render<Queues>();
 
         page.WaitForAssertion(() =>
         {
@@ -65,29 +72,10 @@ public sealed class NamespacePageTests : ExplorerComponentTest
     }
 
     [Fact]
-    public void Topics_tab_lists_topics_with_their_subscription_count()
-    {
-        Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns([]);
-        Entities.GetTopicsAsync(Arg.Any<CancellationToken>()).Returns([new TopicSummary("events", "Active", 1024, 3)]);
-
-        IRenderedComponent<Namespace> page = Render<Namespace>();
-
-        page.WaitForAssertion(() =>
-        {
-            page.Markup.ShouldContain("Topics (1)");
-            page.Find("a[href='topics/events']").Closest("tr")!.QuerySelectorAll("td")
-                .Select(cell => cell.TextContent.Trim())
-                .ShouldBe(["events", "Active", "3", "1024"]);
-        });
-    }
-
-    [Fact]
     public async Task Name_filter_is_case_insensitive()
     {
         Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns([Orders, Invoices]);
-        Messages.CountAsync(Arg.Any<EntityAddress>(), Arg.Any<CancellationToken>())
-            .Returns(new MessageCounts(MessageCount.Zero, MessageCount.Zero, MessageCount.Zero));
-        IRenderedComponent<Namespace> page = Render<Namespace>();
+        IRenderedComponent<Queues> page = Render<Queues>();
         page.WaitForAssertion(() => page.FindAll("a[href^='queues/']").Count.ShouldBe(2));
 
         IRenderedComponent<FluentTextInput> filter = page.FindComponent<FluentTextInput>();
@@ -103,7 +91,7 @@ public sealed class NamespacePageTests : ExplorerComponentTest
         Entities.GetQueuesAsync(Arg.Any<CancellationToken>())
             .ThrowsAsync(new HttpRequestException("Connection refused (localhost:5300)"));
 
-        IRenderedComponent<Namespace> page = Render<Namespace>();
+        IRenderedComponent<Queues> page = Render<Queues>();
 
         page.WaitForAssertion(() =>
         {
@@ -121,7 +109,7 @@ public sealed class NamespacePageTests : ExplorerComponentTest
         TaskCompletionSource<MessageCounts> counting = new();
         Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns([Orders]);
         Messages.CountAsync(Arg.Any<EntityAddress>(), Arg.Any<CancellationToken>()).Returns(counting.Task);
-        IRenderedComponent<Namespace> page = Render<Namespace>();
+        IRenderedComponent<Queues> page = Render<Queues>();
         page.WaitForAssertion(() => page.Find("a[href='queues/orders']"));
 
         await page.InvokeAsync(page.Instance.RefreshAsync);
@@ -131,7 +119,7 @@ public sealed class NamespacePageTests : ExplorerComponentTest
         counting.SetResult(new MessageCounts(MessageCount.Zero, MessageCount.Zero, MessageCount.Zero));
     }
 
-    private static string[] CellTexts(IRenderedComponent<Namespace> page, string queue)
+    private static string[] CellTexts(IRenderedComponent<Queues> page, string queue)
     {
         return page.Find($"a[href='queues/{queue}']").Closest("tr")!
             .QuerySelectorAll("td")

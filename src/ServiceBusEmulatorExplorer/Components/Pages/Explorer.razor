@@ -9,17 +9,17 @@
 
 <PageTitle>@Entity</PageTitle>
 
-<p>
-    <a href="">Queues and topics</a>
+<p class="breadcrumbs">
     @if (TopicName is not null)
     {
+        <a href="@Hrefs.Topics">Topics</a>
         <span> / </span>
-        <a href="@($"topics/{Uri.EscapeDataString(TopicName)}")">@TopicName</a>
+        <a href="@Hrefs.Topic(TopicName)">@TopicName</a>
         <span> / subscriptions</span>
     }
     else
     {
-        <span> / queues</span>
+        <a href="@Hrefs.Queues">Queues</a>
     }
 </p>
 <h1>@(SubscriptionName ?? QueueName)</h1>

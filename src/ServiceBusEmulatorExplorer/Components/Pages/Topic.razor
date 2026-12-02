@@ -8,13 +8,15 @@
 
 <PageTitle>@TopicName</PageTitle>
 
-<p><a href="">Queues and topics</a> / topics</p>
+<p class="breadcrumbs">
+    <a href="@Hrefs.Topics">Topics</a>
+</p>
 <h1>@TopicName</h1>
 
 @if (_notFound)
 {
     <FluentMessageBar Intent="MessageBarIntent.Warning" Title="Topic not found" AllowDismiss="false">
-        The emulator has no topic named &quot;@TopicName&quot;. <a href="">Back to queues and topics</a>
+        The emulator has no topic named &quot;@TopicName&quot;. <a href="@Hrefs.Topics">Back to topics</a>
     </FluentMessageBar>
 }
 else
@@ -47,7 +49,7 @@ else
                 <EmptyContent>@(_loaded ? "This topic has no subscriptions." : "Loading…")</EmptyContent>
                 <ChildContent>
                     <TemplateColumn Title="Name" SortBy="SubscriptionSorts.Name" IsDefaultSortColumn="true" Class="name-cell">
-                        <a href="@ExplorerHref(context.Subscription)" title="@context.Subscription.Name">@context.Subscription.Name</a>
+                        <a href="@Hrefs.Subscription(context.Subscription.TopicName, context.Subscription.Name)" title="@context.Subscription.Name">@context.Subscription.Name</a>
                     </TemplateColumn>
                     <PropertyColumn Title="Status" Property="@(row => row.Subscription.Status)" Sortable="true"/>
                     <TemplateColumn Title="Total" SortBy="SubscriptionSorts.Total" Align="DataGridCellAlignment.End">
@@ -283,11 +285,6 @@ else
                 StateHasChanged();
             }
         }
-    }
-
-    private static string ExplorerHref(SubscriptionSummary subscription)
-    {
-        return $"topics/{Uri.EscapeDataString(subscription.TopicName)}/subscriptions/{Uri.EscapeDataString(subscription.Name)}";
     }
 
     private static string Display(MessageCount? count)

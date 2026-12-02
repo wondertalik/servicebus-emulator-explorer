@@ -180,6 +180,27 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         });
     }
 
+    [Fact]
+    public void Queue_breadcrumb_links_to_the_queues_list()
+    {
+        IRenderedComponent<Explorer> page =
+            Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, "orders"));
+
+        page.Find(".breadcrumbs a[href='queues']").TextContent.ShouldBe("Queues");
+        page.FindAll(".breadcrumbs a[href='']").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Subscription_breadcrumb_links_to_the_topics_list_and_the_topic()
+    {
+        IRenderedComponent<Explorer> page = Render<Explorer>(parameters => parameters
+            .Add(explorer => explorer.TopicName, "events")
+            .Add(explorer => explorer.SubscriptionName, "all"));
+
+        page.FindAll(".breadcrumbs a").Select(link => (link.GetAttribute("href"), link.TextContent))
+            .ShouldBe([("topics", "Topics"), ("topics/events", "events")]);
+    }
+
     private static string[] SequenceNumbers(IRenderedComponent<MessageGrid> grid)
     {
         return grid.FindAll("button.link-button").Select(button => button.TextContent.Trim()).ToArray();

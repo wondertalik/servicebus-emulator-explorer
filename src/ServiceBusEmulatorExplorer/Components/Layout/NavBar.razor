@@ -1,0 +1,68 @@
+@implements IDisposable
+@inject NavigationManager Navigation
+
+<nav class="nav-bar" aria-label="Main">
+    <a class="app-title" href="@Hrefs.Home">
+        <img src="favicon.svg" alt="" width="20" height="20"/>
+        <span>Service Bus Emulator Explorer</span>
+    </a>
+    <a class="nav-home" href="@Hrefs.Home">Home</a>
+    <a class="nav-queues" href="@Hrefs.Queues" aria-current="@Current(NavArea.Queues)">Queues</a>
+    <a class="nav-topics" href="@Hrefs.Topics" aria-current="@Current(NavArea.Topics)">Topics</a>
+</nav>
+<span class="header-spacer"></span>
+<ConnectionBadge/>
+
+@code {
+    private NavArea _area;
+
+    protected override void OnInitialized()
+    {
+        _area = AreaOf(Navigation.Uri);
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        var area = AreaOf(args.Location);
+        if (area != _area)
+        {
+            _area = area;
+            InvokeAsync(StateHasChanged);
+        }
+    }
+
+    /// <summary>
+    /// The area a page belongs to: the start page and every queue page are Queues; topics and subscriptions are Topics.
+    /// </summary>
+    private NavArea AreaOf(string uri)
+    {
+        string path = Navigation.ToBaseRelativePath(uri);
+        int end = path.IndexOfAny(['?', '#']);
+        string first = (end < 0 ? path : path[..end]).Split('/')[0];
+        return first switch
+        {
+            "" or "queues" => NavArea.Queues,
+            "topics" => NavArea.Topics,
+            _ => NavArea.None
+        };
+    }
+
+    private string? Current(NavArea area)
+    {
+        return area == _area ? "page" : null;
+    }
+
+    private enum NavArea
+    {
+        None,
+        Queues,
+        Topics
+    }
+
+}

@@ -127,7 +127,17 @@ public sealed class TopicPageTests : ExplorerComponentTest
         {
             IRenderedComponent<FluentMessageBar> bar = page.FindComponent<FluentMessageBar>();
             bar.Instance.Title.ShouldBe("Topic not found");
-            bar.Find("a[href='']").TextContent.ShouldBe("Back to queues and topics");
+            bar.Find("a[href='topics']").TextContent.ShouldBe("Back to topics");
         });
+    }
+
+    [Fact]
+    public void Topic_breadcrumb_links_to_the_topics_list()
+    {
+        IRenderedComponent<Topic> page =
+            Render<Topic>(parameters => parameters.Add(topic => topic.TopicName, "events"));
+
+        page.FindAll(".breadcrumbs a").Select(link => (link.GetAttribute("href"), link.TextContent))
+            .ShouldBe([("topics", "Topics")]);
     }
 }
