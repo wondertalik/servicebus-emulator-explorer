@@ -1,5 +1,6 @@
 @implements IDisposable
 @inject NavigationManager Navigation
+@inject EntityCountState Counts
 
 <nav class="nav-bar" aria-label="Main">
     <a class="app-title" href="@Hrefs.Home">
@@ -7,24 +8,48 @@
         <span>Service Bus Emulator Explorer</span>
     </a>
     <a class="nav-home" href="@Hrefs.Home">Home</a>
-    <a class="nav-queues" href="@Hrefs.Queues" aria-current="@Current(NavArea.Queues)">Queues</a>
-    <a class="nav-topics" href="@Hrefs.Topics" aria-current="@Current(NavArea.Topics)">Topics</a>
+    <a class="nav-queues" href="@Hrefs.Queues" aria-current="@Current(NavArea.Queues)">@Label("Queues", Counts.Queues)</a>
+    <a class="nav-topics" href="@Hrefs.Topics" aria-current="@Current(NavArea.Topics)">@Label("Topics", Counts.Topics)</a>
 </nav>
 <span class="header-spacer"></span>
 <ConnectionBadge/>
 
 @code {
+    private readonly CancellationTokenSource _disposed = new();
     private NavArea _area;
 
     protected override void OnInitialized()
     {
         _area = AreaOf(Navigation.Uri);
         Navigation.LocationChanged += OnLocationChanged;
+        Counts.Changed += OnCountsChanged;
+    }
+
+    /// <summary>
+    /// Reads the counts once when the app opens; a list page reads its own entities, so the bar leaves those out.
+    /// </summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            string path = Path(Navigation.Uri);
+            bool onQueuesList = path is "" or Hrefs.Queues;
+            bool onTopicsList = path == Hrefs.Topics;
+            await Counts.LoadIfUnknownAsync(!onQueuesList, !onTopicsList, _disposed.Token);
+        }
     }
 
     public void Dispose()
     {
         Navigation.LocationChanged -= OnLocationChanged;
+        Counts.Changed -= OnCountsChanged;
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+
+    private void OnCountsChanged()
+    {
+        InvokeAsync(StateHasChanged);
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
@@ -42,15 +67,24 @@
     /// </summary>
     private NavArea AreaOf(string uri)
     {
-        string path = Navigation.ToBaseRelativePath(uri);
-        int end = path.IndexOfAny(['?', '#']);
-        string first = (end < 0 ? path : path[..end]).Split('/')[0];
-        return first switch
+        return Path(uri).Split('/')[0] switch
         {
             "" or "queues" => NavArea.Queues,
             "topics" => NavArea.Topics,
             _ => NavArea.None
         };
+    }
+
+    private string Path(string uri)
+    {
+        string path = Navigation.ToBaseRelativePath(uri);
+        int end = path.IndexOfAny(['?', '#']);
+        return end < 0 ? path : path[..end];
+    }
+
+    private static string Label(string name, int? count)
+    {
+        return count is { } known ? $"{name} ({known})" : name;
     }
 
     private string? Current(NavArea area)

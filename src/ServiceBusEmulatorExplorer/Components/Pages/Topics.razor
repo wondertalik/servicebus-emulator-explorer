@@ -1,6 +1,7 @@
 @page "/topics"
 @implements IDisposable
 @inject IEntityService Entities
+@inject EntityCountState Counts
 @inject ILogger<Topics> Logger
 @inject IOptions<EmulatorOptions> EmulatorSettings
 
@@ -88,7 +89,7 @@ else
         CancellationToken cancellationToken = _disposed.Token;
         try
         {
-            _topics = await Entities.GetTopicsAsync(cancellationToken);
+            _topics = await Counts.GetTopicsAsync(cancellationToken);
             _loaded = true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

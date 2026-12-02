@@ -1,7 +1,12 @@
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.FluentUI.AspNetCore.Components;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using ServiceBusEmulatorExplorer.Components.Layout;
+using ServiceBusEmulatorExplorer.Components.Pages;
+using ServiceBusEmulatorExplorer.Models;
 
 namespace ServiceBusEmulatorExplorer.UnitTests.Layout;
 
@@ -60,10 +65,106 @@ public sealed class NavBarTests : ExplorerComponentTest
     }
 
     [Fact]
+    public void NavBar_shows_the_entity_counts_from_the_admin_api()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("queues/orders");
+        Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns([Queue("orders"), Queue("invoices")]);
+        Entities.GetTopicsAsync(Arg.Any<CancellationToken>()).Returns([new TopicSummary("events", "Active", 1024, 3)]);
+
+        IRenderedComponent<NavBar> bar = Render<NavBar>();
+
+        bar.WaitForAssertion(() =>
+        {
+            bar.Find("a.nav-queues").TextContent.ShouldBe("Queues (2)");
+            bar.Find("a.nav-topics").TextContent.ShouldBe("Topics (1)");
+        });
+        Messages.DidNotReceive().CountAsync(Arg.Any<EntityAddress>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void NavBar_shows_the_labels_without_a_number_while_the_counts_are_unknown()
+    {
+        TaskCompletionSource<IReadOnlyList<QueueSummary>> reading = new();
+        Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns(reading.Task);
+        Entities.GetTopicsAsync(Arg.Any<CancellationToken>())
+            .Returns(new TaskCompletionSource<IReadOnlyList<TopicSummary>>().Task);
+        Services.GetRequiredService<NavigationManager>().NavigateTo("topics/events");
+
+        IRenderedComponent<NavBar> bar = Render<NavBar>();
+
+        bar.Find("a.nav-queues").TextContent.ShouldBe("Queues");
+        bar.Find("a.nav-topics").TextContent.ShouldBe("Topics");
+        reading.SetResult([]);
+    }
+
+    [Fact]
+    public void NavBar_shows_no_number_and_no_error_when_the_emulator_cannot_be_reached()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("queues/orders");
+        Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException("refused"));
+        Entities.GetTopicsAsync(Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException("refused"));
+
+        IRenderedComponent<NavBar> bar = Render<NavBar>();
+
+        bar.WaitForAssertion(() => Entities.Received(1).GetTopicsAsync(Arg.Any<CancellationToken>()));
+        bar.Find("a.nav-queues").TextContent.ShouldBe("Queues");
+        bar.Find("a.nav-topics").TextContent.ShouldBe("Topics");
+        bar.FindComponents<FluentMessageBar>().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_list_page_refresh_updates_the_count_in_the_bar()
+    {
+        Entities.GetQueuesAsync(Arg.Any<CancellationToken>())
+            .Returns([Queue("orders")], [Queue("orders"), Queue("invoices")]);
+        IRenderedComponent<NavBar> bar = Render<NavBar>();
+        IRenderedComponent<Queues> page = Render<Queues>();
+        bar.WaitForAssertion(() => bar.Find("a.nav-queues").TextContent.ShouldBe("Queues (1)"));
+
+        await page.InvokeAsync(page.Instance.RefreshAsync);
+
+        bar.WaitForAssertion(() => bar.Find("a.nav-queues").TextContent.ShouldBe("Queues (2)"));
+    }
+
+    [Fact]
+    public void Opening_the_queues_list_reads_the_queues_once_for_the_page_and_the_bar()
+    {
+        Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns([Queue("orders")]);
+
+        IRenderedComponent<NavBar> bar = Render<NavBar>();
+        IRenderedComponent<Queues> page = Render<Queues>();
+
+        page.WaitForAssertion(() => page.Find("a[href='queues/orders']"));
+        bar.WaitForAssertion(() => bar.Find("a.nav-queues").TextContent.ShouldBe("Queues (1)"));
+        Entities.Received(1).GetQueuesAsync(Arg.Any<CancellationToken>());
+        Entities.Received(1).GetTopicsAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void Opening_the_topics_list_reads_the_topics_once_for_the_page_and_the_bar()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("topics");
+        Entities.GetTopicsAsync(Arg.Any<CancellationToken>()).Returns([new TopicSummary("events", "Active", 1024, 3)]);
+
+        IRenderedComponent<NavBar> bar = Render<NavBar>();
+        IRenderedComponent<Topics> page = Render<Topics>();
+
+        page.WaitForAssertion(() => page.Find("a[href='topics/events']"));
+        bar.WaitForAssertion(() => bar.Find("a.nav-topics").TextContent.ShouldBe("Topics (1)"));
+        Entities.Received(1).GetTopicsAsync(Arg.Any<CancellationToken>());
+        Entities.Received(1).GetQueuesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public void NavBar_holds_the_connection_badge()
     {
         IRenderedComponent<NavBar> bar = Render<NavBar>();
 
         bar.FindComponents<ConnectionBadge>().Count.ShouldBe(1);
+    }
+
+    private static QueueSummary Queue(string name)
+    {
+        return new QueueSummary(name, "Active", 1024, false);
     }
 }

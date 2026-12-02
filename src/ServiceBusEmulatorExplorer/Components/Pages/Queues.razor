@@ -2,6 +2,7 @@
 @page "/queues"
 @implements IDisposable
 @inject IEntityService Entities
+@inject EntityCountState Counts
 @inject IMessageService Messages
 @inject ILogger<Queues> Logger
 @inject IOptions<EmulatorOptions> EmulatorSettings
@@ -103,7 +104,7 @@ else
         int port = EmulatorSettings.Value.HttpPort;
         try
         {
-            IReadOnlyList<QueueSummary> queues = await Entities.GetQueuesAsync(cancellationToken);
+            IReadOnlyList<QueueSummary> queues = await Counts.GetQueuesAsync(cancellationToken);
             _queues = queues.Select(queue => new QueueRow(queue, _queues.FirstOrDefault(row => row.Queue.Name == queue.Name)?.Counts)).ToList();
             _loaded = true;
             StateHasChanged();
