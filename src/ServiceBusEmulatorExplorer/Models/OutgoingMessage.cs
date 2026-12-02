@@ -3,11 +3,6 @@ namespace ServiceBusEmulatorExplorer.Models;
 /// <summary>
 /// A message to send, as the send dialog collects it.
 /// </summary>
-/// <summary>
-/// A message that was sent: its ID, and the sequence number when it was scheduled.
-/// </summary>
-public sealed record SentMessage(string MessageId, long? SequenceNumber);
-
 public sealed record OutgoingMessage
 {
     public const string DefaultContentType = "application/json";

@@ -7,7 +7,7 @@ The explorer serves the [Model Context Protocol](https://modelcontextprotocol.io
 | Setting | Environment variable | Default | Purpose |
 |---|---|---|---|
 | `Explorer:McpEnabled` | `EXPLORER_MCP_ENABLED` | `false` | Maps the endpoint. When false, every request to `/mcp` gets 404. |
-| `Explorer:McpToken` | `EXPLORER_MCP_TOKEN` | (empty) | When set, every request needs `Authorization: Bearer <token>`. At least 32 characters, or the explorer does not start. |
+| `Explorer:McpToken` | `EXPLORER_MCP_TOKEN` | (empty) | When set, every request needs `Authorization: Bearer <token>`. At least 32 characters and no whitespace at either end, or the explorer does not start. |
 | `Explorer:McpAllowedHosts` | `EXPLORER_MCP_ALLOWED_HOSTS` | `localhost;127.0.0.1;[::1]` | Host names accepted in the `Host` and `Origin` headers, separated by `;`. The port is not compared. |
 
 Generate a token with `openssl rand -hex 32`. Keep it in the environment or in user secrets; `appsettings.json` keeps the key empty, and the config guard refuses a value there.

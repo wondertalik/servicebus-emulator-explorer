@@ -39,6 +39,12 @@ public sealed class ExplorerOptionsValidator : IValidateOptions<ExplorerOptions>
                 $"{ExplorerSettings.ExplorerMcpToken} must be at least {MinimumMcpTokenLength} characters when set, got {options.McpToken.Length}; generate one with: openssl rand -hex 32");
         }
 
+        if (options.McpToken.Length > 0 && options.McpToken != options.McpToken.Trim())
+        {
+            failures.Add(
+                $"{ExplorerSettings.ExplorerMcpToken} must not start or end with whitespace: header values are trimmed, so no request could ever match it");
+        }
+
         if (McpHosts.Parse(options.McpAllowedHosts).Count == 0)
         {
             failures.Add($"{ExplorerSettings.ExplorerMcpAllowedHosts} must name at least one host");

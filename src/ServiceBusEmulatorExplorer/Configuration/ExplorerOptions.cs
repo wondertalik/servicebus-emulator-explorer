@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+
 namespace ServiceBusEmulatorExplorer.Configuration;
 
 /// <summary>
@@ -36,4 +39,18 @@ public sealed record ExplorerOptions
     /// Host names, separated by <c>;</c>, accepted in the <c>Host</c> and <c>Origin</c> headers of MCP requests.
     /// </summary>
     public required string McpAllowedHosts { get; init; }
+
+    /// <summary>
+    /// The members as <c>ToString</c> prints them. The token is never printed, only whether it is set, so that
+    /// logging the options cannot leak it.
+    /// </summary>
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append(CultureInfo.InvariantCulture,
+            $"{nameof(HttpPort)} = {HttpPort}, {nameof(ReadOnly)} = {ReadOnly}, {nameof(RefreshSeconds)} = {RefreshSeconds}, ");
+        builder.Append(CultureInfo.InvariantCulture,
+            $"{nameof(McpEnabled)} = {McpEnabled}, {nameof(McpToken)} = {(McpToken.Length > 0 ? "(set)" : "(not set)")}, ");
+        builder.Append(CultureInfo.InvariantCulture, $"{nameof(McpAllowedHosts)} = {McpAllowedHosts}");
+        return true;
+    }
 }

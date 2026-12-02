@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using ServiceBusEmulatorExplorer.Configuration;
 
 namespace ServiceBusEmulatorExplorer.UnitTests.Configuration;
 
@@ -53,6 +54,46 @@ public sealed class OptionsValidationTests(ITestContextAccessor testContextAcces
         exception.Message.ShouldContain("Explorer:McpToken (EXPLORER_MCP_TOKEN) must be at least 32 characters");
         exception.Message.ShouldContain($"got {invented.Length}");
         exception.Message.ShouldNotContain(invented);
+    }
+
+    /// <summary>
+    /// The HTTP stack trims header values, so a token with surrounding whitespace could never match.
+    /// </summary>
+    [Theory]
+    [InlineData(" ", "")]
+    [InlineData("", " ")]
+    [InlineData("\t", "")]
+    [InlineData("", "\n")]
+    public async Task Mcp_token_with_surrounding_whitespace_fails_startup_without_showing_the_token(string before,
+        string after)
+    {
+        CancellationToken cancellationToken = testContextAccessor.Current.CancellationToken;
+        const string invented = "invented-token-with-whitespace-0123456789abcdef";
+        IConfiguration configuration = ConfigurationTestHost.BuildConfiguration(
+            flatEnvironment: new Dictionary<string, string> { ["EXPLORER_MCP_TOKEN"] = before + invented + after });
+        using ServiceProvider services = ConfigurationTestHost.BuildServices(configuration);
+
+        OptionsValidationException exception = await Should.ThrowAsync<OptionsValidationException>(() =>
+            services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(cancellationToken));
+
+        exception.Message.ShouldContain(
+            "Explorer:McpToken (EXPLORER_MCP_TOKEN) must not start or end with whitespace");
+        exception.Message.ShouldNotContain(invented);
+    }
+
+    [Fact]
+    public void Explorer_options_as_text_never_show_the_token()
+    {
+        const string invented = "invented-token-for-to-string-0123456789abcdef";
+        ExplorerOptions with = TestOptions.Explorer() with { McpToken = invented };
+        ExplorerOptions without = TestOptions.Explorer();
+
+        with.ToString().ShouldNotContain(invented);
+        $"{with}".ShouldNotContain(invented);
+        with.ToString().ShouldBe(
+            "ExplorerOptions { HttpPort = 8080, ReadOnly = False, RefreshSeconds = 5, McpEnabled = False, " +
+            "McpToken = (set), McpAllowedHosts = localhost;127.0.0.1;[::1] }");
+        without.ToString().ShouldContain("McpToken = (not set)");
     }
 
     [Fact]

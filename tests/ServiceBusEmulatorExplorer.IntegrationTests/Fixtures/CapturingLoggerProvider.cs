@@ -14,6 +14,23 @@ public sealed class CapturingLoggerProvider : ILoggerProvider
 
     public IReadOnlyList<CapturedLog> Entries => [.. _entries];
 
+    /// <summary>
+    /// Proves the capture was live at Trace while the entries were written: a test that asserts a value is absent
+    /// from the log would otherwise pass with a capture that saw nothing. The SDK's categories are capped at
+    /// Debug, so Trace is proven by another category and the SDK by a Debug entry.
+    /// </summary>
+    public void ShouldHaveCapturedAtTrace()
+    {
+        IReadOnlyList<CapturedLog> entries = Entries;
+        entries.ShouldContain(entry => entry.Level == LogLevel.Trace, "Trace must reach the provider at all");
+        entries.ShouldContain(
+            entry => entry.Category.StartsWith("ModelContextProtocol") && entry.Level == LogLevel.Debug,
+            "the SDK's Debug entries must reach the provider");
+        entries.ShouldContain(
+            entry => entry.Category.StartsWith("ServiceBusEmulatorExplorer.Mcp.") && entry.Level == LogLevel.Information,
+            "the tool's own log line must reach the provider");
+    }
+
     public ILogger CreateLogger(string categoryName)
     {
         return new CapturingLogger(categoryName, _entries);

@@ -235,6 +235,7 @@ public sealed class ResendDeadLetterTests(EmulatorFixture fixture, ITestContextA
         byField.Resent.ShouldBe(1);
         byMissingId.NotFound.ShouldBeTrue();
         capture.Entries.ShouldContain(entry => entry.Message.Contains("resend_dead_letter"));
+        capture.ShouldHaveCapturedAtTrace();
         capture.Entries.ShouldNotContain(entry => entry.Text.Contains(bodyMarker) || entry.Text.Contains(idMarker));
     }
 

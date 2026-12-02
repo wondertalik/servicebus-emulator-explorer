@@ -307,7 +307,7 @@ public sealed class PeekMessagesTests(EmulatorFixture fixture, ITestContextAcces
 
         result.Messages.ShouldHaveSingleItem().BodyJson!.Value.GetProperty("secret").GetString().ShouldBe(bodyMarker);
         capture.Entries.ShouldContain(entry => entry.Message.Contains("peek_messages"));
-        capture.Entries.ShouldContain(entry => entry.Level == LogLevel.Trace);
+        capture.ShouldHaveCapturedAtTrace();
         capture.Entries.ShouldNotContain(entry =>
             entry.Text.Contains(bodyMarker) || entry.Text.Contains(propertyMarker));
     }

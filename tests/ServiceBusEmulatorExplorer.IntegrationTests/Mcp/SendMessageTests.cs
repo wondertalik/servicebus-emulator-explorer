@@ -181,6 +181,7 @@ public sealed class SendMessageTests(EmulatorFixture fixture, ITestContextAccess
         result.IsError.ShouldNotBe(true);
         refused.IsError.ShouldBe(true);
         capture.Entries.ShouldContain(entry => entry.Message.Contains("send_message"));
+        capture.ShouldHaveCapturedAtTrace();
         capture.Entries.ShouldNotContain(entry =>
             entry.Text.Contains(bodyMarker) || entry.Text.Contains(propertyMarker) || entry.Text.Contains(idMarker));
     }
