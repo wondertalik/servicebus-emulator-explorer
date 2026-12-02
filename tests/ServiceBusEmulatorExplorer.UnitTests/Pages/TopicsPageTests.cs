@@ -113,4 +113,18 @@ public sealed class TopicsPageTests : ExplorerComponentTest
 
         page.WaitForAssertion(() => page.Find(".namespace-name").TextContent.ShouldBe("Namespace sbemulatorns"));
     }
+
+    [Fact]
+    public async Task Refresh_is_an_icon_button_that_reads_the_topics_again()
+    {
+        Entities.GetTopicsAsync(Arg.Any<CancellationToken>()).Returns([Events]);
+        IRenderedComponent<Topics> page = Render<Topics>();
+        page.WaitForAssertion(() => RefreshButton.Find(page).Instance.Disabled.ShouldBeFalse());
+
+        RefreshButton.ShouldBeAnIconButtonNamedRefresh(RefreshButton.Find(page));
+        IRenderedComponent<FluentButton> refresh = RefreshButton.Find(page);
+        await page.InvokeAsync(() => refresh.Instance.OnClick.InvokeAsync());
+
+        await Entities.Received(2).GetTopicsAsync(Arg.Any<CancellationToken>());
+    }
 }

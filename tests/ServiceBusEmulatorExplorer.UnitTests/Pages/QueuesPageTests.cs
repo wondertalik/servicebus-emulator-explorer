@@ -236,6 +236,35 @@ public sealed class QueuesPageTests : ExplorerComponentTest
         counting.SetResult(new MessageCounts(MessageCount.Zero, MessageCount.Zero, MessageCount.Zero));
     }
 
+    [Fact]
+    public async Task Refresh_is_an_icon_button_disabled_while_loading_that_reads_the_list_again()
+    {
+        TaskCompletionSource<MessageCounts> counting = new();
+        Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns([Orders]);
+        Messages.CountAsync(Arg.Any<EntityAddress>(), Arg.Any<CancellationToken>()).Returns(counting.Task);
+        IRenderedComponent<Queues> page = Render<Queues>();
+        page.WaitForAssertion(() => page.Find("a[href='queues/orders']"));
+
+        RefreshButton.ShouldBeAnIconButtonNamedRefresh(RefreshButton.Find(page));
+        RefreshButton.Find(page).Instance.Disabled.ShouldBeTrue();
+        page.FindAll("fluent-spinner").ShouldNotBeEmpty();
+        counting.SetResult(new MessageCounts(MessageCount.Zero, MessageCount.Zero, MessageCount.Zero));
+        page.WaitForAssertion(() => RefreshButton.Find(page).Instance.Disabled.ShouldBeFalse());
+
+        IRenderedComponent<FluentButton> refresh = RefreshButton.Find(page);
+        await page.InvokeAsync(() => refresh.Instance.OnClick.InvokeAsync());
+
+        await Entities.Received(2).GetQueuesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void The_filter_input_carries_the_class_that_sizes_it()
+    {
+        IRenderedComponent<Queues> page = Render<Queues>();
+
+        page.FindComponent<FluentTextInput>().Instance.Class.ShouldBe("filter-input");
+    }
+
     private static string[] CellTexts(IRenderedComponent<Queues> page, string queue)
     {
         return page.Find($"a[href='queues/{queue}']").Closest("tr")!

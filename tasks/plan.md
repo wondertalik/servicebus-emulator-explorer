@@ -446,6 +446,12 @@ Written for one session at a time. If split:
 - **Default page size setting removed** (maintainer's decision, reverses task 46): no `DefaultPageSize` in `UiSettings`, nothing read from or written to `explorer.page-size` (an old value stays in the browser untouched), and the panel shows Theme and Time only. Every grid starts at 25. Tests removed with it: the panel's "Default page size offers the four sizes and stores the choice"; the grid's "first peek uses the default page size setting" (six cases), "changing the setting does not reload a grid already shown" and "changing the page size on the page does not change the setting". Replaced by: the first peek takes 25 also with an old stored value; an old stored value is neither read nor removed.
 - **Page size reloads at once.** Changing a grid's Page size selector peeks from the start with the new size, through the same path as "Peek from start": the checked messages stay, as they do on "Peek from start" (only a reload after an action clears them). A change while a peek runs starts no second peek; the next peek uses the new size.
 
+### Outcomes (toolbar and narrow windows)
+
+- **Name filter** sized with the window: `clamp(12rem, 30vw, 24rem)` on the field (24rem at 1440 px, about 19rem at 1024, 15rem at 800); the toolbar stays one row at 1024 px.
+- **Refresh** is an icon button (`ArrowClockwise`, subtle, title and accessible name "Refresh") on the Queues and Topics lists (shared toolbar) and on the topic page's own Refresh; it stays disabled while a load runs and the spinner stays.
+- **Narrow windows.** The reported "only the Name column" did not reproduce in headless Chrome at 975 px: every column fitted, but the name column was squeezed to about 6rem. Below 1024 px the queues grid now keeps a minimum width of 65rem (name column about 12rem) and the content area, still the one scroll container, scrolls sideways; the column header keeps sticking under the bar, and the toolbar stays in view while the list scrolls sideways. Measured: at 975 and 800 px every column can be scrolled to and the header sticks at 44 px; at 1024 and 1440 px nothing changed (no sideways scroll, header at 44 px). The Topics list fits at 800 px and is unchanged.
+
 ## Outside this plan
 
 - A density setting, an overview page, a Scheduled tab, sort order or page size in the URL: out of scope in the spec.

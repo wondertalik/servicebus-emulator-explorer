@@ -18,7 +18,7 @@
 }
 else
 {
-    <div class="list-grid">
+    <div class="list-grid queue-grid">
         <FluentDataGrid Items="FilteredQueues" TGridItem="QueueRow" ShowHover="true"
                         GridTemplateColumns="minmax(6rem, 1fr) 6.5rem 6rem 6.5rem 8rem 7.5rem 9rem 9.5rem">
             <EmptyContent>@(_loaded ? "No queues match." : "Loading…")</EmptyContent>

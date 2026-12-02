@@ -21,7 +21,9 @@ else
     <EntityPropertiesSection Properties="_properties" Error="_propertiesError"/>
 
     <div class="toolbar">
-        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="RefreshAsync" Disabled="_loading">Refresh</FluentButton>
+        <FluentButton Class="refresh-button" Appearance="ButtonAppearance.Subtle" OnClick="RefreshAsync"
+                      Disabled="_loading" IconStart="@(new Icons.Regular.Size20.ArrowClockwise())" IconOnly="true"
+                      Title="Refresh" aria-label="Refresh"/>
         <AutoRefresh OnRefresh="RefreshAsync"/>
         @if (!Guard.ReadOnly)
         {

@@ -4,9 +4,11 @@
 @inject ILogger<ListToolbar> Logger
 
 <div class="toolbar">
-    <FluentTextInput Value="@Filter" ValueChanged="FilterChanged" Immediate="true" Placeholder="Filter by name"
-                     AriaLabel="Filter by name"/>
-    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@(() => OnRefresh())" Disabled="Loading">Refresh</FluentButton>
+    <FluentTextInput Class="filter-input" Value="@Filter" ValueChanged="FilterChanged" Immediate="true"
+                     Placeholder="Filter by name" AriaLabel="Filter by name"/>
+    <FluentButton Class="refresh-button" Appearance="ButtonAppearance.Subtle" OnClick="@(() => OnRefresh())"
+                  Disabled="Loading" IconStart="@(new Icons.Regular.Size20.ArrowClockwise())" IconOnly="true"
+                  Title="Refresh" aria-label="Refresh"/>
     <AutoRefresh OnRefresh="OnRefresh"/>
     @if (Loading)
     {

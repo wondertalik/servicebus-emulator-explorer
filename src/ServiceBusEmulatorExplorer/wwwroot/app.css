@@ -100,6 +100,28 @@ h1:focus {
     margin-block: 0;
 }
 
+/* The name filter: 24rem on a wide window, narrower with the window, so the toolbar stays one row at 1024 px. */
+.toolbar .filter-input {
+    width: clamp(12rem, 30vw, 24rem);
+}
+
+.toolbar .filter-input fluent-text-input {
+    width: 100%;
+}
+
+/* Below 1024 px the queues grid keeps readable columns and the content area scrolls sideways; it stays the one
+   scroll container, so the column header still sticks under the bar. The toolbar stays in view meanwhile. */
+@media (max-width: 1023.98px) {
+    .queue-grid .fluent-data-grid {
+        min-width: 65rem;
+    }
+
+    .fluent-layout-item[area="content"] .toolbar {
+        position: sticky;
+        left: 0;
+    }
+}
+
 .rules {
     border-collapse: collapse;
     width: 100%;
