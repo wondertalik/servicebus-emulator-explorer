@@ -194,7 +194,8 @@ public sealed class MessageService(
         int removed = 0;
         bool cancelled = false;
         bool incomplete = false;
-        await using ServiceBusReceiver receiver = CreateReceiver(entity, ToSubQueue(subQueue));
+        await using ReceiverLease lease = new(CreateReceiver(entity, ToSubQueue(subQueue)), logger);
+        ServiceBusReceiver receiver = lease.Receiver;
         try
         {
             DateTimeOffset lastProgress = DateTimeOffset.UtcNow;
@@ -326,7 +327,8 @@ public sealed class MessageService(
         HashSet<long> seen = [];
         bool cancelled = false;
 
-        await using ServiceBusReceiver receiver = CreateReceiver(entity, SubQueue.DeadLetter);
+        await using ReceiverLease lease = new(CreateReceiver(entity, SubQueue.DeadLetter), logger);
+        ServiceBusReceiver receiver = lease.Receiver;
         await using ServiceBusSender sender = client.CreateSender(entity.QueueOrTopic);
         try
         {
@@ -683,6 +685,29 @@ public sealed class MessageService(
 
         ServiceBusReceivedMessage? next = await receiver.PeekMessageAsync(fromSequenceNumber, cancellationToken);
         return next is not null;
+    }
+
+    /// <summary>
+    /// Owns a receiver that has received: closing it drains the link, which can time out on the emulator after a
+    /// cancelled receive. A failed close is logged and swallowed, so it never replaces the result; any lock the
+    /// receiver still held simply expires.
+    /// </summary>
+    private sealed class ReceiverLease(ServiceBusReceiver receiver, ILogger logger) : IAsyncDisposable
+    {
+        public ServiceBusReceiver Receiver { get; } = receiver;
+
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                await Receiver.DisposeAsync();
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception, "Closing the receiver of {Entity} failed; its locks expire on their own",
+                    Receiver.EntityPath);
+            }
+        }
     }
 
     private ServiceBusReceiver CreateReceiver(EntityAddress entity, SubQueue subQueue)

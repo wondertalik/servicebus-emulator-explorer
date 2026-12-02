@@ -259,6 +259,7 @@ Written for one session at a time. If split:
 ### Outcomes (phase 8c)
 
 - No new risk. R15 (a third-party client) still waits for the maintainer's real-agent check.
+- A latent bug from before phase 8 surfaced in the full runs of task 37 (6 of 6) and is fixed: after a cancelled purge or re-send, closing the receiver drains its AMQP link, and on the emulator that drain can time out after 10 seconds. The `TimeoutException` came out of `DisposeAsync`, outside the service's handling, so the UI (or an MCP client) got an error instead of "stopped after N". The receiver of a purge or re-send is now closed through a lease that logs a failed close and lets the locks expire; red-first unit tests cover both paths. Peeks are unaffected (they take no receive credit).
 - Found while checking the compose file: `docker compose`, run from the repository root, loads the hand-made environment file by itself, also for `config`. Every compose command in agent runs therefore passes `--env-file /dev/null`; the proposed CLAUDE.md rule is in the 8c report.
 - The container job's MCP step (task 37) was proven locally the way CI runs it, under its own compose project and with generated secrets: off 404; on with a token 200 for initialize and `tools/list` (five tools), 401, 403 for a foreign host and for a foreign origin, 405 for GET. `actionlint` is not installed on the maintainer's machine; the workflow checker passed.
 
