@@ -1,4 +1,6 @@
-# Implementation Plan: servicebus-emulator-explorer v0.1
+# Implementation Plan: servicebus-emulator-explorer 1.0.0
+
+> Written as the plan for "v0.1"; the work was released as 1.0.0 on 2026-12-02, because release-please starts a new project at 1.0.0. Where a checkpoint below names `0.1.0`, the released tag is `1.0.0`. Phase 8, the MCP server, is specified in `spec.md` for release 1.1.0 and has no plan yet.
 
 Source of truth for requirements: [`spec.md`](spec.md). Task details: [`todo.md`](todo.md).
 
