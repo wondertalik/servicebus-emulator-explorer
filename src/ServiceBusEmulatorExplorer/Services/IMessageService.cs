@@ -24,6 +24,16 @@ public interface IMessageService
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// Peeks like <see cref="PeekAsync" />, with every property and the body of each message.
+    /// </summary>
+    Task<IReadOnlyList<MessageDetail>> PeekDetailsAsync(
+        EntityAddress entity,
+        SubQueueKind subQueue,
+        long? fromSequenceNumber,
+        int count,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Peeks the message with this sequence number; null when it is no longer there.
     /// </summary>
     Task<MessageDetail?> GetDetailAsync(

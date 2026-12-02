@@ -5,5 +5,5 @@ namespace ServiceBusEmulatorExplorer.IntegrationTests.Fixtures;
 /// </summary>
 public static class McpTools
 {
-    public static readonly string[] ReadToolNames = ["list_entities"];
+    public static readonly string[] ReadToolNames = ["list_entities", "peek_messages"];
 }

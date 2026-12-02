@@ -57,6 +57,58 @@ public static class ToolArguments
     }
 
     /// <summary>
+    /// How a tool result names an entity: <c>queue orders</c>, <c>topic events subscription all</c>.
+    /// </summary>
+    public static string Describe(EntityAddress entity)
+    {
+        return entity.Subscription is { } subscription
+            ? $"topic {entity.QueueOrTopic} subscription {subscription}"
+            : $"queue {entity.QueueOrTopic}";
+    }
+
+    /// <summary>
+    /// <c>active</c> (the default) or <c>dead-letter</c>.
+    /// </summary>
+    public static SubQueueKind SubQueue(string? subQueue)
+    {
+        return subQueue?.Trim().ToLowerInvariant() switch
+        {
+            null or "active" => SubQueueKind.Main,
+            "dead-letter" => SubQueueKind.DeadLetter,
+            _ => throw new ToolArgumentException(nameof(subQueue), "subQueue must be active or dead-letter.")
+        };
+    }
+
+    /// <summary>
+    /// The name a tool result uses for a sub-queue.
+    /// </summary>
+    public static string SubQueueName(SubQueueKind subQueue)
+    {
+        return subQueue == SubQueueKind.DeadLetter ? "dead-letter" : "active";
+    }
+
+    /// <summary>
+    /// An optional whole number in a range, with its default.
+    /// </summary>
+    public static int Range(string argument, int? value, int min, int max, int fallback)
+    {
+        int actual = value ?? fallback;
+        return actual >= min && actual <= max
+            ? actual
+            : throw new ToolArgumentException(argument, $"{argument} must be between {min} and {max}.");
+    }
+
+    /// <summary>
+    /// An optional sequence number to start from.
+    /// </summary>
+    public static long? SequenceNumber(string argument, long? value)
+    {
+        return value is < 0
+            ? throw new ToolArgumentException(argument, $"{argument} must not be negative.")
+            : value;
+    }
+
+    /// <summary>
     /// Null when the argument was not given; an empty or blank value is an error rather than "not given".
     /// </summary>
     private static string? Name(string argument, string? value)

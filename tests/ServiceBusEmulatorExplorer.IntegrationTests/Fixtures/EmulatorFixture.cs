@@ -1,4 +1,5 @@
 using Azure.Messaging.ServiceBus;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Testcontainers.ServiceBus;
 
@@ -64,7 +65,8 @@ public sealed class EmulatorFixture : IAsyncLifetime
     /// Another explorer app on the same emulator, with extra settings (for example read-only mode).
     /// The caller disposes it.
     /// </summary>
-    public WebApplicationFactory<Program> CreateFactory(IReadOnlyDictionary<string, string?> settings)
+    public WebApplicationFactory<Program> CreateFactory(IReadOnlyDictionary<string, string?> settings,
+        Action<IWebHostBuilder>? configure = null)
     {
         Dictionary<string, string?> all = new(settings)
         {
@@ -72,7 +74,7 @@ public sealed class EmulatorFixture : IAsyncLifetime
             ["Emulator:AmqpPort"] = _container.GetMappedPublicPort(AmqpPort).ToString(),
             ["Emulator:HttpPort"] = _container.GetMappedPublicPort(HttpPort).ToString()
         };
-        return ExplorerFactory.Create(all);
+        return ExplorerFactory.Create(all, configure);
     }
 
     public async ValueTask DisposeAsync()

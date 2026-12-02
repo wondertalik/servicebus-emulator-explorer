@@ -83,7 +83,33 @@ public sealed class MessageService(
         int count,
         CancellationToken cancellationToken)
     {
-        List<MessageSummary> messages = [];
+        return
+        [
+            .. (await PeekRawAsync(entity, subQueue, fromSequenceNumber, count, cancellationToken)).Select(ToSummary)
+        ];
+    }
+
+    public async Task<IReadOnlyList<MessageDetail>> PeekDetailsAsync(
+        EntityAddress entity,
+        SubQueueKind subQueue,
+        long? fromSequenceNumber,
+        int count,
+        CancellationToken cancellationToken)
+    {
+        return
+        [
+            .. (await PeekRawAsync(entity, subQueue, fromSequenceNumber, count, cancellationToken)).Select(ToDetail)
+        ];
+    }
+
+    private async Task<List<ServiceBusReceivedMessage>> PeekRawAsync(
+        EntityAddress entity,
+        SubQueueKind subQueue,
+        long? fromSequenceNumber,
+        int count,
+        CancellationToken cancellationToken)
+    {
+        List<ServiceBusReceivedMessage> messages = [];
         await using ServiceBusReceiver receiver = CreateReceiver(entity, ToSubQueue(subQueue));
         long? from = fromSequenceNumber;
         while (messages.Count < count)
@@ -95,7 +121,7 @@ public sealed class MessageService(
                 break;
             }
 
-            messages.AddRange(batch.Select(ToSummary));
+            messages.AddRange(batch);
             from = batch[^1].SequenceNumber + 1;
         }
 

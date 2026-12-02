@@ -36,7 +36,8 @@ public static class McpEndpoint
                 // legacy SSE endpoints unmapped (the switch for them is obsolete in 2.4.0).
                 transport.SessionMode = HttpServerSessionMode.Stateless)
             .WithRequestFilters(filters => filters.AddCallToolFilter(ToolErrorFilter.Create))
-            .WithTools<EntityTools>();
+            .WithTools<EntityTools>()
+            .WithTools<MessageTools>();
         services.AddMcpLogCap();
         services.AddSingleton<McpRequestGuard>();
         return services;
