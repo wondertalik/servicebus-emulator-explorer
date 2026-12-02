@@ -156,6 +156,21 @@ public sealed class NavBarTests : ExplorerComponentTest
     }
 
     [Fact]
+    public void The_settings_button_opens_the_settings_panel_as_a_modal_drawer()
+    {
+        IRenderedComponent<FluentProviders> providers = Render<FluentProviders>();
+        IRenderedComponent<NavBar> bar = Render<NavBar>();
+
+        // The drawer's task ends only when it closes, so the click is not awaited.
+        _ = bar.InvokeAsync(() => bar.FindComponents<FluentButton>()
+            .Single(button => button.Markup.Contains("Settings")).Instance.OnClick.InvokeAsync());
+
+        providers.WaitForAssertion(() => providers.FindComponents<SettingsPanel>().Count.ShouldBe(1));
+        providers.Find("fluent-drawer").GetAttribute("type").ShouldBe("modal");
+        providers.Find("fluent-drawer").GetAttribute("position").ShouldBe("end");
+    }
+
+    [Fact]
     public void NavBar_holds_the_connection_badge()
     {
         IRenderedComponent<NavBar> bar = Render<NavBar>();

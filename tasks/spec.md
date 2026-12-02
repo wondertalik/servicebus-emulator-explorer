@@ -821,7 +821,7 @@ Where this phase and "Layout", F1, F2 or F3 above disagree, this phase wins. Eve
   - **Theme**: System (default), Light, Dark. System follows the operating system, as the app does today.
   - **Time**: Local (default) or UTC. It applies to every time the UI shows; the other form stays in the hover text. Local means the time zone of the browser, not of the machine or container the explorer runs in.
   - **Default page size**: 10, 25 (default), 50, 100. The page-size selector of the explorer starts at this value; changing it on a page does not change the setting.
-- A change applies at once, without a reload, and is stored in the browser (local storage, key prefix `explorer.`). Nothing is stored on the server, and the settings are per browser.
+- A change applies at once, without a reload, and is stored in the browser (local storage, key prefix `explorer.`). Fluent UI also keeps its own copy of the theme under `fluentui-blazor:theme-settings` and restores it when the app starts. Nothing is stored on the server, and the settings are per browser.
 - The stored theme is applied before the first paint, so a dark-theme user does not see a light flash on load.
 - Unknown or damaged stored values fall back to the defaults.
 

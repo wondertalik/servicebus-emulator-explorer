@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject NavigationManager Navigation
 @inject EntityCountState Counts
+@inject IDialogService Dialogs
 
 <nav class="nav-bar" aria-label="Main">
     <a class="app-title" href="@Hrefs.Home">
@@ -13,6 +14,10 @@
 </nav>
 <span class="header-spacer"></span>
 <ConnectionBadge/>
+<FluentButton Class="settings-button" Appearance="ButtonAppearance.Subtle" OnClick="OpenSettingsAsync"
+              Title="Settings">
+    Settings
+</FluentButton>
 
 @code {
     private readonly CancellationTokenSource _disposed = new();
@@ -45,6 +50,18 @@
         Counts.Changed -= OnCountsChanged;
         _disposed.Cancel();
         _disposed.Dispose();
+    }
+
+    /// <summary>
+    /// A modal drawer: a click outside it closes it.
+    /// </summary>
+    private async Task OpenSettingsAsync()
+    {
+        await Dialogs.ShowDrawerAsync<SettingsPanel>(options =>
+        {
+            options.Modal = true;
+            options.Width = "22rem";
+        });
     }
 
     private void OnCountsChanged()

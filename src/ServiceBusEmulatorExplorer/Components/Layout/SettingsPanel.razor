@@ -1,0 +1,75 @@
+@implements IDisposable
+@inject UiSettings Settings
+@inject IThemeService Themes
+
+<div class="settings-panel" @onkeydown="OnKeyDownAsync">
+    <FluentDialogBody>
+        <TitleTemplate>Settings</TitleTemplate>
+        <ChildContent>
+            <fieldset class="setting">
+                <legend>Theme</legend>
+                @foreach (ThemeChoice theme in Enum.GetValues<ThemeChoice>())
+                {
+                    <label>
+                        <input type="radio" name="theme" value="@theme" checked="@(Settings.Theme == theme)"
+                               @onchange="@(() => ChooseThemeAsync(theme))"/>
+                        @theme
+                    </label>
+                }
+            </fieldset>
+        </ChildContent>
+        <ActionTemplate>
+            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="CloseAsync">Close</FluentButton>
+        </ActionTemplate>
+    </FluentDialogBody>
+</div>
+
+@code {
+
+    [CascadingParameter] public required IDialogInstance Dialog { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Settings.Changed += OnSettingsChanged;
+        await Settings.LoadAsync();
+    }
+
+    public void Dispose()
+    {
+        Settings.Changed -= OnSettingsChanged;
+    }
+
+    /// <summary>
+    /// Applied at once through Fluent UI, which also restores it on the next visit; the explorer's own copy is for
+    /// this panel and for the background painted before the app starts.
+    /// </summary>
+    private async Task ChooseThemeAsync(ThemeChoice theme)
+    {
+        await Settings.SetThemeAsync(theme);
+        await Themes.SetThemeAsync(theme switch
+        {
+            ThemeChoice.Light => ThemeMode.Light,
+            ThemeChoice.Dark => ThemeMode.Dark,
+            _ => ThemeMode.System
+        });
+    }
+
+    private Task CloseAsync()
+    {
+        return Dialog.CloseAsync();
+    }
+
+    /// <summary>
+    /// The panel's own Close button turns off the dialog's default Escape shortcut, so Escape is handled here.
+    /// </summary>
+    private Task OnKeyDownAsync(KeyboardEventArgs args)
+    {
+        return args.Key == "Escape" ? Dialog.CancelAsync() : Task.CompletedTask;
+    }
+
+    private void OnSettingsChanged()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+}

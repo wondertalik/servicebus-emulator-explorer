@@ -14,7 +14,27 @@
                 color: #ffffff;
             }
         }
+
+        html[data-explorer-theme="dark"] body {
+            background-color: #292929;
+            color: #ffffff;
+        }
+
+        html[data-explorer-theme="light"] body {
+            background-color: #ffffff;
+            color: #242424;
+        }
     </style>
+    @* Paints the stored theme's background before the app's styles and scripts load, so it does not flash. *@
+    <script>
+        try {
+            const theme = localStorage.getItem("explorer.theme");
+            if (theme === "dark" || theme === "light") {
+                document.documentElement.dataset.explorerTheme = theme;
+            }
+        } catch {
+        }
+    </script>
     <link rel="stylesheet" href="@Assets["_content/Microsoft.FluentUI.AspNetCore.Components/css/reboot.css"]"/>
     <link rel="stylesheet" href="@Assets["_content/Microsoft.FluentUI.AspNetCore.Components/css/default-fuib.css"]"/>
     <link rel="stylesheet" href="@Assets["app.css"]"/>

@@ -592,7 +592,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
 
 ### Phase 9c: Settings and copy
 
-- [ ] **Task 44: Settings panel with the theme**
+- [x] **Task 44: Settings panel with the theme**
   - Acceptance:
     - A Settings button at the right of the bar opens a panel; it closes with its close button, Escape and a click outside.
     - Theme: System (default), Light, Dark, applied at once and kept across a reload. System follows the operating system. How the library stores it is recorded (R26); if it does not use the `explorer.` prefix, the spec line is corrected in this task.
