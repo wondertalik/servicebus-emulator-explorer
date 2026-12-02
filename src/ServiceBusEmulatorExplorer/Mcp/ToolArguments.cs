@@ -84,8 +84,18 @@ public static class ToolArguments
         return value ?? throw new ToolArgumentException(argument, $"{argument} is required: {hint}");
     }
 
+    // ISO 8601 with Z or an offset; seconds and fractions of a second are optional.
+    private static readonly string[] IsoTimeFormats =
+    [
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'",
+        "yyyy-MM-dd'T'HH:mm'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz",
+        "yyyy-MM-dd'T'HH:mmzzz"
+    ];
+
     /// <summary>
-    /// An optional UTC time in ISO 8601, such as <c>2026-12-02T10:30:00Z</c>.
+    /// An optional time in ISO 8601 with Z or an offset, such as <c>2026-12-02T10:30:00Z</c>, as UTC. A time without
+    /// either, a date alone and every other notation are refused: they would be guessed at.
     /// </summary>
     public static DateTimeOffset? UtcTime(string argument, string? value)
     {
@@ -94,11 +104,14 @@ public static class ToolArguments
             return null;
         }
 
-        return DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture,
+        // The offset must be written +hh:mm: the zzz specifier alone also takes +hhmm.
+        bool hasOffset = value.EndsWith('Z') || (value.Length > 6 && value[^3] == ':' && value[^6] is '+' or '-');
+        return hasOffset && DateTimeOffset.TryParseExact(value, IsoTimeFormats, CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTimeOffset time)
             ? time
             : throw new ToolArgumentException(argument,
-                $"{argument} must be a UTC time in ISO 8601, for example 2026-12-02T10:30:00Z.");
+                $"{argument} must be an ISO 8601 time with Z or an offset, in the form yyyy-MM-ddTHH:mm:ssZ or " +
+                "yyyy-MM-ddTHH:mm:ss+hh:mm, for example 2026-12-02T10:30:00Z.");
     }
 
     /// <summary>

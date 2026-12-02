@@ -136,9 +136,9 @@ Reads messages or dead letters without locking, removing or changing them, and w
 | `fromSequenceNumber` | integer | the start | Start here; pass the previous page's `nextSequenceNumber` |
 | `maxBodyBytes` | integer | `16384` | 1 to 262144 |
 
-Result: `entity` (for example `queue orders`), `subQueue`, `nextSequenceNumber` (null at the end) and `messages[]` with `sequenceNumber`, `messageId`, `state`, `enqueuedTime`, `deliveryCount`, `contentType`, `subject`, `correlationId`, `sessionId`, `timeToLive`, `applicationProperties`, `deadLetterReason`, `deadLetterErrorDescription`, `deadLetterSource` and the body.
+Result: `entity` (for example `queue orders`), `subQueue`, `nextSequenceNumber` (null at the end) and `messages[]` with `sequenceNumber`, `messageId`, `state`, `enqueuedTime`, `deliveryCount`, `contentType`, `subject`, `correlationId`, `sessionId`, `timeToLive`, `applicationProperties`, `deadLetterReason`, `deadLetterErrorDescription`, `deadLetterSource` and the body. `timeToLive` is a duration written `hh:mm:ss`, for example `00:30:00` (a part of a second, when there is one, follows as `.fffffff`).
 
-The body comes in exactly one of three fields: `bodyJson` when the whole body is valid JSON nested at most 48 levels deep, `bodyText` when it is UTF-8 text, `bodyBase64` otherwise. `bodyBytes` is the full size; `bodyTruncated` is true when the body was cut at `maxBodyBytes`, in which case a JSON body comes as text, cut at a character boundary.
+The body comes in exactly one of three fields: `bodyJson` when the whole body is valid JSON nested at most 48 levels deep, `bodyText` when it is UTF-8 text, `bodyBase64` otherwise. A body that is the JSON literal `null` comes as `bodyText` "null", so that one field is always set. `bodyBytes` is the full size; `bodyTruncated` is true when the body was cut at `maxBodyBytes`, in which case a JSON body comes as text, cut at a character boundary.
 
 Example: `{"queue":"orders","subQueue":"dead-letter","maxCount":5}`.
 
@@ -155,7 +155,7 @@ Sends one message. A message to a topic reaches every subscription whose rules m
 | `messageId` | string | a new GUID | |
 | `applicationProperties` | object | | Names with string values; numbers and booleans are sent as their text |
 | `timeToLiveSeconds` | integer | the entity's | At most 3600 |
-| `scheduledEnqueueTimeUtc` | string | | ISO 8601, for example `2026-12-02T10:30:00Z`, to schedule the message |
+| `scheduledEnqueueTimeUtc` | string | | To schedule the message: ISO 8601 with `Z` or an offset, `yyyy-MM-ddTHH:mm:ssZ` or `yyyy-MM-ddTHH:mm:ss+hh:mm`, for example `2026-12-02T10:30:00Z`. Seconds and fractions may be left out. A time without `Z` or offset, a date alone and any other notation are refused |
 
 Refused before anything is sent, as in the UI: more than 256 KB (body and properties as UTF-8), a time to live of 0 or more than an hour, invalid JSON with a JSON content type (the message gives line and byte, never the body), and a session-enabled queue without a session ID.
 
@@ -172,7 +172,7 @@ Re-sends dead letters of a queue or subscription and removes them from the dead-
 | `queue`, or `topic` and `subscription` | string | | The entity whose dead-letter queue is read |
 | `messageId` | string | | Selector: the dead letter with this message ID |
 | `sequenceNumber` | integer | | Selector: the dead letter with this sequence number |
-| `bodyField` and `bodyValue` | string | | Selector: a dot-separated path into a JSON body, such as `order.id` (a number selects an array element), and the value it must have, compared as text (numbers and booleans as written in JSON) |
+| `bodyField` and `bodyValue` | string | | Selector: a dot-separated path into a JSON body, such as `order.id` (a number selects an array element), and the value it must have, compared as text (numbers and booleans as written in JSON). `bodyValue` "null" matches a JSON `null` as well as the string "null" |
 | `allMatches` | boolean | `false` | Re-send every match when several match |
 | `newMessageId` | boolean | not given | The message ID rule below |
 
@@ -185,7 +185,7 @@ Give exactly one selector. Matches are found by peeking the whole dead-letter qu
 - `false`: keep the ID. On a queue with duplicate detection the dead letter is removed only after the copy was seen on the queue by a peek within 10 seconds. If it is not seen, the dead letter stays and the outcome is `droppedAsDuplicate`: either the broker dropped the copy as a duplicate, or a consumer (your running app) already received it. Check which before re-sending with `newMessageId` true, which would otherwise process the message twice. If the check cannot run before the send, nothing is sent (`failed`); if it fails after the send, the dead letter stays and the outcome is `resentOriginalKept`, because the queue may now hold the copy. On a topic with duplicate detection, `false` is refused: a copy sent to a topic cannot be checked by a peek.
 - Whenever the copy gets a new ID, the original ID is kept in the application property `OriginalMessageId`; a copy of a copy keeps the first ID.
 
-Result: `entity`, `target` (where the copies went), `resent`, `notFound`, `scanned`, `matches`, `messageIdMode` (`automatic`, `new` or `keep`), `newMessageIds`, `note` (how to go on, when nothing was re-sent or the call was stopped) and `outcomes[]` with `sequenceNumber`, `status`, `originalMessageId`, `newMessageId` and `error`. A status is one of:
+Result: `entity`, `target` (where the copies went), `resent` (the number of copies sent: outcomes with status `resent` and those with `resentOriginalKept`), `notFound`, `scanned`, `matches`, `messageIdMode` (`automatic`, `new` or `keep`), `newMessageIds`, `note` (how to go on, when nothing was re-sent or the call was stopped) and `outcomes[]` with `sequenceNumber`, `status`, `originalMessageId`, `newMessageId` and `error`. A status is one of:
 
 | Status | Meaning |
 |---|---|
@@ -207,7 +207,7 @@ Removes every message that can be received from one sub-queue of a queue or subs
 | `queue`, or `topic` and `subscription` | string | | The entity |
 | `subQueue` | string | required | `active` or `dead-letter`; purge never picks one for you |
 
-Result: `entity`, `subQueue`, `removed`, `complete` and `note`. `complete` is false when the emulator stopped handing out messages that a peek still finds; calling `purge` again removes the rest.
+Result: `entity`, `subQueue`, `removed`, `complete` and `note`. `complete` is false when the emulator stopped handing out messages that a peek still finds, and when the call was stopped (the client gave up); `note` says which, and calling `purge` again removes the rest.
 
 Example: `{"queue":"orders","subQueue":"dead-letter"}`.
 

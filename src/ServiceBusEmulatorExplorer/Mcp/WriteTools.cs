@@ -52,7 +52,8 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
         IReadOnlyDictionary<string, JsonElement>? applicationProperties = null,
         [Description("Time to live in seconds, at most 3600. Default: the entity's.")]
         int? timeToLiveSeconds = null,
-        [Description("Schedule the message for this UTC time (ISO 8601, for example 2026-12-02T10:30:00Z).")]
+        [Description("Schedule the message for this time: ISO 8601 with Z or an offset, for example " +
+                     "2026-12-02T10:30:00Z or 2026-12-02T11:30:00+01:00. Other notations are refused.")]
         string? scheduledEnqueueTimeUtc = null,
         CancellationToken cancellationToken = default)
     {
@@ -108,7 +109,8 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
         long? sequenceNumber = null,
         [Description("Dot-separated path into the JSON body, such as order.id; give bodyValue too.")]
         string? bodyField = null,
-        [Description("The value bodyField must have, compared as text (numbers and booleans as written in JSON).")]
+        [Description("The value bodyField must have, compared as text (numbers and booleans as written in JSON). " +
+                     "The text null matches a JSON null as well as the string \"null\".")]
         string? bodyValue = null,
         [Description("Re-send every match when several dead letters match. Default false.")]
         bool allMatches = false,
@@ -147,7 +149,7 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
             selection.Matches.Count == 0,
             selection.Scanned,
             selection.Matches,
-            mode.ToString().ToLowerInvariant(),
+            ResendToolResult.MessageIdModeName(mode),
             selection.NewMessageIds,
             note,
             [.. result.Outcomes.Select(outcome => ResendToolOutcome.From(outcome, selection.MessageIds))]);
@@ -160,7 +162,8 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
         "Service Bus emulator: subQueue active, or dead-letter. The other sub-queue is not touched. Scheduled and " +
         "deferred messages stay. The removed messages are gone; there is no undo. Returns the number removed and " +
         "whether the purge was complete; when the emulator stops handing out messages that a peek still finds, " +
-        "complete is false and calling purge again removes the rest. Refused on session-enabled entities. This " +
+        "complete is false and calling purge again removes the rest; complete is also false when the call was " +
+        "stopped. Refused on session-enabled entities. This " +
         "server works on the local emulator only.")]
     public async Task<PurgeToolResult> PurgeAsync(
         [Description("Queue name. Give this, or topic and subscription.")]

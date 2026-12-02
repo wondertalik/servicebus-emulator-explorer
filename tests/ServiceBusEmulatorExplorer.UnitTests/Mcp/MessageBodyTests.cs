@@ -12,13 +12,27 @@ public sealed class MessageBodyTests
     [InlineData("[1,2,3]")]
     [InlineData("\"just a string\"")]
     [InlineData("42")]
-    [InlineData("null")]
+    [InlineData("false")]
     public void MessageBody_valid_json_comes_as_json(string body)
     {
         MessageBodyForm form = MessageBody.Describe(Encoding.UTF8.GetBytes(body), 1000);
 
         form.Json.ShouldNotBeNull().GetRawText().ShouldBe(body);
         (form.Text, form.Base64, form.Truncated).ShouldBe((null, null, false));
+    }
+
+    /// <summary>
+    /// As bodyJson a JSON null would leave all three body fields null.
+    /// </summary>
+    [Theory]
+    [InlineData("null")]
+    [InlineData(" null ")]
+    public void MessageBody_the_json_literal_null_comes_as_text(string body)
+    {
+        MessageBodyForm form = MessageBody.Describe(Encoding.UTF8.GetBytes(body), 1000);
+
+        form.Text.ShouldBe(body);
+        (form.Json, form.Base64, form.Truncated).ShouldBe((null, null, false));
     }
 
     [Theory]

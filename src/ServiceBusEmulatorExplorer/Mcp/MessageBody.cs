@@ -70,7 +70,8 @@ public static class MessageBody
         try
         {
             using JsonDocument document = JsonDocument.Parse(body, JsonOptions);
-            return document.RootElement.Clone();
+            // A JSON null would leave all three body fields null, so the literal is returned as text.
+            return document.RootElement.ValueKind == JsonValueKind.Null ? null : document.RootElement.Clone();
         }
         catch (JsonException)
         {

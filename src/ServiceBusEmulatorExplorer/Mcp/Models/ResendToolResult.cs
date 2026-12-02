@@ -18,7 +18,22 @@ public sealed record ResendToolResult(
     string MessageIdMode,
     bool NewMessageIds,
     string? Note,
-    IReadOnlyList<ResendToolOutcome> Outcomes);
+    IReadOnlyList<ResendToolOutcome> Outcomes)
+{
+    /// <summary>
+    /// The wire name of a mode, written out so that renaming an enum member cannot change it.
+    /// </summary>
+    public static string MessageIdModeName(ServiceBusEmulatorExplorer.Models.MessageIdMode mode)
+    {
+        return mode switch
+        {
+            ServiceBusEmulatorExplorer.Models.MessageIdMode.Automatic => "automatic",
+            ServiceBusEmulatorExplorer.Models.MessageIdMode.New => "new",
+            ServiceBusEmulatorExplorer.Models.MessageIdMode.Keep => "keep",
+            _ => throw new ArgumentOutOfRangeException(nameof(mode))
+        };
+    }
+}
 
 /// <summary>
 /// What happened to one dead letter: its status, its message ID and, when the copy got one, the new message ID.

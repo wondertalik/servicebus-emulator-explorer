@@ -162,11 +162,60 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
 
     [Theory]
     [InlineData("2026-12-02T10:30:00Z")]
-    [InlineData("2026-12-02 10:30:00")]
-    public void UtcTime_reads_iso_times_as_utc(string value)
+    [InlineData("2026-12-02T10:30Z")]
+    [InlineData("2026-12-02T10:30:00.000Z")]
+    [InlineData("2026-12-02T10:30:00.0000000+00:00")]
+    [InlineData("2026-12-02T12:30:00+02:00")]
+    [InlineData("2026-12-02T05:00:00-05:30")]
+    public void UtcTime_reads_iso_times_with_an_offset_as_utc(string value)
     {
         ToolArguments.UtcTime("scheduledEnqueueTimeUtc", value)
             .ShouldBe(new DateTimeOffset(2026, 12, 2, 10, 30, 0, TimeSpan.Zero));
+    }
+
+    [Theory]
+    [InlineData("10:30")]
+    [InlineData("12/02/2026")]
+    [InlineData("2026-12-02")]
+    [InlineData("2026-12-02 10:30:00")]
+    [InlineData("2026-12-02T10:30:00")]
+    [InlineData("2026-12-02 10:30:00Z")]
+    [InlineData("2026-12-02T10:30:00 Z")]
+    [InlineData(" 2026-12-02T10:30:00Z")]
+    [InlineData("2026-12-02T10:30:00+0200")]
+    [InlineData("2026-13-02T10:30:00Z")]
+    [InlineData("2026-12-02T25:30:00Z")]
+    [InlineData("Wed, 02 Dec 2026 10:30:00 GMT")]
+    [InlineData("tomorrow")]
+    [InlineData("")]
+    public void UtcTime_refuses_anything_but_iso_8601_with_an_offset_naming_the_format(string value)
+    {
+        ToolArgumentException exception = Should.Throw<ToolArgumentException>(() =>
+            ToolArguments.UtcTime("scheduledEnqueueTimeUtc", value));
+
+        exception.Argument.ShouldBe("scheduledEnqueueTimeUtc");
+        exception.Message.ShouldBe(
+            "scheduledEnqueueTimeUtc must be an ISO 8601 time with Z or an offset, in the form " +
+            "yyyy-MM-ddTHH:mm:ssZ or yyyy-MM-ddTHH:mm:ss+hh:mm, for example 2026-12-02T10:30:00Z.");
+    }
+
+    /// <summary>
+    /// Wire values: renaming an enum member must not change them.
+    /// </summary>
+    [Theory]
+    [InlineData(MessageIdMode.Automatic, "automatic")]
+    [InlineData(MessageIdMode.New, "new")]
+    [InlineData(MessageIdMode.Keep, "keep")]
+    public void ResendToolResult_names_the_message_id_modes_explicitly(MessageIdMode mode, string name)
+    {
+        ResendToolResult.MessageIdModeName(mode).ShouldBe(name);
+    }
+
+    [Fact]
+    public void ResendToolResult_names_every_message_id_mode()
+    {
+        Enum.GetValues<MessageIdMode>().Select(ResendToolResult.MessageIdModeName)
+            .ShouldBe(["automatic", "new", "keep"]);
     }
 
     [Fact]

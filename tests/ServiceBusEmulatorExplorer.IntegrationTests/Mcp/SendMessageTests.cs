@@ -135,7 +135,7 @@ public sealed class SendMessageTests(EmulatorFixture fixture, ITestContextAccess
     [Theory]
     [InlineData("body", "body is required: the message body as text.")]
     [InlineData("both", "Give either queue or topic, not both.")]
-    [InlineData("time", "scheduledEnqueueTimeUtc must be a UTC time in ISO 8601, for example 2026-12-02T10:30:00Z.")]
+    [InlineData("time", "scheduledEnqueueTimeUtc must be an ISO 8601 time with Z or an offset, in the form yyyy-MM-ddTHH:mm:ssZ or yyyy-MM-ddTHH:mm:ss+hh:mm, for example 2026-12-02T10:30:00Z.")]
     [InlineData("property", "applicationProperties value of \"nested\" must be a string, number or boolean.")]
     public async Task SendMessage_names_the_argument_that_is_wrong(string error, string message)
     {

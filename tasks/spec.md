@@ -556,13 +556,13 @@ Every tool sets all four hints explicitly, because the SDK sends only the hints 
 
 **`peek_messages`**
 - Parameters: the entity, `subQueue` (`active` or `dead-letter`, default `active`), `maxCount` (1 to 100, default 10), `fromSequenceNumber` (optional), `maxBodyBytes` (default 16384, at most 262144).
-- Returns per message: sequence number, message ID, state, enqueued time, delivery count, content type, subject, correlation ID, session ID, time to live, application properties, the dead-letter reason, description and source, and the body.
-- Body form: `bodyJson` when the body is valid JSON nested at most 48 levels deep (the serializer for results stops at depth 64, and the result and the protocol envelope nest the body further; a deeper body made the call fail without a reply), `bodyText` when it is strict UTF-8 text, `bodyBase64` otherwise. `bodyBytes` is the full size, and `bodyTruncated` is true when the body was cut at `maxBodyBytes`. A truncated JSON body is returned as text.
+- Returns per message: sequence number, message ID, state, enqueued time, delivery count, content type, subject, correlation ID, session ID, time to live (a duration as `hh:mm:ss`), application properties, the dead-letter reason, description and source, and the body.
+- Body form: `bodyJson` when the body is valid JSON nested at most 48 levels deep (the serializer for results stops at depth 64, and the result and the protocol envelope nest the body further; a deeper body made the call fail without a reply), `bodyText` when it is strict UTF-8 text, `bodyBase64` otherwise. Exactly one of the three is set: a body that is the JSON literal `null` is returned as `bodyText` "null". `bodyBytes` is the full size, and `bodyTruncated` is true when the body was cut at `maxBodyBytes`. A truncated JSON body is returned as text.
 - Also returns `nextSequenceNumber` for the following call, or null at the end.
 - Works on session-enabled entities. Never changes delivery counts.
 
 **`resend_dead_letter`**
-- Parameters: the entity whose dead-letter queue is read; exactly one selector, which is `messageId`, `sequenceNumber`, or `bodyField` with `bodyValue` (a dot-separated path into a JSON body, compared as a string); `allMatches` (default false); `newMessageId` (default false).
+- Parameters: the entity whose dead-letter queue is read; exactly one selector, which is `messageId`, `sequenceNumber`, or `bodyField` with `bodyValue` (a dot-separated path into a JSON body, compared as a string; `bodyValue` "null" therefore matches a JSON null as well as the string "null"); `allMatches` (default false); `newMessageId` (default false).
 - Order: the copy is sent first, and the dead-lettered original is completed only after the send succeeded. A failed send leaves the original in place.
 - The copy keeps the body bytes, content type, subject, correlation ID, session ID and application properties. The dead-letter reason and description properties are removed. The message ID follows the rule below.
 - Message ID rule. Measured on the emulator: on an entity with duplicate detection, a copy that keeps the ID of a dead-lettered message is dropped silently while the send succeeds, as long as the ID is inside the detection window. Completing the original after such a send would lose the message. Therefore:
@@ -575,17 +575,17 @@ Every tool sets all four hints explicitly, because the SDK sends only the hints 
 - Several matches without `allMatches`: nothing is re-sent. The result lists the matching sequence numbers and says how to proceed.
 - Every message that was received but not selected is released before the tool returns, so a second call right after does not find it locked.
 - From a subscription the copy goes to the topic and reaches every matching subscription. The tool description says so.
-- Per-message outcomes use the same statuses as the UI: re-sent, re-sent with the original kept, failed, not found, not processed.
+- Per-message outcomes use the same statuses as the UI: re-sent, re-sent with the original kept, failed, not found, not processed. `resent` counts the copies sent: re-sent and re-sent with the original kept. `messageIdMode` is `automatic`, `new` or `keep`, mapped explicitly from the mode so that renaming an enum member cannot change the wire value.
 - Refused on session-enabled entities, as in the UI.
 
 **`send_message`**
-- Parameters: `queue` or `topic`; `body`; optional `contentType`, `subject`, `messageId`, `correlationId`, `sessionId`, `applicationProperties` (string values), `timeToLiveSeconds`, `scheduledEnqueueTimeUtc`.
+- Parameters: `queue` or `topic`; `body`; optional `contentType`, `subject`, `messageId`, `correlationId`, `sessionId`, `applicationProperties` (string values), `timeToLiveSeconds`, `scheduledEnqueueTimeUtc` (ISO 8601 with `Z` or an offset only; a time without either, a date alone and other notations are refused naming the format, because they would be guessed at).
 - The same checks as the UI before the broker is called: at most 256 KB, a time to live of at most 1 hour, a JSON content type requires a valid JSON body, and a session-enabled queue requires a session ID.
 - Returns the message ID, and the sequence number when the message was scheduled.
 
 **`purge`**
 - Parameters: the entity and `subQueue` (`active` or `dead-letter`). There is no default; the caller must name it.
-- Returns the number removed and whether the purge was complete. Scheduled and deferred messages stay. The emulator-lag handling of the UI purge applies.
+- Returns the number removed and whether the purge was complete; it is not complete when the emulator lagged and when the call was stopped. Scheduled and deferred messages stay. The emulator-lag handling of the UI purge applies.
 - Refused on session-enabled entities.
 
 **Results and errors**

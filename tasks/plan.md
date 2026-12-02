@@ -275,6 +275,7 @@ Written for one session at a time. If split:
 - **Start-up warning.** With the endpoint on and no token the explorer logs one warning naming the setting.
 - **Token comparison.** `FixedTimeEquals` returns at once on a length difference, so the comparison now runs on SHA-256 digests of both sides. No test can show a timing difference; the existing token tests (wrong, longer, shorter, empty) cover the behaviour.
 - **Deeply nested JSON body, reproduced and fixed.** A body nested 60 levels made `peek_messages` end without a reply ("Streamable HTTP POST response completed without a reply"): the body parsed (limit 64) but the result serializer, also limited to 64, nests it further. JSON deeper than 48 levels is now returned as `bodyText`.
+- **Small corrections.** A body that is the JSON literal `null` came back with all three body fields null; it is now `bodyText` "null". `scheduledEnqueueTimeUtc` took "10:30", "12/02/2026" and times without an offset through `DateTimeOffset.TryParse`; it now takes ISO 8601 with `Z` or `+hh:mm` only and names the format. `messageIdMode` is mapped explicitly. The guide now says that `resent` includes `resentOriginalKept`, that purge `complete` is false for a stopped call, that `bodyValue` "null" matches a JSON null, and how `timeToLive` is written.
 
 ## Outside this plan
 
