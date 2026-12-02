@@ -1,0 +1,55 @@
+using ServiceBusEmulatorExplorer.Models;
+
+namespace ServiceBusEmulatorExplorer.Services;
+
+/// <summary>
+/// Reads and writes messages over the explorer's single AMQP connection. Reads are peeks and change nothing;
+/// every write passes the <see cref="WriteGuard" /> first.
+/// </summary>
+public interface IMessageService
+{
+    /// <summary>
+    /// Counts messages by peeking, up to <see cref="MessageCounts.Limit" /> per sub-queue.
+    /// </summary>
+    Task<MessageCounts> CountAsync(EntityAddress entity, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Peeks up to <paramref name="count" /> messages, from the start or from a sequence number.
+    /// </summary>
+    Task<IReadOnlyList<MessageSummary>> PeekAsync(
+        EntityAddress entity,
+        SubQueueKind subQueue,
+        long? fromSequenceNumber,
+        int count,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Peeks the message with this sequence number; null when it is no longer there.
+    /// </summary>
+    Task<MessageDetail?> GetDetailAsync(
+        EntityAddress entity,
+        SubQueueKind subQueue,
+        long sequenceNumber,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Sends one message to a queue or topic, or schedules it when it has a scheduled time.
+    /// </summary>
+    Task SendAsync(SendTarget target, OutgoingMessage message, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Receives and completes messages in batches until the sub-queue is empty; on cancellation it stops and
+    /// reports what was removed so far.
+    /// </summary>
+    Task<PurgeResult> PurgeAsync(EntityAddress entity, SubQueueKind subQueue, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Sends a copy of each selected dead-lettered message back to the entity (the topic, for a subscription) and
+    /// completes the dead-lettered message only after its copy was sent. Messages read but not selected are
+    /// abandoned, which raises their delivery count by one.
+    /// </summary>
+    Task<ResendResult> ResendDeadLettersAsync(
+        EntityAddress entity,
+        IReadOnlyCollection<long> sequenceNumbers,
+        CancellationToken cancellationToken);
+}

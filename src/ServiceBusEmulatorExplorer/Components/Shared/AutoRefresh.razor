@@ -1,0 +1,59 @@
+@implements IDisposable
+@inject IOptions<ExplorerOptions> Options
+
+<FluentSwitch @bind-Value="Enabled" Label="@($"Auto-refresh every {Options.Value.RefreshSeconds} s")"/>
+
+@code {
+    private CancellationTokenSource? _running;
+    private bool _enabled;
+
+    /// <summary>
+    /// Called on every tick; the next tick waits until it returns, so refreshes never overlap.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public required Func<Task> OnRefresh { get; set; }
+
+    private bool Enabled
+    {
+        get => _enabled;
+        set
+        {
+            _enabled = value;
+            Stop();
+            if (value)
+            {
+                _running = new CancellationTokenSource();
+                _ = RunAsync(_running.Token);
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Stop();
+    }
+
+    private async Task RunAsync(CancellationToken cancellationToken)
+    {
+        using PeriodicTimer timer = new(TimeSpan.FromSeconds(Options.Value.RefreshSeconds));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                await InvokeAsync(OnRefresh);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void Stop()
+    {
+        _running?.Cancel();
+        _running?.Dispose();
+        _running = null;
+    }
+
+}

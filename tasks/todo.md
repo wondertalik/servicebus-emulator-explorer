@@ -37,7 +37,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 
 - [x] **Task 3: Fluent UI shell**
   - Acceptance:
-    - Fluent UI Blazor 5.1.0 is referenced; the main layout has a header with the product name, a nav with "Namespace", and a content area; light and dark follow the system setting.
+    - Fluent UI Blazor 5.1.0 is referenced; the main layout has a header with the product name, a nav with "Namespace", and a content area; light and dark follow the system setting. (The nav was removed later: the header title links to `/`, see spec Layout.)
     - The home page renders a Fluent component interactively (a button click updates the page), proving the server circuit works.
     - Outcome for R2 recorded in `plan.md`.
   - Verify: build; run and click in the browser; no errors in the browser console.
@@ -82,7 +82,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 
 ## Phase 2: Guardrails
 
-- [ ] **Task 7: Agent deny rules and hooks**
+- [x] **Task 7: Agent deny rules and hooks**
   - Acceptance:
     - `scripts/agent-hooks/` has `deny-secrets.sh`, `protected-patterns.txt`, `verify-agent-config.sh` and both test scripts, with paths adapted to this repository layout.
     - `.claude/settings.json` (Read deny rules, `dotnet user-secrets` rules, Bash `PreToolUse` hook), `.github/hooks/deny-secrets.json` and `.codex/config.toml` carry every protected pattern; no plugin or marketplace entries from the source repository.
@@ -92,7 +92,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: none. Size: M (copy and adapt)
   - Commit: `agents: secret read guards for coding agents`
 
-- [ ] **Task 8: Config secret guard and pre-commit hook**
+- [x] **Task 8: Config secret guard and pre-commit hook**
   - Acceptance:
     - `scripts/config-guard/` has the check script, `sensitive-leaves.jq`, fixtures and the test script; `allowed-values.txt` contains only the emulator's public `SAS_KEY_VALUE` and neutral placeholders.
     - `.githooks/pre-commit` runs the guard on staged files; `Directory.Build.props` registers `core.hooksPath` on restore outside CI, skippable with `SKIP_GIT_HOOKS=1`.
@@ -103,15 +103,15 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Commit: `build: config secret guard and pre-commit hook`
 
 ### Checkpoint B
-- [ ] All three self-test scripts pass
-- [ ] `grep -ri` over the tree for the company name, internal hosts and emails returns nothing
+- [x] All three self-test scripts pass
+- [x] `grep -ri` over the tree for the company name, internal hosts and emails returns nothing
 - [ ] Maintainer has read every copied file
 
 ---
 
 ## Phase 3: Configuration, health and container
 
-- [ ] **Task 9: Options and configuration layering**
+- [x] **Task 9: Options and configuration layering**
   - Acceptance:
     - `EmulatorOptions` (`Host`, `AmqpPort`, `HttpPort`) and `ExplorerOptions` (`HttpPort`, `ReadOnly`, `RefreshSeconds`) are records with only `required` members; `appsettings.json` lists exactly these keys with their defaults.
     - Flat variables (`EMULATOR_HOST`, `EMULATOR_AMQP_PORT`, `EMULATOR_HTTP_PORT`, `EXPLORER_HTTP_PORT`, `EXPLORER_READONLY`, `EXPLORER_REFRESH_SECONDS`) override the standard sources; `Explorer:HttpPort` sets the Kestrel port and wins over `ASPNETCORE_URLS`.
@@ -121,7 +121,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 4. Size: M
   - Commit: `feat: configuration from appsettings, user-secrets and environment`
 
-- [ ] **Task 10: Liveness and the self-probe**
+- [x] **Task 10: Liveness and the self-probe**
   - Acceptance:
     - `GET /health/live` returns 200 with JSON (`status`, `checks[]` with name, status, duration, description) and never calls the emulator.
     - `dotnet ServiceBusEmulatorExplorer.dll --healthcheck` reads the configured port, calls `http://127.0.0.1:{port}/health/live`, exits 0 on 200 and 1 otherwise, within 3 seconds, without starting the web host.
@@ -130,7 +130,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 9. Size: M
   - Commit: `feat: liveness endpoint and healthcheck self-probe`
 
-- [ ] **Task 11: Emulator test fixture and readiness**
+- [x] **Task 11: Emulator test fixture and readiness**
   - Acceptance:
     - A collection fixture starts one emulator (image 2.0.1) with `Integration/emulator-config.json` and exposes a `WebApplicationFactory` configured to it, plus one shared test-side `ServiceBusClient`; the config stays under 50 entities. Outcome for R4 recorded in `plan.md`.
     - Singleton `ServiceBusAdministrationClient` and `ServiceBusClient` are registered from `EmulatorOptions`; the client sets `TransportType = AmqpTcp` explicitly, covered by a unit test.
@@ -140,7 +140,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 10. Size: M
   - Commit: `feat: readiness check against the emulator`
 
-- [ ] **Task 12: Docker image and explorer overlay**
+- [x] **Task 12: Docker image and explorer overlay**
   - Acceptance:
     - `App/Dockerfile` is multi-stage, builds from the repository root with locked restore, runs non-root on the chiseled .NET 11 ASP.NET image, and has the `HEALTHCHECK` from the spec. Outcome for R5 recorded.
     - `docker-compose.explorer.yaml` builds the image, waits for `emulator-health: condition: service_healthy` (the busybox sidecar that probes the emulator's `/health`), maps `${EXPLORER_HOST_PORT:-5400}:${EXPLORER_HTTP_PORT:-8080}` and passes every explorer variable.
@@ -151,17 +151,17 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Commit: `build: docker image with healthcheck and compose overlay`
 
 ### Checkpoint C
-- [ ] Full stack up with the explorer healthy, default and custom ports
-- [ ] Emulator down: ready unhealthy, live and container healthy
+- [x] Full stack up with the explorer healthy, default and custom ports
+- [x] Emulator down: ready unhealthy, live and container healthy
 - [ ] Maintainer review
 
 ---
 
 ## Phase 4: Read features
 
-- [ ] **Task 13: Namespace page, queues**
+- [x] **Task 13: Queues and topics page, queues**
   - Acceptance:
-    - `IEntityService.GetQueuesAsync` returns name, status, total, active, dead-letter, scheduled, max size and requires-session for every queue.
+    - `IEntityService.GetQueuesAsync` returns name, status, max size and requires-session for every queue; `IMessageService.CountAsync(entity)` returns active, scheduled and dead-letter counts computed by peeking (capped at 1000 per sub-queue, shown as `1000+`), because the emulator's admin counts are 0. The page combines both; total is the sum.
     - `/` shows a Queues tab with the count in its label, a grid with those columns, a case-insensitive name filter, sortable columns and a Refresh button; a row links to `/queues/{queue}`.
     - An emulator error shows a message bar with the reason instead of an empty grid.
   - Verify: `dotnet test --filter "FullyQualifiedName~Queues"` (integration: counts match messages sent by the test; bUnit: filter and error state, records R7 outcome); browser check against the local stack.
@@ -169,18 +169,18 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 11. Size: M
   - Commit: `feat: queue list with message counts`
 
-- [ ] **Task 14: Namespace page, topics**
+- [x] **Task 14: Queues and topics page, topics**
   - Acceptance:
-    - `GetTopicsAsync` returns name, status, scheduled, max size and a subscription count computed by listing subscriptions.
+    - `GetTopicsAsync` returns name, status, max size and a subscription count computed by listing subscriptions.
     - The Topics tab shows them with the same filter, sort and refresh; a row links to `/topics/{topic}`.
   - Verify: `dotnet test --filter "FullyQualifiedName~Topics"` (integration asserts the count is 3 for the three-subscription topic, not the emulator's 0).
   - Files: `App/Services/EntityService.cs`, `App/Models/TopicSummary.cs`, `App/Components/Pages/Namespace.razor`, `Integration/Entities/TopicsTests.cs`
   - Depends on: 13. Size: S
   - Commit: `feat: topic list with computed subscription count`
 
-- [ ] **Task 15: Topic page**
+- [x] **Task 15: Topic page**
   - Acceptance:
-    - `/topics/{topic}` lists subscriptions with status, total, active, dead-letter, max delivery count and requires-session.
+    - `/topics/{topic}` lists subscriptions with status, total, active, dead-letter, max delivery count and requires-session; active and dead-letter come from the same peek-based count as queues.
     - Expanding a subscription shows its rules: name, filter type, expression and action, for default, SQL and correlation filters.
     - A row links to `/topics/{topic}/subscriptions/{subscription}`; an unknown topic shows "not found" with a link back.
   - Verify: `dotnet test --filter "FullyQualifiedName~Subscriptions"`; browser check on `events`.
@@ -188,16 +188,16 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 14. Size: M
   - Commit: `feat: topic page with subscriptions and rules`
 
-- [ ] **Task 16: Connection badge and auto-refresh**
+- [x] **Task 16: Connection badge and auto-refresh**
   - Acceptance:
     - The header shows Connected, Degraded or Unreachable from the readiness check, with the reason on hover, re-evaluated every `RefreshSeconds`.
-    - The namespace and topic pages have an auto-refresh toggle, off by default, that reloads counts every `RefreshSeconds` and stops when the page is left.
+    - The queues and topics page and the topic page have an auto-refresh toggle, off by default, that reloads counts every `RefreshSeconds` and stops when the page is left.
   - Verify: `dotnet test Unit --filter "FullyQualifiedName~ConnectionBadge|FullyQualifiedName~AutoRefresh"`; stop the emulator and watch the badge change within one interval.
   - Files: `App/Components/Layout/ConnectionBadge.razor`, `App/Components/Layout/MainLayout.razor`, `App/Components/Shared/AutoRefresh.razor`, `App/Components/Pages/Namespace.razor`, `Unit/Layout/ConnectionBadgeTests.cs`
   - Depends on: 13. Size: M
   - Commit: `feat: connection badge and auto-refresh`
 
-- [ ] **Task 17: Explorer, peek a queue**
+- [x] **Task 17: Explorer, peek a queue**
   - Acceptance:
     - `IMessageService.PeekAsync(entity, subQueue, fromSequenceNumber, count)` returns sequence number, message ID, enqueued time, delivery count, state, body size and subject, and changes nothing on the broker.
     - `/queues/{queue}` has a Messages tab with its count, "Peek from start", "Peek next", "Peek from sequence number" and a page size of 10, 25, 50 or 100 (default 25).
@@ -207,7 +207,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 13. Size: M
   - Commit: `feat: peek messages on a queue`
 
-- [ ] **Task 18: Dead-letter tab and subscriptions in the explorer**
+- [x] **Task 18: Dead-letter tab and subscriptions in the explorer**
   - Acceptance:
     - The explorer has a Dead-letter tab with its count that peeks the dead-letter sub-queue with the same controls.
     - `/topics/{topic}/subscriptions/{subscription}` opens the same explorer for a subscription, both tabs.
@@ -216,7 +216,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 15, 17. Size: S
   - Commit: `feat: dead-letter tab and subscription explorer`
 
-- [ ] **Task 19: Message detail panel**
+- [x] **Task 19: Message detail panel**
   - Acceptance:
     - Selecting a row opens a panel with the body (pretty-printed when valid JSON, raw text otherwise, hex preview when not valid UTF-8), truncated at 64 KB with a "show all" toggle.
     - It shows system properties (IDs, times, TTL, content type, correlation ID, session ID, partition key), application properties, and for dead-lettered messages the reason, description and source.
@@ -226,16 +226,16 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Commit: `feat: message detail panel`
 
 ### Checkpoint D
-- [ ] Every sample entity listed with correct counts
-- [ ] Peek, paging, dead-letter tab and details work in the browser
-- [ ] Peek leaves delivery counts unchanged
+- [x] Every sample entity listed with correct counts
+- [x] Peek, paging, dead-letter tab and details work in the browser
+- [x] Peek leaves delivery counts unchanged
 - [ ] Maintainer review of the UI
 
 ---
 
 ## Phase 5: Actions
 
-- [ ] **Task 20: Send, with the write guard**
+- [x] **Task 20: Send, with the write guard**
   - Acceptance:
     - `IMessageService.SendAsync` sends body, content type (default `application/json`), subject, optional message ID, correlation ID and application properties to a queue or topic.
     - Every write method first passes a guard that throws a typed error when `ReadOnly` is true; the Send button on the explorer and topic pages is not rendered in read-only mode.
@@ -245,7 +245,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 19. Size: M
   - Commit: `feat: send messages and read-only mode`
 
-- [ ] **Task 21: Purge**
+- [x] **Task 21: Purge**
   - Acceptance:
     - `PurgeAsync(entity, subQueue)` receives and completes in batches until empty and returns the number removed.
     - The button opens a confirmation naming the entity, the sub-queue and the current count; nothing happens without confirming; the result shows the number removed and counts refresh.
@@ -255,7 +255,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 20. Size: M
   - Commit: `feat: purge queue and dead-letter queue`
 
-- [ ] **Task 22: Re-send from dead-letter**
+- [x] **Task 22: Re-send from dead-letter**
   - Acceptance:
     - `ResendDeadLettersAsync(entity, sequenceNumbers)` lock-receives the dead-letter queue in batches, sends a clone of each selected message to the entity (the topic, for a subscription), completes it only after the send succeeded, abandons the others, and stops after one pass or when all selected are handled.
     - The result lists each selected message as re-sent, failed with the reason, or not found.
@@ -265,16 +265,26 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 21. Size: M
   - Commit: `feat: re-send dead-lettered messages`
 
+- [x] **Task 22a: Entity properties section**
+  - Acceptance:
+    - The queue explorer, the subscription explorer and the topic page show a read-only Properties section from the admin API: queue and subscription: status, lock duration, max delivery count, default message time to live, dead-lettering on message expiration, requires session, forward to, forward dead-lettered messages to; queue and topic: max size (MB), requires duplicate detection, duplicate detection history window.
+    - Durations use the same format as the message detail panel (`00:01:00`); empty forward targets show as a dash; the section states that it shows what the emulator reports, which can differ from its config file.
+    - An unknown entity is handled as today (topic: "not found"; queue or subscription: the error bar); no property can be edited.
+  - Verify: `dotnet test --filter "FullyQualifiedName~EntityProperties"` (integration: one queue, one topic and one subscription from the tests' `emulator-config.json`, asserting the configured values, and the duplicate detection window as the emulator reports it; bUnit: the section renders each field, dashes for empty forwards); browser check on `orders`, `events` and `events/all`.
+  - Files: `App/Models/EntityProperties.cs`, `App/Services/IEntityService.cs`, `App/Services/EntityService.cs`, `App/Components/Shared/EntityPropertiesSection.razor`, `App/Components/Pages/Explorer.razor`, `App/Components/Pages/Topic.razor`, `Integration/Entities/EntityPropertiesTests.cs`, `Unit/Shared/EntityPropertiesSectionTests.cs`
+  - Depends on: 22. Size: S–M
+  - Commit: `feat: entity properties section`
+
 ### Checkpoint E
-- [ ] Spec success criteria 4, 5 and 6 pass by hand on the local stack
-- [ ] Read-only mode: no action control rendered, service calls refused
+- [x] Spec success criteria 4, 5 and 6 pass by hand on the local stack
+- [x] Read-only mode: no action control rendered, service calls refused
 - [ ] Maintainer review
 
 ---
 
 ## Phase 6: CI and release
 
-- [ ] **Task 23: CI workflow**
+- [x] **Task 23: CI workflow**
   - Acceptance:
     - `ci.yml` runs on pull requests and pushes to `main`: tool restore, locked restore, format check, build, unit tests, integration tests.
     - A container job builds the image, starts the full compose stack with non-default explorer ports, waits for `healthy`, and requests `/health/ready` from the runner.
@@ -284,7 +294,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 12, 22. Size: S
   - Commit: `ci: build, test and container health`
 
-- [ ] **Task 24: Guard workflows and Dependabot**
+- [x] **Task 24: Guard workflows and Dependabot**
   - Acceptance:
     - `agent-config-check.yml` runs `verify-agent-config.sh` and both hook self-tests; `config-secret-guard.yml` runs the guard and its self-test.
     - `dependabot.yml` covers nuget, docker and github-actions weekly, with `deps` as the commit prefix so updates land in the changelog section.
@@ -293,7 +303,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Depends on: 7, 8. Size: S
   - Commit: `ci: guard checks and dependabot`
 
-- [ ] **Task 25: Image publishing on release**
+- [x] **Task 25: Image publishing on release**
   - Acceptance:
     - `release-please.yml` exposes `release_created` and the version; a second job, only when a release was created, builds `linux/amd64` and `linux/arm64` and pushes `ghcr.io/wondertalik/servicebus-emulator-explorer` tagged `X.Y.Z`, `X.Y` and `latest`, with OCI labels for source, version and licence.
     - The workflow has `packages: write`; a manual `workflow_dispatch` input builds both platforms without pushing.
@@ -311,7 +321,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 
 ## Phase 7: Documentation and first release
 
-- [ ] **Task 26: README and docs**
+- [x] **Task 26: README and docs**
   - Acceptance:
     - README has: what it is, two screenshots, a compose snippet using the published image next to an existing emulator, the configuration table, health endpoints, read-only mode, an "Emulator limits" section (from the spec), the local stack with the `.env` section, contributing commands, the "not affiliated with Microsoft" note and the licence.
     - The "in development" status line is removed; every command and snippet in the README was run as written.
@@ -319,6 +329,15 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Files: `README.md`, `docs/images/*.png`
   - Depends on: 22. Size: S
   - Commit: `docs: readme with usage and screenshots`
+
+- [x] **Task 26a: Razor fixes and code inspection**
+  - Acceptance:
+    - What Rider flagged is fixed at the cause: `Topic.razor` (a literal `"` before `@TopicName` made ReSharper misparse the message bar, and the formatter then wrote `</FluentMessageBar >`; now `&quot;`), `MessageGrid.razor` (the select column inside `@if` had no inferable `TGridItem` for the inspector; now explicit), unused usings, a redundant qualifier, and the `.cs` warnings (unused lambda parameter, nullable `out`, per-call `HttpClient` in the self-probe). One proven false positive is suppressed with its reason (a disposed-closure warning on a callback that runs before disposal).
+    - The not-found link says "Back to queues and topics".
+    - `scripts/inspect-code.sh` runs `dotnet jb inspectcode` over `.cs` and `.razor`, WARNING and above, prints findings and exits 1 on any; it runs in the `build-test` job after the build.
+  - Verify: `scripts/inspect-code.sh` exits 0 from a fresh clone; a planted `"@Name"` makes it exit 1; the formatter leaves the fixes unchanged.
+  - Files: `Components/Pages/Topic.razor`, `Components/Shared/MessageGrid.razor`, `Components/Shared/AutoRefresh.razor`, `Components/Layout/ConnectionBadge.razor`, `Components/Routes.razor`, `Configuration/ExplorerConfigurationExtensions.cs`, `Health/SelfProbe.cs`, `Services/BodyFormatter.cs`, `TopicPageTests.cs`, `ResendFailureTests.cs`, `scripts/inspect-code.sh`, `.github/workflows/ci.yml`, docs
+  - Commits: `fix: razor markup and usings flagged by code inspection`, `ci: code inspection for razor and c#`
 
 - [ ] **Task 27: Release 0.1.0**
   - Acceptance:
@@ -330,6 +349,6 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Commit: none (release PR)
 
 ### Checkpoint G: v0.1.0
-- [ ] All 10 spec success criteria pass
-- [ ] Image pulls without login, both platforms
-- [ ] README compose snippet works on a machine with only Docker
+- [ ] All 10 spec success criteria pass (1–8 and 10 verified locally; 8 on GitHub and 9 wait for the first push and release)
+- [ ] Image pulls without login, both platforms (waits for the release)
+- [ ] README compose snippet works on a machine with only Docker (verified with the local image tagged as the published name; the real pull waits for the release)

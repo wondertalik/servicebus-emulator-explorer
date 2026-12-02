@@ -1,0 +1,11 @@
+{
+  "Store": {
+    "ConnectionString": "AccountEndpoint=https://localhost:8081/;AccountKey=INVENTED-EMULATOR-KEY-0000=="
+  },
+  "Blob": {
+    "ConnectionString": "LocalEmulatorShorthand=true"
+  },
+  "Sql": {
+    "ConnectionString": "Server=tcp:localhost,1433;Initial Catalog=Sample;User ID=sa;Password=invented-fixture-password;Encrypt=False;"
+  }
+}

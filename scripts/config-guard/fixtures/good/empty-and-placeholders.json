@@ -1,0 +1,8 @@
+{
+  "ApiKey": "",
+  "ClientSecret": "<SET VIA ENV>",
+  "Nested": {
+    "Password": "[secret]",
+    "Token": "${SAMPLE_ENV_VAR}"
+  }
+}

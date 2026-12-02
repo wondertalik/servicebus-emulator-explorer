@@ -1,0 +1,13 @@
+<FluentMessageBar Intent="MessageBarIntent.Error" Title="@Title" AllowDismiss="false">
+    <span class="error-summary">@Error.Summary</span>
+    <details class="error-detail">
+        <summary>Details</summary>
+        <pre>@Error.Detail</pre>
+    </details>
+</FluentMessageBar>
+
+@code {
+    [Parameter] [EditorRequired] public required string Title { get; set; }
+
+    [Parameter] [EditorRequired] public required EmulatorError Error { get; set; }
+}

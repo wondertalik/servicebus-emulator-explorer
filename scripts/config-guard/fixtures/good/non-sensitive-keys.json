@@ -1,0 +1,12 @@
+{
+  "TokenRefreshInterval": "00:05:00",
+  "Logging": {
+    "LogLevel": {
+      "Microsoft.AspNetCore.DataProtection.KeyManagement.XmlKeyManager": "Error"
+    }
+  },
+  "PasswordResetQueue": {
+    "QueueName": "sample-password-reset-queue"
+  },
+  "Description": "aLongRandomLookingValueThatIsNotUnderASensitiveKey9876543210"
+}

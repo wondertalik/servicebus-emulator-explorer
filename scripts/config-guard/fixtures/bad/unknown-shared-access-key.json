@@ -1,0 +1,5 @@
+{
+  "ServiceBus": {
+    "ConnectionString": "Endpoint=sb://bus.example.test/;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=UNLISTED-KEY-G7="
+  }
+}

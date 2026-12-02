@@ -1,0 +1,4 @@
+# Fixture allowlist: invented values only.
+INVENTED-EMULATOR-KEY-0000==  # invented emulator key
+LocalEmulatorShorthand=true  # invented shorthand connection string
+invented-fixture-password  # invented sql password

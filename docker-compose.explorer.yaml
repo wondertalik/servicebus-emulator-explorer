@@ -1,0 +1,22 @@
+# Overlay: adds the explorer, built from the local Dockerfile, to the stack in docker-compose.yaml.
+#   docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build
+
+services:
+  explorer:
+    build:
+      context: .
+      dockerfile: src/ServiceBusEmulatorExplorer/Dockerfile
+    image: servicebus-emulator-explorer:local
+    depends_on:
+      emulator-health:
+        condition: service_healthy
+    ports:
+      - "${EXPLORER_HOST_PORT:-5400}:${EXPLORER_HTTP_PORT:-8080}"
+    environment:
+      EMULATOR_HOST: servicebus-emulator
+      # Port inside the compose network: the emulator always listens for AMQP on 5672.
+      EMULATOR_AMQP_PORT: 5672
+      EMULATOR_HTTP_PORT: ${EMULATOR_HTTP_PORT:-5300}
+      EXPLORER_HTTP_PORT: ${EXPLORER_HTTP_PORT:-8080}
+      EXPLORER_READONLY: ${EXPLORER_READONLY:-false}
+      EXPLORER_REFRESH_SECONDS: ${EXPLORER_REFRESH_SECONDS:-5}

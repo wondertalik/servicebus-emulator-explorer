@@ -1,0 +1,4 @@
+{
+  "Endpoint": "https://storage.example.test/container?sv=2022-11-02&sig=UNLISTED-SIG-C3",
+  "QueueUri": "Endpoint=sb://bus.example.test/;SharedAccessSignature=SharedAccessSignature sr=x&sig=UNLISTED-SIG-D4"
+}

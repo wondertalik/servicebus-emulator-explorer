@@ -1,0 +1,236 @@
+# servicebus-emulator-explorer
+
+A web UI for the [Azure Service Bus emulator](https://learn.microsoft.com/azure/service-bus-messaging/overview-emulator). It lists queues, topics and subscriptions with message counts. You can peek at messages and dead letters, and send, re-send and purge. It runs as a Docker image next to the emulator.
+
+This project is not affiliated with or endorsed by Microsoft.
+
+![Queues and topics page, Queues tab: the sample queues orders, orders-expiring and orders-sessions with their total, active, dead-letter and scheduled counts](docs/images/queues-and-topics.png)
+
+## Add it to your compose file
+
+Paste this service into the compose file that already runs your emulator, then open <http://localhost:5400>:
+
+```yaml
+  servicebus-explorer:
+    image: ghcr.io/wondertalik/servicebus-emulator-explorer:0.1.0 # x-release-please-version
+    ports:
+      # 127.0.0.1 only: the explorer has no login, so keep it on your machine.
+      - "127.0.0.1:${EXPLORER_HOST_PORT:-5400}:8080"
+    environment:
+      # Service name of the emulator in your compose file.
+      EMULATOR_HOST: ${SERVICEBUS_EMULATOR_HOST:-servicebus-emulator}
+      # Ports inside the compose network, not the host ports.
+      EMULATOR_AMQP_PORT: 5672
+      EMULATOR_HTTP_PORT: 5300
+      # Hide send, re-send and purge.
+      EXPLORER_READONLY: "false"
+```
+
+- If your emulator service has another name, change `servicebus-emulator`, or set `SERVICEBUS_EMULATOR_HOST`.
+- `EXPLORER_HOST_PORT` changes the port on your machine.
+- The image has its own health check: `docker compose ps` shows the explorer as `healthy` once it is up.
+- The explorer starts even when the emulator is not up yet. The badge in the header and `/health/ready` show whether it can reach the emulator.
+- The image is published for linux/amd64 and linux/arm64. The tag is the release version; `latest` and `X.Y` tags also exist.
+
+## Security
+
+There is no login. Anyone who can reach the port can read every message body. Unless `EXPLORER_READONLY=true`, they can also send, re-send and purge messages.
+
+This is a local development tool for the emulator only. Do not expose its port beyond your own machine, and do not point it at anything that holds real data.
+
+- Run from source, the explorer listens on localhost only.
+- In a container it listens on every interface inside the container, so the published port decides who can reach it. The snippet above publishes it on `127.0.0.1` only.
+
+## Configuration
+
+| Setting (`appsettings.json`) | Environment variable | Default | Purpose |
+|---|---|---|---|
+| `Emulator:Host` | `EMULATOR_HOST` | `localhost` | Emulator hostname |
+| `Emulator:AmqpPort` | `EMULATOR_AMQP_PORT` | `5672` | Emulator AMQP port |
+| `Emulator:HttpPort` | `EMULATOR_HTTP_PORT` | `5300` | Emulator management and health port |
+| `Explorer:HttpPort` | `EXPLORER_HTTP_PORT` | `8080` | Port the explorer listens on |
+| `Explorer:ReadOnly` | `EXPLORER_READONLY` | `false` | Hides send, re-send and purge |
+| `Explorer:RefreshSeconds` | `EXPLORER_REFRESH_SECONDS` | `5` | Auto-refresh interval for message counts |
+
+Settings come from these sources, from lowest to highest precedence:
+
+1. `appsettings.json`
+2. user secrets (Development only)
+3. environment variables
+
+Both the flat names in the table and the standard form (`Emulator__Host`) work. The flat name wins when both are set.
+
+- `Explorer:HttpPort` is the port Kestrel listens on. It wins over `ASPNETCORE_URLS` and `ASPNETCORE_HTTP_PORTS`.
+- Settings are checked at startup:
+  - The host must not be empty.
+  - Every port must be in 1–65535.
+  - The refresh interval must be in 1–3600 seconds.
+- An invalid value stops the explorer with a message naming the setting and its variable, for example `Explorer:HttpPort (EXPLORER_HTTP_PORT) must be between 1 and 65535, got 0`.
+- The explorer holds one AMQP connection to the emulator for its whole life. The emulator allows 10 connections by default, so the explorer uses one of them.
+- The explorer needs direct TCP access to the emulator's AMQP port. AMQP over WebSockets is not supported by the emulator.
+
+## Health
+
+| Endpoint | Meaning |
+|---|---|
+| `GET /health/live` | The explorer process is up. It never calls the emulator. |
+| `GET /health/ready` | The emulator answers on `http://{EMULATOR_HOST}:{EMULATOR_HTTP_PORT}/health` and its admin API lists queues. Returns 503 with the failing check and its error otherwise. |
+
+Both return JSON: the overall status and one entry per check with its status, duration and description.
+
+The image's Docker `HEALTHCHECK` runs `dotnet ServiceBusEmulatorExplorer.dll --healthcheck`, which calls `/health/live` on `EXPLORER_HTTP_PORT` and exits 0 or 1. The container stays healthy while the emulator is down; `/health/ready` reports that.
+
+## What you see
+
+![Queue explorer for the orders queue: the active messages in a grid, with the detail panel open on a JSON order message showing its properties and pretty-printed body](docs/images/queue-message-detail.png)
+
+- **Queues and topics**: every entity of the namespace, with counts that refresh on their own.
+- **Queue or subscription explorer**: tabs for active and dead-letter messages, a detail panel with system properties, application properties and the body, and the entity's settings.
+- **Topic page**: its subscriptions with their counts, and the rules of each subscription.
+
+![Dead-letter tab of the orders queue: dead-lettered messages selected for re-send, and the detail panel showing the dead-letter reason and description](docs/images/dead-letter-reason.png)
+
+![Topic page for the events topic: three subscriptions with their counts, and the rules of each: the default rule, a correlation filter on the subject and a SQL filter on a priority property](docs/images/topic-rules.png)
+
+![Send dialog for the orders queue: JSON body, content type, subject, message ID and an application property](docs/images/send-dialog.png)
+
+## What works on the emulator, and what does not
+
+The emulator is not Azure Service Bus. These differences show up in the explorer:
+
+- **Counts come from peeking.** The emulator's admin API reports 0 for every message count, so the explorer peeks to count. Active and scheduled come from the entity (deferred messages count as active), dead-letter from its dead-letter sub-queue, and total is the sum.
+- **Counts stop at 1000.** Counting stops at 1000 messages per sub-queue. A count with a `+`, such as `1000+` or `990+`, means there are at least that many. The explorer counts one entity at a time over its single connection, so a namespace with full queues takes a moment to fill in.
+- **Messages live at most 1 hour.** The emulator caps time to live at one hour, so queues empty themselves. An entity that dead-letters on expiration moves expired messages to its dead-letter queue.
+- **Expiry is a sweep.** The emulator moves expired messages in a sweep that runs about every 30 to 40 seconds, so an expired message can take that long to appear on the Dead-letter tab.
+- **Messages are at most 256 KB.** The send dialog checks the size (UTF-8 bytes of the body and properties) before sending, and refuses a time to live over one hour.
+- **Nothing survives a restart.** The emulator keeps no messages across a container restart, and creates its entities from its config file at every start. The explorer never creates, changes or deletes entities.
+- **Sessions.** Peeking works on session-enabled entities without a session, and sending to a session-enabled queue needs a session ID. Re-send and purge need a session-aware receive, so they are disabled on those entities.
+- **Duplicate detection window.** The emulator reports the window as 00:10:00 whatever its config file says. The explorer shows what the emulator reports.
+- **Delivery count in the dead-letter queue.** A re-send reads past dead-lettered messages it was not asked to move and releases them again. Azure Service Bus raises their delivery count by one; the emulator does not.
+- **No partitioning.** The emulator does not support partitioned entities, so there is no partitioning column.
+
+### Peeking
+
+- Peeking never locks, receives or moves a message, and never raises its delivery count.
+- Message bodies are shown as text:
+  - JSON is pretty-printed.
+  - Other text is shown as it is.
+  - A body that is not valid UTF-8 is shown as hex.
+- The display stops at 64 KB until you choose "Show all".
+
+### Sending, re-sending and purging
+
+These actions are hidden, and refused by the explorer itself, when `EXPLORER_READONLY=true`.
+
+- **Send** to a queue, or to a topic from the topic page or a subscription. The dialog also checks that a JSON body is valid when the content type is JSON.
+- **Re-send** selected messages from the Dead-letter tab.
+  - Each copy is sent first, and the dead-lettered message is removed only after that, so a failed send keeps it.
+  - If the copy went out but the original could not be removed, the result says so. That message is then on the entity and also still in the dead-letter queue.
+  - The result lists every selected message as re-sent, re-sent with the original kept, failed, not found, or not processed (when the re-send was stopped).
+  - For a subscription the copy goes to the topic, so every subscription of that topic whose rules match receives it.
+- **Purge** a queue, subscription or dead-letter queue. Every message that can be received is removed, and the number removed is reported. Scheduled and deferred messages stay.
+
+## Read-only mode
+
+Set `EXPLORER_READONLY=true` to look without touching:
+
+- The send, re-send and purge controls are not rendered.
+- The explorer's message service refuses those calls as well, so read-only does not depend on the UI.
+- Counting and peeking still work, because peeking never changes a message.
+
+## Local development
+
+You need the .NET SDK from `global.json` and Docker. The repository has its own compose stack:
+
+- `docker-compose.yaml`: SQL Server and the Service Bus emulator (the emulator needs SQL Server), with the sample entities from `azure-service-bus-emulator-config.json` (`orders`, `orders-expiring`, `orders-sessions` and the `events` topic).
+- `docker-compose.explorer.yaml`: adds the explorer, built from the local `Dockerfile`.
+
+Starting the stack accepts the licence terms of the Service Bus emulator and of SQL Server, because the compose file sets `ACCEPT_EULA=Y` for both.
+
+### The `.env` file
+
+Create a file named `.env` in the repository root before starting the stack. It is gitignored and must never be committed.
+
+Required. Compose refuses to start when it is missing:
+
+```dotenv
+# Password of the SQL Server "sa" account. SQL Server and the emulator both read it.
+# At least 8 characters, with three of: upper case, lower case, digit, symbol.
+# Avoid $ in the value, or write it as $$, because compose treats $ as a variable.
+MSSQL_SA_PASSWORD=<choose-a-strong-password>
+```
+
+Optional. Add a line only to change the default:
+
+```dotenv
+# Host ports. Change them when another emulator already uses 5672 and 5300.
+EMULATOR_AMQP_HOST_PORT=5672
+EMULATOR_HTTP_HOST_PORT=5300
+EXPLORER_HOST_PORT=5400
+
+# Emulator HTTP port inside the compose network; the emulator and the explorer both read it
+EMULATOR_HTTP_PORT=5300
+
+# Explorer settings (docker-compose.explorer.yaml only)
+EXPLORER_HTTP_PORT=8080
+EXPLORER_READONLY=false
+EXPLORER_REFRESH_SECONDS=5
+
+# Image tags
+EMULATOR_IMAGE_TAG=2.0.1
+MSSQL_IMAGE_TAG=2022-latest
+# busybox sidecar that probes the emulator's /health (the emulator image has no shell or HTTP client)
+BUSYBOX_IMAGE_TAG=1.37.0
+```
+
+### Run
+
+```bash
+# Emulator and SQL Server only, then the explorer from source (http://localhost:8080)
+docker compose up -d
+dotnet run --project src/ServiceBusEmulatorExplorer
+
+# The same on another port, with a setting from the environment
+EXPLORER_HTTP_PORT=5402 dotnet run --project src/ServiceBusEmulatorExplorer
+
+# Everything, with the explorer built from the local Dockerfile (http://localhost:5400)
+docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build
+docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml ps   # explorer shows "healthy"
+
+# Stop and remove
+docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
+```
+
+### Build the image
+
+The image runs as a non-root user on the chiseled .NET 11 ASP.NET runtime and listens on `EXPLORER_HTTP_PORT` (default 8080). Build it from the repository root:
+
+```bash
+docker build -f src/ServiceBusEmulatorExplorer/Dockerfile -t servicebus-emulator-explorer:local .
+```
+
+## Contributing
+
+Issues and pull requests are welcome. Before opening a pull request, run what CI runs:
+
+```bash
+dotnet tool restore
+dotnet restore ServiceBusEmulatorExplorer.slnx --locked-mode
+scripts/format-csharp.sh && git diff --exit-code -- '*.cs' '*.razor'
+dotnet build ServiceBusEmulatorExplorer.slnx --configuration Release --no-restore
+scripts/inspect-code.sh
+dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --configuration Release --no-build
+dotnet test tests/ServiceBusEmulatorExplorer.IntegrationTests --configuration Release --no-build
+```
+
+- `scripts/inspect-code.sh` runs ReSharper's inspections over `.cs` and `.razor` and fails on any warning, including Razor markup that compiles but that Rider or ReSharper cannot parse.
+- The integration tests start their own emulator with Testcontainers, so they need Docker but not the compose stack.
+- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `deps:`, `ci:` and so on); release-please builds the changelog and the version from them.
+- After changing a package version in `Directory.Packages.props`, run `dotnet restore --force-evaluate` and commit the updated `packages.lock.json` files.
+- Committed config files are templates and must not hold credentials; a check enforces it (see [`docs/config-secret-guard.md`](docs/config-secret-guard.md)). AI coding agents get the rules in [`docs/agent-secret-access.md`](docs/agent-secret-access.md).
+
+## License
+
+[MIT](LICENSE)
+
+Design notes: the specification, plan and task list this project was built from are in [`tasks/`](tasks/spec.md).

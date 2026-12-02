@@ -1,0 +1,124 @@
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using ServiceBusEmulatorExplorer.Configuration;
+using ServiceBusEmulatorExplorer.Models;
+using ServiceBusEmulatorExplorer.Services;
+
+namespace ServiceBusEmulatorExplorer.UnitTests.Services;
+
+public sealed class WriteGuardTests(ITestContextAccessor testContextAccessor)
+{
+    private readonly IEntityService _entities = Substitute.For<IEntityService>();
+
+    [Fact]
+    public void WriteGuard_counts_the_256_KB_limit_in_utf8_bytes_not_characters()
+    {
+        OutgoingMessage fits = new() { Body = new string('x', WriteGuard.MaxMessageBytes - 10), ContentType = null };
+        OutgoingMessage tooLarge = new() { Body = new string('é', 131_073), ContentType = null };
+
+        WriteGuard.EncodedSize(tooLarge).ShouldBe(262_146);
+        Should.NotThrow(() => WriteGuard.Validate(fits));
+        Refusal(() => WriteGuard.Validate(tooLarge)).ShouldBe(WriteRefusal.TooLarge);
+    }
+
+    [Fact]
+    public void WriteGuard_counts_properties_towards_the_limit()
+    {
+        OutgoingMessage message = new()
+        {
+            Body = new string('x', WriteGuard.MaxMessageBytes - 5),
+            ContentType = null,
+            ApplicationProperties = new Dictionary<string, string> { ["key"] = "value" }
+        };
+
+        Refusal(() => WriteGuard.Validate(message)).ShouldBe(WriteRefusal.TooLarge);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(3601)]
+    public void WriteGuard_refuses_a_time_to_live_outside_the_emulator_range(int seconds)
+    {
+        OutgoingMessage message = new() { Body = "{}", TimeToLive = TimeSpan.FromSeconds(seconds) };
+
+        Refusal(() => WriteGuard.Validate(message)).ShouldBe(WriteRefusal.InvalidTimeToLive);
+    }
+
+    [Fact]
+    public void WriteGuard_accepts_a_time_to_live_of_exactly_one_hour()
+    {
+        Should.NotThrow(() =>
+            WriteGuard.Validate(new OutgoingMessage { Body = "{}", TimeToLive = TimeSpan.FromHours(1) }));
+    }
+
+    [Theory]
+    [InlineData("application/json")]
+    [InlineData("application/json; charset=utf-8")]
+    [InlineData("application/cloudevents+json")]
+    public void WriteGuard_validates_the_body_as_json_for_json_content_types(string contentType)
+    {
+        Refusal(() => WriteGuard.Validate(new OutgoingMessage { Body = "{\"a\":", ContentType = contentType }))
+            .ShouldBe(WriteRefusal.InvalidJson);
+    }
+
+    [Theory]
+    [InlineData("text/plain")]
+    [InlineData(null)]
+    public void WriteGuard_leaves_other_bodies_alone(string? contentType)
+    {
+        Should.NotThrow(() => WriteGuard.Validate(new OutgoingMessage { Body = "{\"a\":", ContentType = contentType }));
+    }
+
+    [Fact]
+    public async Task WriteGuard_refuses_every_write_in_read_only_mode()
+    {
+        CancellationToken cancellationToken = testContextAccessor.Current.CancellationToken;
+        WriteGuard guard = Guard(true);
+
+        Refusal(guard.EnsureWritable).ShouldBe(WriteRefusal.ReadOnly);
+        (await RefusalAsync(() => guard.EnsureCanReceiveAsync(EntityAddress.ForQueue("orders"), cancellationToken)))
+            .ShouldBe(WriteRefusal.ReadOnly);
+        (await RefusalAsync(() =>
+                guard.EnsureCanSendAsync(SendTarget.Queue("orders"), new OutgoingMessage { Body = "{}" },
+                    cancellationToken)))
+            .ShouldBe(WriteRefusal.ReadOnly);
+        await _entities.DidNotReceive().GetRequiresSessionAsync(Arg.Any<EntityAddress>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task WriteGuard_refuses_receives_on_a_session_entity_and_sends_without_a_session_id()
+    {
+        CancellationToken cancellationToken = testContextAccessor.Current.CancellationToken;
+        _entities.GetRequiresSessionAsync(EntityAddress.ForQueue("carts"), Arg.Any<CancellationToken>()).Returns(true);
+        WriteGuard guard = Guard(false);
+
+        (await RefusalAsync(() => guard.EnsureCanReceiveAsync(EntityAddress.ForQueue("carts"), cancellationToken)))
+            .ShouldBe(WriteRefusal.SessionEntity);
+        (await RefusalAsync(() =>
+                guard.EnsureCanSendAsync(SendTarget.Queue("carts"), new OutgoingMessage { Body = "{}" },
+                    cancellationToken)))
+            .ShouldBe(WriteRefusal.SessionIdRequired);
+        await guard.EnsureCanSendAsync(SendTarget.Queue("carts"),
+            new OutgoingMessage { Body = "{}", SessionId = "cart-1" }, cancellationToken);
+        await guard.EnsureCanSendAsync(SendTarget.Topic("carts"), new OutgoingMessage { Body = "{}" },
+            cancellationToken);
+    }
+
+    private WriteGuard Guard(bool readOnly)
+    {
+        return new WriteGuard(
+            Options.Create(new ExplorerOptions { HttpPort = 8080, ReadOnly = readOnly, RefreshSeconds = 5 }),
+            _entities);
+    }
+
+    private static WriteRefusal Refusal(Action action)
+    {
+        return Should.Throw<WriteRefusedException>(action).Reason;
+    }
+
+    private static async Task<WriteRefusal> RefusalAsync(Func<Task> action)
+    {
+        return (await Should.ThrowAsync<WriteRefusedException>(action)).Reason;
+    }
+}

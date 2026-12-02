@@ -1,0 +1,29 @@
+# Build output
+**/bin/
+**/obj/
+**/TestResults/
+
+# Not needed to build the image
+.git
+.github
+.githooks
+.claude
+.codex
+.config
+.vs
+.vscode
+.idea
+docs/
+scripts/
+tasks/
+tests/
+*.md
+
+# Never in the build context
+.env
+.env.*
+certs/
+**/*.pfx
+**/*.key
+**/*.pem
+**/appsettings.*.json

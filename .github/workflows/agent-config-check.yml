@@ -1,0 +1,36 @@
+name: agent-config-check
+
+# Every pull request, with no path filter: the agent configs must keep every protected pattern.
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-config-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The required status check is bound to this job name; do not rename it.
+  agent-config-check:
+    name: agent-config-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Agent configs carry every protected pattern
+        run: scripts/agent-hooks/verify-agent-config.sh
+
+      - name: Verifier self-test
+        run: scripts/agent-hooks/test-verify-agent-config.sh
+
+      - name: Deny-secrets hook self-test
+        run: scripts/agent-hooks/test-deny-secrets.sh

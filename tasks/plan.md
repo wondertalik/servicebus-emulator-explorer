@@ -59,34 +59,34 @@ Root build files and an empty app, the formatter, the Fluent UI shell, the test 
 Agent deny rules and hooks, the config secret guard and the pre-commit hook, each with its self-tests.
 
 **Checkpoint B**
-- [ ] All three self-test scripts pass
-- [ ] `grep -ri` for the company name, internal hosts and emails over the repository returns nothing
-- [ ] Maintainer review of every copied file before it is committed
+- [x] All three self-test scripts pass
+- [x] `grep -ri` for the company name, internal hosts and emails over the repository returns nothing
+- [x] Maintainer review of every copied file before it is committed
 
 ### Phase 3: Configuration, health and container (tasks 9–12)
 Options and configuration layering, liveness and the self-probe, the emulator test fixture with readiness, then the Dockerfile and the explorer compose overlay.
 
 **Checkpoint C**
-- [ ] `docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build` ends with the explorer `healthy`
-- [ ] The same with `EXPLORER_HTTP_PORT=9090 EXPLORER_HOST_PORT=5401` is reachable on 5401 and healthy
-- [ ] Stopping the emulator turns `/health/ready` unhealthy while the container stays healthy
+- [x] `docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build` ends with the explorer `healthy`
+- [x] The same with `EXPLORER_HTTP_PORT=9090 EXPLORER_HOST_PORT=5401` is reachable on 5401 and healthy
+- [x] Stopping the emulator turns `/health/ready` unhealthy while the container stays healthy
 - [ ] Maintainer review
 
 ### Phase 4: Read features (tasks 13–19)
 Queues, topics, the topic page, the connection badge and auto-refresh, then peeking, the dead-letter tab and the detail panel.
 
 **Checkpoint D**
-- [ ] Every entity in `azure-service-bus-emulator-config.json` is listed with correct counts
-- [ ] A message sent with a test client can be peeked, paged and opened; an expired one shows on the Dead-letter tab with its reason
-- [ ] Peek leaves delivery counts unchanged (integration test)
+- [x] Every entity in `azure-service-bus-emulator-config.json` is listed with correct counts
+- [x] A message sent with a test client can be peeked, paged and opened; an expired one shows on the Dead-letter tab with its reason
+- [x] Peek leaves delivery counts unchanged (integration test)
 - [ ] Maintainer review of the UI in the browser
 
-### Phase 5: Actions (tasks 20–22)
-Send with the write guard, purge, then re-send from dead-letter.
+### Phase 5: Actions (tasks 20–22, then 22a)
+Send with the write guard, purge, then re-send from dead-letter. Task 22a (read-only entity properties section, spec F7) was added after the phase was planned; it is built after Checkpoint E is committed, and Checkpoint E does not wait for it.
 
 **Checkpoint E**
-- [ ] Spec success criteria 4, 5 and 6 pass by hand against the local stack
-- [ ] With `EXPLORER_READONLY=true` no action control is rendered and service calls are refused
+- [x] Spec success criteria 4, 5 and 6 pass by hand against the local stack
+- [x] With `EXPLORER_READONLY=true` no action control is rendered and service calls are refused
 - [ ] Maintainer review
 
 ### Phase 6: CI and release (tasks 23–25)
@@ -101,9 +101,9 @@ The CI workflow with the container job, the guard workflows and Dependabot, then
 The README with screenshots and the two docs pages, then the release.
 
 **Checkpoint G: v0.1.0**
-- [ ] All 10 success criteria in the spec pass
-- [ ] `docker pull ghcr.io/wondertalik/servicebus-emulator-explorer:0.1.0` works without login
-- [ ] The README compose snippet works as written on a machine with nothing but Docker
+- [ ] All 10 success criteria in the spec pass. Done locally (task 26): 1–7 and 10 on the local stack, 8 from a fresh clone with `CI=true`. Waiting: 8 on GitHub (first push) and 9 (first release).
+- [ ] `docker pull ghcr.io/wondertalik/servicebus-emulator-explorer:0.1.0` works without login. Waits for the release and the package being made public.
+- [ ] The README compose snippet works as written on a machine with nothing but Docker. Done locally (task 26): pasted verbatim next to SQL Server and the emulator, with the local image tagged `ghcr.io/wondertalik/servicebus-emulator-explorer:0.1.0`; healthy in 6 s, `/health/ready` Healthy. The real pull waits for the release.
 
 ## Parallelization
 
@@ -121,16 +121,16 @@ The plan is written for one session at a time. If split:
 | R1 | ReSharper CLI 2026.3.0.2 does not understand `net11.0` or does not format `.razor` | Medium | Run it on the empty app first. If `.razor` is not formatted, the CI diff check covers `.cs` and `.csproj` only and the spec is updated. | Task 2 | Retired (task 2): `dotnet jb cleanupcode` 2026.3.0.2 formats the `net11.0` app, `.cs` and `.razor` (markup and `@code` blocks); a second run gives no diff. `.csproj` is not formatted, so the CI diff check covers `.cs` and `.razor`. |
 | R2 | Fluent UI Blazor 5.1.0 has a new API and may not target .NET 11 | High | Build the shell before any feature. Read the current docs with `ctx7` instead of relying on v4 knowledge. Fallback: v4 latest, decided with the maintainer. | Task 3 | Retired (task 3): Components 5.1.0 ships a `net11.0` build; Icons 5.1.0 ships `net8.0` only and declares Components `>= 4.14.5`, which resolves to 5.1.0, and works on .NET 11. Shell verified in headless Chrome: interactive click updates the page, light and dark follow `prefers-color-scheme`, no console errors. API differs from the v5 doc snippets: the nav area is `LayoutArea.Navigation` (not `Menu`) and `FluentNavItem` takes `IconRest` (not `Icon`); check names against the package XML docs. |
 | R3 | The .NET SDK rejects a non-default AMQP port in an emulator connection string | Medium | Verify with a custom host port in task 5. Fallback: the container always talks to 5672 inside the compose network; only the host mapping for `dotnet run` is restricted, and the README says so. | Task 5 | Retired (task 5): with host ports 5673/5301, `ServiceBusClient` on `Endpoint=sb://localhost:5673;…;UseDevelopmentEmulator=true` (SDK 7.21.0, `AmqpTcp`) sends and peeks, and the admin client on `sb://localhost:5301` lists entities. A non-default AMQP port works; no fallback needed. |
-| R4 | `Testcontainers.ServiceBus` 4.17.0 defaults to an older emulator image or cannot take a custom config | Medium | Pin the image to 2.0.1 and pass the config file in the fixture. Fallback: plain `ContainerBuilder` for SQL Server and the emulator. | Task 11 |  |
-| R5 | The chiseled .NET 11 image tag or the `dotnet <dll> --healthcheck` probe behaves differently than expected | Medium | Task 12 picks the exact tag from the registry and checks `docker inspect` health, not just the build. | Task 12 |  |
+| R4 | `Testcontainers.ServiceBus` 4.17.0 defaults to an older emulator image or cannot take a custom config | Medium | Pin the image to 2.0.1 and pass the config file in the fixture. Fallback: plain `ContainerBuilder` for SQL Server and the emulator. | Task 11 | Retired (task 11): `new ServiceBusBuilder("mcr.microsoft.com/azure-messaging/servicebus-emulator:2.0.1").WithConfig(path)` runs image 2.0.1 with the test config copied to `/ServiceBus_Emulator/ConfigFiles/Config.json`; the admin API lists exactly the configured entities. No fallback needed. Fixture start about 45 s (SQL Server under amd64 emulation on arm64). |
+| R5 | The chiseled .NET 11 image tag or the `dotnet <dll> --healthcheck` probe behaves differently than expected | Medium | Task 12 picks the exact tag from the registry and checks `docker inspect` health, not just the build. | Task 12 | Retired (task 12): runtime `mcr.microsoft.com/dotnet/aspnet:11.0.0-resolute-chiseled`, build `mcr.microsoft.com/dotnet/sdk:11.0.100-resolute` (MCR tag list). `dotnet ServiceBusEmulatorExplorer.dll --healthcheck` works in the chiseled image (exit 0, about 0.1 s); `docker inspect` shows `healthy` 5-7 s after start, user 1654. Restore needed `RequiresAspNetWebAssets=true` in the csproj so the locked restore layer (csproj only) matches the lock file. |
 | R6 | Emulator features the sample config relies on are missing: dead-lettering on expiration, session queues, SQL and correlation rules | Medium | Task 5 starts the emulator with the full config and checks each entity. An unsupported entity is replaced and the spec table updated. | Task 5 | Retired (task 5), with findings: every entity exists with the configured settings (`orders`; `orders-expiring` TTL 10 s with dead-lettering on expiration; `orders-sessions` RequiresSession; topic `events` with `all` ($Default TrueFilter), `high-priority` SqlFilter `priority = 'high'`, `by-subject` CorrelationFilter Label `order-created`). Routing checked by peek: all=3, high-priority=1, by-subject=1. A non-session receive on `orders-sessions` is refused; peek works. Expired messages reach the dead-letter queue with reason `TTLExpiredException` after 35–40 s, not at 10 s (the emulator sweeps periodically). See R13 for admin counts. |
-| R7 | bUnit cannot render Fluent UI v5 components without extra JS interop setup | Low | First component test is in task 13. Fallback: component tests assert on the service calls and view models, rendering is covered by the manual checkpoint. | Task 13 |  |
-| R8 | Emulator plus SQL Server is heavy for GitHub runners | Low | One fixture for the whole integration assembly; the container job reuses the same compose files. | Task 23 |  |
-| R9 | Copied guard scripts carry paths or values from the source repository | High (public repo) | Task 7 and 8 rewrite paths, start `allowed-values.txt` from empty, and checkpoint B greps the tree. Nothing copied is committed before the maintainer has read it. | Checkpoint B |  |
-| R10 | Pull requests opened by release-please do not trigger CI | Low | Documented in the maintainer setup; closing and reopening the PR triggers it. | Task 25 |  |
-| R12 | The emulator is documented for sequential testing and allows 10 connections; parallel integration tests may be flaky | Medium | One app connection and one test connection per assembly. If tests still interfere, the integration assembly runs its collections sequentially. | Task 11 |  |
-| R11 | Peek and re-send behave differently on the emulator once queues hold real messages (the probe only saw empty queues) | Medium | Task 17 and 22 are test-first against the emulator fixture. | Tasks 17, 22 |  |
-| R13 | Emulator 2.0.1 admin API does not report message counts: queue runtime properties return 0 for active, dead-letter, scheduled and total (the raw `MessageCount` is 0 too) while peek finds messages; subscriptions return the right `TotalMessageCount` but 0 for active and dead-letter; topic `SubscriptionCount` is 0 | High (F1, F2, success criteria 3 and 4 rely on admin counts) | Found in task 5. Needs a decision before task 13, for example counting by peeking (entities are small, TTL is at most 1 hour) or showing totals only. | Before task 13 | Open |
+| R7 | bUnit cannot render Fluent UI v5 components without extra JS interop setup | Low | First component test is in task 13. Fallback: component tests assert on the service calls and view models, rendering is covered by the manual checkpoint. | Task 13 | Retired (task 13): bUnit 2.15.2 renders Fluent UI 5.1.0 `FluentDataGrid`, `FluentTabs`, `FluentTextInput`, `FluentMessageBar`, `FluentSwitch`, `FluentBadge`, `FluentAccordion` and `FluentSelect` with `JSInterop.Mode = Loose` and `AddFluentUIComponents()`; no extra interop setup. Fallback not needed. Note: `WaitForAssertion` only re-checks on render, so timer tests that do not render poll instead. |
+| R8 | Emulator plus SQL Server is heavy for GitHub runners | Low | One fixture for the whole integration assembly; the container job reuses the same compose files. | Task 23 | Mitigated locally, to confirm on the first run (task 23): one emulator fixture per test assembly; from a fresh clone with CI=true the integration tests took 109 s on an arm64 laptop with SQL Server under amd64 emulation (runners are amd64, so it runs natively there). `build-test` has a 30-minute timeout, NuGet is cached by the lock-file hash, test results and container logs are uploaded on failure only. The container job reuses the compose files; `compose up --wait` took 50 s locally. |
+| R9 | Copied guard scripts carry paths or values from the source repository | High (public repo) | Task 7 and 8 rewrite paths, start `allowed-values.txt` from empty, and checkpoint B greps the tree. Nothing copied is committed before the maintainer has read it. | Checkpoint B | Retired: scrub verified by grep and review; maintainer accepted the copied files: paths rewritten to `src/`/`tests/`, Codex profile renamed `agent-secrets`, fixtures re-made with invented values, `allowed-values.txt` holds only `SAS_KEY_VALUE`; company grep and source-pattern grep over the new files return nothing. |
+| R10 | Pull requests opened by release-please do not trigger CI | Low | Documented in the maintainer setup; closing and reopening the PR triggers it. | Task 25 | Documented (task 25): spec Maintainer Setup step 4 says to close and reopen the release PR (or push an empty commit to its branch) so the required checks run, or merge it through the ruleset bypass. Not verifiable before the repository exists on GitHub. |
+| R12 | The emulator is documented for sequential testing and allows 10 connections; parallel integration tests may be flaky | Medium | One app connection and one test connection per assembly. If tests still interfere, the integration assembly runs its collections sequentially. | Task 11 | Retired (task 11): the app holds one AMQP connection (singleton `ServiceBusClient`, readiness uses HTTP only) and the fixture one test-side client, 2 of 10. All emulator tests share one collection fixture, so they run one after another; no interference seen. |
+| R11 | Peek and re-send behave differently on the emulator once queues hold real messages (the probe only saw empty queues) | Medium | Task 17 and 22 are test-first against the emulator fixture. | Tasks 17, 22 | Peek part retired (task 17, test-first against the emulator: tests failed on a stub, then passed): 30 messages page as 25 + 5 + 0; after 5 peeks and counts the delivery counts stay `[0, 0, 1]` and counts are unchanged; peek works on a session queue without a session. Browser check: 36 messages kept delivery count 0 and state after a full UI walk. Re-send part retired (task 22, test-first: 4 tests failed on a stub, then passed): 2 of 5 selected move back intact (body, subject, content type, correlation ID, properties; dead-letter reason removed), the other 3 stay; an unknown sequence number is reported not found and changes nothing; a subscription re-send goes to the topic and reaches both subscriptions; a failed send completes nothing (unit test with a substituted client). Finding: emulator 2.0.1 does not raise the delivery count of an abandoned dead-lettered message (peek keeps 0, each receive reports 1); the confirmation states Azure behaviour and the emulator difference. |
+| R13 | Emulator 2.0.1 admin API does not report message counts: queue runtime properties return 0 for active, dead-letter, scheduled and total (the raw `MessageCount` is 0 too) while peek finds messages; subscriptions return the right `TotalMessageCount` but 0 for active and dead-letter; topic `SubscriptionCount` is 0 | High (F1, F2, success criteria 3 and 4 rely on admin counts) | Decided: counts are computed by peeking (active and scheduled by message state, dead-letter from the sub-queue), capped at 1000 per sub-queue; admin counts are not used. See spec F1. | Task 13 | Decided; implemented in task 13 |
 
 ## Outside This Plan
 

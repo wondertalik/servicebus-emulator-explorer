@@ -1,0 +1,50 @@
+name: servicebus-emulator-explorer
+
+# Local stack: SQL Server and the Service Bus emulator.
+# MSSQL_SA_PASSWORD is required and comes from a hand-made .env file; see README.
+# ACCEPT_EULA is set here: starting the stack accepts the licence terms of the emulator and SQL Server.
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:${MSSQL_IMAGE_TAG:-2022-latest}
+    platform: linux/amd64
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD must be set in .env (see README)}
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$${MSSQL_SA_PASSWORD}\" -Q 'SELECT 1' -b"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  servicebus-emulator:
+    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:${EMULATOR_IMAGE_TAG:-2.0.1}
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    volumes:
+      - ./azure-service-bus-emulator-config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro
+    ports:
+      - "${EMULATOR_AMQP_HOST_PORT:-5672}:5672"
+      - "${EMULATOR_HTTP_HOST_PORT:-5300}:${EMULATOR_HTTP_PORT:-5300}"
+    environment:
+      SQL_SERVER: sqlserver
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD must be set in .env (see README)}
+      EMULATOR_HTTP_PORT: ${EMULATOR_HTTP_PORT:-5300}
+
+  # The emulator image has no shell, curl or wget, so its /health endpoint is probed from this sidecar.
+  emulator-health:
+    image: busybox:${BUSYBOX_IMAGE_TAG:-1.37.0}
+    command: ["sleep", "infinity"]
+    restart: unless-stopped
+    depends_on:
+      servicebus-emulator:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://servicebus-emulator:${EMULATOR_HTTP_PORT:-5300}/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 90s
