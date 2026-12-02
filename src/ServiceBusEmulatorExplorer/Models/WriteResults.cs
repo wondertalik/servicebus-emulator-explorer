@@ -45,6 +45,16 @@ public sealed record ResendOutcome(
     string? NewMessageId = null);
 
 /// <summary>
+/// Outcome of a re-send by selector: how many dead letters were examined, which matched (with their message IDs),
+/// and what happened to each one re-sent. <see cref="Result"/> has no outcomes when nothing was re-sent.
+/// </summary>
+public sealed record ResendSelection(
+    ResendResult Result,
+    int Scanned,
+    IReadOnlyList<long> Matches,
+    IReadOnlyDictionary<long, string> MessageIds);
+
+/// <summary>
 /// Outcome of a re-send: one entry per selected sequence number, in the order they were selected; cancelled when it
 /// was stopped before every selected message was handled.
 /// </summary>

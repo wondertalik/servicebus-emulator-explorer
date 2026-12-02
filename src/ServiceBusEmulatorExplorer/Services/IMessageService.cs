@@ -62,4 +62,14 @@ public interface IMessageService
         EntityAddress entity,
         IReadOnlyCollection<long> sequenceNumbers,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Re-sends the dead letters a selector matches, found by peeking. Nothing is re-sent when none match, or when
+    /// several match and <paramref name="allMatches"/> is false; the result then lists the matches.
+    /// </summary>
+    Task<ResendSelection> ResendDeadLettersAsync(
+        EntityAddress entity,
+        DeadLetterSelector selector,
+        bool allMatches,
+        CancellationToken cancellationToken);
 }

@@ -114,8 +114,8 @@ public sealed class MessageService(
         long? from = fromSequenceNumber;
         while (messages.Count < count)
         {
-            IReadOnlyList<ServiceBusReceivedMessage> batch =
-                await receiver.PeekMessagesAsync(count - messages.Count, from, cancellationToken);
+            IReadOnlyList<ServiceBusReceivedMessage> batch = await receiver.PeekMessagesAsync(
+                Math.Min(count - messages.Count, PeekBatchSize), from, cancellationToken);
             if (batch.Count == 0)
             {
                 break;
@@ -241,6 +241,46 @@ public sealed class MessageService(
         await guard.EnsureCanReceiveAsync(entity, cancellationToken);
         // With duplicate detection a copy that kept the ID would be dropped silently while its send succeeds.
         bool newMessageIds = await TargetRequiresDuplicateDetectionAsync(entity, cancellationToken);
+        return await ResendPassAsync(entity, sequenceNumbers, newMessageIds, cancellationToken);
+    }
+
+    public async Task<ResendSelection> ResendDeadLettersAsync(
+        EntityAddress entity,
+        DeadLetterSelector selector,
+        bool allMatches,
+        CancellationToken cancellationToken)
+    {
+        await guard.EnsureCanReceiveAsync(entity, cancellationToken);
+        bool newMessageIds = await TargetRequiresDuplicateDetectionAsync(entity, cancellationToken);
+
+        // Matches are found by peeking, which locks nothing; only the selected messages are then received.
+        List<ServiceBusReceivedMessage> deadLetters =
+            await PeekRawAsync(entity, SubQueueKind.DeadLetter, null, int.MaxValue, cancellationToken);
+        List<ServiceBusReceivedMessage> matches = [.. deadLetters.Where(selector.Matches)];
+        IReadOnlyDictionary<long, string> messageIds =
+            matches.ToDictionary(message => message.SequenceNumber, message => message.MessageId);
+        long[] sequenceNumbers = [.. matches.Select(message => message.SequenceNumber)];
+        if (matches.Count == 0 || (matches.Count > 1 && !allMatches))
+        {
+            logger.LogInformation(
+                "Re-send by {Selector} on {Entity}: {Matches} of {Scanned} dead letters match; nothing re-sent",
+                selector.Kind, entity, matches.Count, deadLetters.Count);
+            return new ResendSelection(new ResendResult([]), deadLetters.Count, sequenceNumbers, messageIds);
+        }
+
+        ResendResult result = await ResendPassAsync(entity, sequenceNumbers, newMessageIds, cancellationToken);
+        return new ResendSelection(result, deadLetters.Count, sequenceNumbers, messageIds);
+    }
+
+    /// <summary>
+    /// One pass over the dead-letter queue that re-sends the given sequence numbers; the UI and the tools share it.
+    /// </summary>
+    private async Task<ResendResult> ResendPassAsync(
+        EntityAddress entity,
+        IReadOnlyCollection<long> sequenceNumbers,
+        bool newMessageIds,
+        CancellationToken cancellationToken)
+    {
         Dictionary<long, ResendOutcome> outcomes = [];
         HashSet<long> wanted = [.. sequenceNumbers];
         List<ServiceBusReceivedMessage> toRelease = [];

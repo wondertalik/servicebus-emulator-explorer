@@ -18,7 +18,7 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
     private CancellationToken CancellationToken => testContextAccessor.Current.CancellationToken;
 
     [Theory]
-    [InlineData(false, new[] { "list_entities", "peek_messages", "send_message", "purge" })]
+    [InlineData(false, new[] { "list_entities", "peek_messages", "send_message", "purge", "resend_dead_letter" })]
     [InlineData(true, new[] { "list_entities", "peek_messages" })]
     public void McpReadOnly_server_options_hold_the_write_tools_only_when_not_read_only(bool readOnly,
         string[] expected)

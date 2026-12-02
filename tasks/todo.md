@@ -446,7 +446,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Depends: 32. Size: S.
   - Commit: `feat: purge tool`
 
-- [ ] **Task 34: Dead-letter selection and `resend_dead_letter` (automatic IDs)**
+- [x] **Task 34: Dead-letter selection and `resend_dead_letter` (automatic IDs)**
   - Acceptance:
     - `IMessageService` gains a re-send by selector: `messageId`, `sequenceNumber`, or `bodyField` with `bodyValue` (dot-separated path into a JSON body, compared as a string). The existing re-send by sequence numbers, used by the UI, runs on the same code.
     - No match: `resent` 0, `notFound` true and `scanned`. Several matches without `allMatches`: nothing is re-sent, and the result lists the matching sequence numbers and says how to proceed. With `allMatches`: all are re-sent.

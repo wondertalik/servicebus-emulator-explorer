@@ -76,6 +76,66 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
         return new SendResult(target.ToString(), sent.MessageId, sent.SequenceNumber, message.ScheduledEnqueueTime);
     }
 
+    [McpServerTool(Name = "resend_dead_letter", Title = "Re-send dead letters", ReadOnly = false,
+        Destructive = false, Idempotent = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description(
+        "Re-sends dead-lettered messages of a queue or subscription on the local Service Bus emulator and removes " +
+        "them from the dead-letter queue. Select with exactly one of: messageId, sequenceNumber, or bodyField with " +
+        "bodyValue (a dot-separated path into a JSON body, such as order.id, compared as text). When several dead " +
+        "letters match, nothing is re-sent unless allMatches is true; the result lists the matching sequence " +
+        "numbers. No match returns notFound with the number of dead letters examined. Each copy keeps the body and " +
+        "properties without the dead-letter reason; it is sent first and the dead letter is removed only after the " +
+        "send succeeded. On an entity with duplicate detection the copy gets a new message ID, and the original ID " +
+        "is kept in the property OriginalMessageId. From a subscription the copy goes to the topic, so every " +
+        "subscription whose rules match receives it. Refused on session-enabled entities. Calling it again re-sends " +
+        "again. This server works on the local emulator only.")]
+    public async Task<ResendToolResult> ResendDeadLetterAsync(
+        [Description("Queue name. Give this, or topic and subscription.")]
+        string? queue = null,
+        [Description("Topic name, together with subscription.")]
+        string? topic = null,
+        [Description("Subscription name, together with topic.")]
+        string? subscription = null,
+        [Description("Select the dead letter with this message ID.")]
+        string? messageId = null,
+        [Description("Select the dead letter with this sequence number.")]
+        long? sequenceNumber = null,
+        [Description("Dot-separated path into the JSON body, such as order.id; give bodyValue too.")]
+        string? bodyField = null,
+        [Description("The value bodyField must have, compared as text (numbers and booleans as written in JSON).")]
+        string? bodyValue = null,
+        [Description("Re-send every match when several dead letters match. Default false.")]
+        bool allMatches = false,
+        CancellationToken cancellationToken = default)
+    {
+        EntityAddress entity = ToolArguments.Entity(queue, topic, subscription);
+        DeadLetterSelector selector = ToolArguments.Selector(messageId, sequenceNumber, bodyField, bodyValue);
+
+        ResendSelection selection =
+            await messages.ResendDeadLettersAsync(entity, selector, allMatches, cancellationToken);
+        ResendResult result = selection.Result;
+        string? note = selection.Matches.Count switch
+        {
+            0 => $"No dead letter matches; {selection.Scanned} were examined. Nothing was re-sent.",
+            > 1 when !allMatches => $"{selection.Matches.Count} dead letters match; nothing was re-sent. Call again " +
+                                    "with allMatches true to re-send all of them, or select one by sequenceNumber.",
+            _ when result.Cancelled => "The re-send was stopped; the remaining dead letters were not processed.",
+            _ => null
+        };
+        logger.LogInformation(
+            "Tool resend_dead_letter: by {Selector} on {Entity}, {Matches} matched, {Resent} re-sent", selector.Kind,
+            entity, selection.Matches.Count, result.Resent);
+        return new ResendToolResult(
+            ToolArguments.Describe(entity),
+            ToolArguments.ResendTarget(entity),
+            result.Resent,
+            selection.Matches.Count == 0,
+            selection.Scanned,
+            selection.Matches,
+            note,
+            [.. result.Outcomes.Select(outcome => ResendToolOutcome.From(outcome, selection.MessageIds))]);
+    }
+
     [McpServerTool(Name = "purge", Title = "Purge a queue, subscription or dead-letter queue", ReadOnly = false,
         Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description(

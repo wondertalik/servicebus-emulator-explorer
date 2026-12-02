@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using ServiceBusEmulatorExplorer.Models;
+using ServiceBusEmulatorExplorer.Services;
 
 namespace ServiceBusEmulatorExplorer.Mcp;
 
@@ -125,6 +126,60 @@ public static class ToolArguments
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Exactly one dead-letter selector: <c>messageId</c>, <c>sequenceNumber</c>, or <c>bodyField</c> with
+    /// <c>bodyValue</c>. Messages name the arguments, never their values.
+    /// </summary>
+    public static DeadLetterSelector Selector(string? messageId, long? sequenceNumber, string? bodyField,
+        string? bodyValue)
+    {
+        if (bodyField is not null && bodyValue is null)
+        {
+            throw new ToolArgumentException(nameof(bodyValue), "bodyValue is required together with bodyField.");
+        }
+
+        if (bodyValue is not null && bodyField is null)
+        {
+            throw new ToolArgumentException(nameof(bodyField), "bodyField is required together with bodyValue.");
+        }
+
+        int given = (messageId is not null ? 1 : 0) + (sequenceNumber is not null ? 1 : 0) +
+                    (bodyField is not null ? 1 : 0);
+        if (given != 1)
+        {
+            throw new ToolArgumentException(nameof(messageId), given == 0
+                ? "Give one selector: messageId, sequenceNumber, or bodyField with bodyValue. peek_messages with subQueue dead-letter shows them."
+                : "Give only one selector: messageId, sequenceNumber, or bodyField with bodyValue.");
+        }
+
+        if (messageId is not null)
+        {
+            return string.IsNullOrEmpty(messageId)
+                ? throw new ToolArgumentException(nameof(messageId), "messageId must not be empty.")
+                : DeadLetterSelector.ByMessageId(messageId);
+        }
+
+        if (sequenceNumber is { } sequence)
+        {
+            return sequence < 0
+                ? throw new ToolArgumentException(nameof(sequenceNumber), "sequenceNumber must not be negative.")
+                : DeadLetterSelector.BySequenceNumber(sequence);
+        }
+
+        return bodyField!.Split('.').Any(string.IsNullOrWhiteSpace)
+            ? throw new ToolArgumentException(nameof(bodyField),
+                "bodyField must be a dot-separated path of property names, such as order.id.")
+            : DeadLetterSelector.ByBodyField(bodyField, bodyValue!);
+    }
+
+    /// <summary>
+    /// Where a re-send from this entity sends its copies: the queue, or the subscription's topic.
+    /// </summary>
+    public static string ResendTarget(EntityAddress entity)
+    {
+        return entity.IsSubscription ? $"topic {entity.QueueOrTopic}" : $"queue {entity.QueueOrTopic}";
     }
 
     /// <summary>
