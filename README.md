@@ -167,6 +167,8 @@ claude mcp add --transport http servicebus-explorer http://localhost:5400/mcp
 claude mcp add --transport http servicebus-explorer http://localhost:5400/mcp --header "Authorization: Bearer <token>"
 ```
 
+The registration applies only to the folder you run the command in. Add `-s user` to have it in every project. Other agents, scopes and connection problems are covered in [`docs/mcp-server.md`](docs/mcp-server.md#registering-it-in-claude-code).
+
 | Tool | Kind | Purpose |
 |---|---|---|
 | `list_entities` | read-only | Queues, topics and subscriptions, with status and message counts |

@@ -34,6 +34,46 @@ claude mcp add --transport http servicebus-explorer http://localhost:5400/mcp --
 
 Use port 8080 when the explorer runs from source. Remove it again with `claude mcp remove servicebus-explorer`.
 
+The header value is the word `Bearer`, a space, and the token; the bare token gets 401.
+
+### In every project, or only in one
+
+Without a scope, `claude mcp add` registers the server for the folder you run it in (scope `local`), so a session started in another folder does not see it. To have it in all your projects, register it once with `-s user`:
+
+```bash
+claude mcp add -s user --transport http servicebus-explorer http://localhost:5400/mcp --header "Authorization: Bearer <token>"
+```
+
+A folder's own entry takes priority over the user-wide one. After changing the port or the token, remove a stale entry from inside that folder with `claude mcp remove servicebus-explorer -s local`. `claude mcp get servicebus-explorer` shows which scope and URL a folder uses and whether it connects.
+
+### Other agents
+
+Any client that speaks Streamable HTTP can use the endpoint. Most take an entry of this shape in their MCP configuration; the file and the exact field names differ per client, so check its documentation:
+
+```json
+{
+  "mcpServers": {
+    "servicebus-explorer": {
+      "type": "http",
+      "url": "http://localhost:5400/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+### When it does not connect
+
+| What you see | Cause | Fix |
+|---|---|---|
+| 401 | A token is set and the request has none, a wrong one, or the header lacks `Bearer` | Register again with `--header "Authorization: Bearer <token>"` |
+| 403 | The `Host` or `Origin` of the request is not in the allowed hosts | Add the name to `EXPLORER_MCP_ALLOWED_HOSTS` |
+| 404 | The endpoint is off | Set `EXPLORER_MCP_ENABLED=true` and restart the explorer |
+| Connection reset or refused | Nothing, or another program, listens on that port: for example another emulator already uses 8080 | Give the explorer a free port (`EXPLORER_HTTP_PORT` from source, `EXPLORER_HOST_PORT` with compose) and register the new URL |
+| Works in one folder only | The server was registered without `-s user` | See "In every project, or only in one" |
+
+From source, the settings can also go into .NET user secrets instead of environment variables. Use the configuration keys there (`Explorer:McpEnabled`, `Explorer:McpToken`, `Explorer:HttpPort`), not the flat variable names.
+
 ### From another container
 
 Call it by the explorer's compose service name, and add that name to the allowed hosts, because the `Host` header then carries it. For a service named `explorer`:
