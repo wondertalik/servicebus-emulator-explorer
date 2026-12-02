@@ -263,6 +263,10 @@ Written for one session at a time. If split:
 - Found while checking the compose file: `docker compose`, run from the repository root, loads the hand-made environment file by itself, also for `config`. Every compose command in agent runs therefore passes `--env-file /dev/null`; the proposed CLAUDE.md rule is in the 8c report.
 - The container job's MCP step (task 37) was proven locally the way CI runs it, under its own compose project and with generated secrets: off 404; on with a token 200 for initialize and `tools/list` (five tools), 401, 403 for a foreign host and for a foreign origin, 405 for GET. `actionlint` is not installed on the maintainer's machine; the workflow checker passed.
 
+### Outcomes (real-agent check)
+
+- **R15, hit and fixed.** In the maintainer's check, Claude Code rejected `purge` ("data must have required property 'note'") and `peek_messages` ("... 'nextSequenceNumber'") on an empty dead-letter queue; `list_entities` worked only because its call counted. Cause: the generated output schemas list every result field as required (nullable ones typed with `null`), while the SDK's default serializer options (`McpJsonUtilities.DefaultOptions`, `WhenWritingNull`) leave nulls out. The SDK's own client, which all tests used, does not validate `structuredContent` against `outputSchema`. Fix: the tools are registered with the SDK options plus `DefaultIgnoreCondition = Never` (`McpEndpoint.ToolSerializerOptions`), so nulls are written and the text block, which mirrors the JSON, matches. Input and output schemas are byte-for-byte unchanged. `ToolOutputSchemaTests` (queue `mcp-schema`, the emulator's 50th and last entity) checks every tool's result against the schema from `tools/list` with a hand-written walker (`required` at every level, `type`, `$ref`, `items`, `additionalProperties`, `pattern`, `date-time`); it failed 6 of 10 cases before the fix, each on exactly the null fields. The rest of R15 (handshake, headers, token) waits for the maintainer's rerun.
+
 ## Outside this plan
 
 - The release itself (merging the release pull request) and branch protection on `main`: the maintainer's.

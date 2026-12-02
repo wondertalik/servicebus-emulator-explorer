@@ -1,5 +1,8 @@
 using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
+using ModelContextProtocol;
 using ModelContextProtocol.AspNetCore;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -15,6 +18,12 @@ public static class McpEndpoint
     public const string Path = "/mcp";
 
     public const string ServerName = "servicebus-emulator-explorer";
+
+    /// <summary>
+    /// The SDK's serializer options for tool arguments and results, except that null fields are written: the
+    /// generated output schemas list every result field as required, so a dropped null fails client validation.
+    /// </summary>
+    public static JsonSerializerOptions ToolSerializerOptions { get; } = CreateToolSerializerOptions();
 
     /// <summary>
     /// The release version (from version.txt through the build), without the source revision suffix.
@@ -37,9 +46,9 @@ public static class McpEndpoint
                 // legacy SSE endpoints unmapped (the switch for them is obsolete in 2.4.0).
                 transport.SessionMode = HttpServerSessionMode.Stateless)
             .WithRequestFilters(filters => filters.AddCallToolFilter(ToolErrorFilter.Create))
-            .WithTools<EntityTools>()
-            .WithTools<MessageTools>()
-            .WithTools<WriteTools>();
+            .WithTools<EntityTools>(ToolSerializerOptions)
+            .WithTools<MessageTools>(ToolSerializerOptions)
+            .WithTools<WriteTools>(ToolSerializerOptions);
         // In read-only mode the server never knows the write tools: they are taken out of its tool collection
         // when its options are built, from the validated settings, before any request is served.
         services.AddOptions<McpServerOptions>().PostConfigure<IOptions<ExplorerOptions>>((mcp, explorer) =>
@@ -91,6 +100,16 @@ public static class McpEndpoint
                 mcp.ToolCollection.Remove(tool);
             }
         }
+    }
+
+    private static JsonSerializerOptions CreateToolSerializerOptions()
+    {
+        JsonSerializerOptions options = new(McpJsonUtilities.DefaultOptions)
+        {
+            DefaultIgnoreCondition = JsonIgnoreCondition.Never
+        };
+        options.MakeReadOnly();
+        return options;
     }
 
     private static string ReadReleaseVersion()

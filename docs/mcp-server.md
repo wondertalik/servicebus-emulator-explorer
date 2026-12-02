@@ -70,7 +70,7 @@ The answer is one server-sent event whose `data:` line holds the JSON-RPC result
 
 ## Tools
 
-Every tool takes the entity as `queue`, or as `topic` together with `subscription` (`send_message` takes `queue` or `topic`). Parameter and result field names are camelCase. Every tool returns its result both as structured content, described by an output schema, and as the same JSON in a text block. All five are closed world: they touch only the local emulator.
+Every tool takes the entity as `queue`, or as `topic` together with `subscription` (`send_message` takes `queue` or `topic`). Parameter and result field names are camelCase. Every tool returns its result both as structured content, described by an output schema, and as the same JSON in a text block. Every result field listed below is always present: a field without a value is `null`, never left out, as the output schema requires. All five are closed world: they touch only the local emulator.
 
 ### `list_entities` (read-only)
 

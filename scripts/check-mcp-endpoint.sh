@@ -2,7 +2,7 @@
 #
 # Checks the explorer's MCP endpoint over HTTP with curl, as the CI container job does.
 #   scripts/check-mcp-endpoint.sh off   the endpoint is off: /mcp answers 404
-#   scripts/check-mcp-endpoint.sh on    the endpoint is on with a token: tools, 401, 403, 405
+#   scripts/check-mcp-endpoint.sh on    the endpoint is on with a token: tools, a call, 401, 403, 405
 # Reads EXPLORER_HOST_PORT (default 5400) and, for "on", EXPLORER_MCP_TOKEN. The token is never printed.
 #
 set -eu
@@ -34,6 +34,7 @@ post() { # body [extra curl arguments...]; prints the HTTP status, keeps the bod
 
 initialize='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'
 list='{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+call='{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_entities","arguments":{"includeCounts":false}}}'
 
 case "$mode" in
     off)
@@ -54,6 +55,10 @@ case "$mode" in
             grep -q "\"name\":\"$tool\"" "$response" && tools=$((tools + 1))
         done
         check "tools/list lists the five tools" 5 "$tools"
+
+        # Without counts every entity's counts field is null; the output schema requires it to be present.
+        check "list_entities call with the token" 200 "$(post "$call" --header "$auth")"
+        check "result writes null fields" yes "$(grep -q '"counts":null' "$response" && echo yes || echo no)"
 
         check "without the token" 401 "$(post "$list")"
         check "with a wrong token" 401 "$(post "$list" --header "Authorization: Bearer wrong-token")"
