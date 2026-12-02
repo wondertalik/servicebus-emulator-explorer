@@ -563,7 +563,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Depends: 38 (breadcrumbs). Size: M.
   - Commit: `feat: the dead-letter tab has its own url`
 
-- [ ] **Task 42: The open message in the URL**
+- [x] **Task 42: The open message in the URL**
   - Acceptance:
     - Opening a message adds `?message={sequenceNumber}`; closing it removes the parameter; neither adds a history entry. Switching the tab drops the parameter.
     - Opening a URL with `message` shows the tab and the detail panel of that message, also when it is not on the first peeked page.

@@ -128,7 +128,7 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
 
         IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
 
-        panel.WaitForAssertion(() => panel.Markup.ShouldContain("The message is no longer there"));
+        panel.WaitForAssertion(() => panel.Markup.ShouldContain("Message 42 is no longer here."));
     }
 
     private IRenderedComponent<MessageDetailPanel> RenderPanel(

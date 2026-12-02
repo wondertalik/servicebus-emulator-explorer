@@ -83,6 +83,8 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         await page.InvokeAsync(() => page.Find("button[title='Show message 7']").Click());
         page.WaitForAssertion(() => page.FindComponents<MessageDetailPanel>().Count.ShouldBe(1));
 
+        // As the router does: the new queue's address, which has no open message, then its route parameter.
+        Services.GetRequiredService<NavigationManager>().NavigateTo("queues/invoices");
         page.Render(parameters => parameters.Add(explorer => explorer.QueueName, "invoices"));
 
         page.WaitForAssertion(() =>
@@ -245,6 +247,88 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Opening_a_message_puts_its_number_in_the_address_without_a_history_entry()
+    {
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        Messages.PeekAsync(Queue, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()).Returns([Summary(7)]);
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders");
+        page.WaitForAssertion(() => page.Find("button[title='Show message 7']"));
+
+        await page.InvokeAsync(() => page.Find("button[title='Show message 7']").Click());
+
+        navigation.Uri.ShouldEndWith("/queues/orders?message=7");
+        navigation.History.First().Options.ReplaceHistoryEntry.ShouldBeTrue();
+        page.WaitForAssertion(() => page.FindComponent<MessageDetailPanel>().Instance.SequenceNumber.ShouldBe(7));
+    }
+
+    [Fact]
+    public async Task Closing_the_message_removes_the_parameter_without_a_history_entry()
+    {
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders/dead-letter?message=7");
+        IRenderedComponent<MessageDetailPanel> panel = page.FindComponent<MessageDetailPanel>();
+
+        await page.InvokeAsync(() => panel.Instance.OnClose.InvokeAsync());
+
+        navigation.Uri.ShouldEndWith("/queues/orders/dead-letter");
+        navigation.History.First().Options.ReplaceHistoryEntry.ShouldBeTrue();
+        page.WaitForAssertion(() => page.FindComponents<MessageDetailPanel>().ShouldBeEmpty());
+    }
+
+    [Fact]
+    public void A_link_with_a_message_opens_the_tab_and_the_message_even_when_it_is_not_on_the_first_page()
+    {
+        Messages.PeekAsync(Queue, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(3)]);
+
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders/dead-letter?message=900");
+
+        page.FindComponent<FluentTabs>().Instance.ActiveTabId.ShouldBe("tab-dead-letter");
+        IRenderedComponent<MessageDetailPanel> panel = page.FindComponent<MessageDetailPanel>();
+        panel.Instance.SubQueue.ShouldBe(SubQueueKind.DeadLetter);
+        panel.Instance.SequenceNumber.ShouldBe(900);
+        page.WaitForAssertion(() =>
+            Messages.Received().GetDetailAsync(Queue, SubQueueKind.DeadLetter, 900, Arg.Any<CancellationToken>()));
+    }
+
+    [Fact]
+    public void A_linked_message_that_is_gone_shows_the_tab_with_a_note()
+    {
+        Messages.GetDetailAsync(Queue, SubQueueKind.Main, 900, Arg.Any<CancellationToken>())
+            .Returns((MessageDetail?) null);
+
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders?message=900");
+
+        page.WaitForAssertion(() => page.Markup.ShouldContain("Message 900 is no longer here."));
+        page.FindComponents<MessageGrid>().Count.ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("-4")]
+    [InlineData("")]
+    public void A_message_value_that_is_not_a_number_is_ignored(string value)
+    {
+        IRenderedComponent<Explorer> page = RenderAt($"queues/orders?message={value}");
+
+        page.FindComponents<MessageDetailPanel>().ShouldBeEmpty();
+        page.FindComponents<MessageGrid>().Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Switching_the_tab_drops_the_message_parameter()
+    {
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders?message=7");
+        page.FindComponents<MessageDetailPanel>().Count.ShouldBe(1);
+
+        await SwitchTabAsync(page, "tab-dead-letter");
+
+        navigation.Uri.ShouldEndWith("/queues/orders/dead-letter");
+        page.WaitForAssertion(() => page.FindComponents<MessageDetailPanel>().ShouldBeEmpty());
+    }
+
+    [Fact]
     public void Queue_breadcrumb_links_to_the_queues_list()
     {
         IRenderedComponent<Explorer> page =
@@ -271,7 +355,7 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
     private IRenderedComponent<Explorer> RenderAt(string url)
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo(url);
-        string[] segments = url.Split('/').Select(Uri.UnescapeDataString).ToArray();
+        string[] segments = url.Split('?')[0].Split('/').Select(Uri.UnescapeDataString).ToArray();
         return segments[0] == "queues"
             ? Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, segments[1]))
             : Render<Explorer>(parameters => parameters
