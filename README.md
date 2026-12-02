@@ -42,7 +42,7 @@ There is no login. Anyone who can reach the port can read every message body. Un
 This is a local development tool for the emulator only. Do not expose its port beyond your own machine, and do not point it at anything that holds real data.
 
 - Run from source, the explorer listens on localhost only.
-- In a container it listens on every interface inside the container, so the published port decides who can reach it. The snippet above publishes it on `127.0.0.1` only.
+- In a container it listens on every interface inside the container, so the published port decides who can reach it. The snippet above and the repository's `docker-compose.explorer.yaml` publish it on `127.0.0.1` only.
 
 ## Configuration
 

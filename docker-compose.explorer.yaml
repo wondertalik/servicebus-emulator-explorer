@@ -11,7 +11,8 @@ services:
       emulator-health:
         condition: service_healthy
     ports:
-      - "${EXPLORER_HOST_PORT:-5400}:${EXPLORER_HTTP_PORT:-8080}"
+      # 127.0.0.1 only: the explorer has no login, so keep it on your machine.
+      - "127.0.0.1:${EXPLORER_HOST_PORT:-5400}:${EXPLORER_HTTP_PORT:-8080}"
     environment:
       EMULATOR_HOST: servicebus-emulator
       # Port inside the compose network: the emulator always listens for AMQP on 5672.
