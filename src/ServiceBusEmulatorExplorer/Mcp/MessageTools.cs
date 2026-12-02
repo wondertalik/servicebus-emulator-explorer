@@ -26,7 +26,7 @@ public sealed class MessageTools(IMessageService messages, ILogger<MessageTools>
         "Reads messages or dead letters of a queue or subscription on the local Service Bus emulator, with their " +
         "properties, dead-letter reason and description, and body. Never locks, removes or changes a message, and " +
         "never raises a delivery count; works on session-enabled entities without a session. The body comes as " +
-        "bodyJson when it is valid JSON, bodyText when it is UTF-8 text, bodyBase64 otherwise; bodyTruncated is true " +
+        "bodyJson when it is valid JSON (nested at most 48 levels), bodyText when it is UTF-8 text, bodyBase64 otherwise; bodyTruncated is true " +
         "when it was cut at maxBodyBytes (a cut JSON body comes as text). For the next page, call again with " +
         "fromSequenceNumber set to nextSequenceNumber; it is null at the end. This server works on the local " +
         "emulator only. In read-only mode the write tools (resend_dead_letter, send_message, purge) are absent.")]

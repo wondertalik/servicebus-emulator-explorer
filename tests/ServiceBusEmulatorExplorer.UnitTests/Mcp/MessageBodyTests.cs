@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using ServiceBusEmulatorExplorer.Mcp;
+using ServiceBusEmulatorExplorer.Mcp.Models;
 
 namespace ServiceBusEmulatorExplorer.UnitTests.Mcp;
 
@@ -100,5 +101,51 @@ public sealed class MessageBodyTests
         MessageBodyForm form = MessageBody.Describe(Encoding.UTF8.GetBytes("""{"a":[1,{"b":true}]}"""), 1000);
 
         JsonSerializer.Serialize(form.Json).ShouldBe("""{"a":[1,{"b":true}]}""");
+    }
+
+    /// <summary>
+    /// The serializer for tool results stops at depth 64, and the result nests the body a few levels down.
+    /// </summary>
+    [Theory]
+    [InlineData(10)]
+    [InlineData(58)]
+    [InlineData(60)]
+    [InlineData(62)]
+    [InlineData(64)]
+    [InlineData(65)]
+    [InlineData(200)]
+    public void MessageBody_deeply_nested_json_still_serializes_inside_a_peek_result(int depth)
+    {
+        string body = string.Concat(Enumerable.Repeat("{\"a\":", depth - 1)) + "{}" + new string('}', depth - 1);
+        MessageBodyForm form = MessageBody.Describe(Encoding.UTF8.GetBytes(body), 100_000);
+
+        PeekedMessage message1 = new(1, "deep-1", "Active", DateTimeOffset.UnixEpoch, 0, null, null, null, null,
+            TimeSpan.FromMinutes(1), new Dictionary<string, string>(), null, null, null, form.Json, form.Text,
+            form.Base64, form.Bytes, form.Truncated);
+        PeekResult result = new("queue q", "active", [message1], null);
+        string json = JsonSerializer.Serialize(result, McpEndpoint.ToolSerializerOptions);
+
+        using JsonDocument parsed = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 512 });
+        JsonElement message = parsed.RootElement.GetProperty("messages")[0];
+        (message.GetProperty("bodyJson").ValueKind == JsonValueKind.Null).ShouldNotBe(
+            message.GetProperty("bodyText").ValueKind == JsonValueKind.Null);
+        string returned = message.GetProperty("bodyJson").ValueKind == JsonValueKind.Null
+            ? message.GetProperty("bodyText").GetString()!
+            : message.GetProperty("bodyJson").GetRawText();
+        returned.ShouldBe(body);
+    }
+
+    [Theory]
+    [InlineData(48, true)]
+    [InlineData(49, false)]
+    public void MessageBody_json_nested_deeper_than_the_limit_comes_as_text(int depth, bool asJson)
+    {
+        string body = string.Concat(Enumerable.Repeat("[", depth)) + new string(']', depth);
+
+        MessageBodyForm form = MessageBody.Describe(Encoding.UTF8.GetBytes(body), 1000);
+
+        (form.Json is not null).ShouldBe(asJson);
+        (form.Text is null).ShouldBe(asJson);
+        (form.Json?.GetRawText() ?? form.Text).ShouldBe(body);
     }
 }

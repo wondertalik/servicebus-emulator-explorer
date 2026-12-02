@@ -114,6 +114,54 @@ public sealed class PeekMessagesTests(EmulatorFixture fixture, ITestContextAcces
         body.ShouldStartWith(larger.BodyText!);
     }
 
+    /// <summary>
+    /// The result serializer stops at depth 64 and the result nests the body further, so a deeper body is text.
+    /// </summary>
+    [Fact]
+    public async Task PeekMessages_returns_json_nested_48_deep_as_json_and_deeper_as_text()
+    {
+        string within = Nested(48);
+        string beyond = Nested(60);
+        string far = Nested(200);
+        await SendAsync("mcp-peek-truncated",
+            new ServiceBusMessage(within) { MessageId = "mcp-peek-nested-48" },
+            new ServiceBusMessage(beyond) { MessageId = "mcp-peek-nested-60" },
+            new ServiceBusMessage(far) { MessageId = "mcp-peek-nested-200" });
+        try
+        {
+            await using McpTestClient mcp = await ConnectAsync();
+
+            CallToolResult call = await mcp.CallAsync("peek_messages",
+                new Dictionary<string, object?> { ["queue"] = "mcp-peek-truncated", ["maxCount"] = 100 },
+                CancellationToken);
+
+            call.IsError.ShouldNotBe(true);
+            string text = call.Content.OfType<TextContentBlock>().ShouldHaveSingleItem().Text;
+            using JsonDocument parsed = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = 512 });
+            Dictionary<string, JsonElement> byId = parsed.RootElement.GetProperty("messages").EnumerateArray()
+                .ToDictionary(message => message.GetProperty("messageId").GetString()!);
+            byId["mcp-peek-nested-48"].GetProperty("bodyJson").GetRawText().ShouldBe(within);
+            byId["mcp-peek-nested-48"].GetProperty("bodyText").ValueKind.ShouldBe(JsonValueKind.Null);
+            byId["mcp-peek-nested-60"].GetProperty("bodyText").GetString().ShouldBe(beyond);
+            byId["mcp-peek-nested-60"].GetProperty("bodyJson").ValueKind.ShouldBe(JsonValueKind.Null);
+            byId["mcp-peek-nested-200"].GetProperty("bodyText").GetString().ShouldBe(far);
+        }
+        finally
+        {
+            // Leaves the queue as the other tests of this class expect it.
+            await using ServiceBusReceiver drain = fixture.Client.CreateReceiver("mcp-peek-truncated",
+                new ServiceBusReceiverOptions { ReceiveMode = ServiceBusReceiveMode.ReceiveAndDelete });
+            while ((await drain.ReceiveMessagesAsync(10, TimeSpan.FromSeconds(2), CancellationToken.None)).Count > 0)
+            {
+            }
+        }
+    }
+
+    private static string Nested(int depth)
+    {
+        return string.Concat(Enumerable.Repeat("{\"a\":", depth - 1)) + "{}" + new string('}', depth - 1);
+    }
+
     [Fact]
     public async Task PeekMessages_pages_with_nextSequenceNumber()
     {

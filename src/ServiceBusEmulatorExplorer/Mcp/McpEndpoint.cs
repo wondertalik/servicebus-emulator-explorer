@@ -64,12 +64,20 @@ public static class McpEndpoint
     /// </summary>
     public static WebApplication MapExplorerMcp(this WebApplication app)
     {
-        if (!app.Services.GetRequiredService<IOptions<ExplorerOptions>>().Value.McpEnabled)
+        ExplorerOptions explorer = app.Services.GetRequiredService<IOptions<ExplorerOptions>>().Value;
+        if (!explorer.McpEnabled)
         {
             app.Map(Path, () => Results.Text(
                 $"The MCP endpoint is off. Set {ExplorerSettings.ExplorerMcpEnabled} to true to turn it on.",
                 statusCode: StatusCodes.Status404NotFound));
             return app;
+        }
+
+        if (explorer.McpToken.Length == 0)
+        {
+            app.Logger.LogWarning(
+                "MCP endpoint is on without a token: any program that reaches the port can call its tools; set {Setting}",
+                ExplorerSettings.ExplorerMcpToken);
         }
 
         app.MapMcp(Path).AddEndpointFilter<IEndpointConventionBuilder, McpRequestGuard>();

@@ -11,12 +11,21 @@ namespace ServiceBusEmulatorExplorer.Mcp;
 public sealed record MessageBodyForm(JsonElement? Json, string? Text, string? Base64, int Bytes, bool Truncated);
 
 /// <summary>
-/// Chooses the body form: JSON when the whole body is valid JSON, text when it is strict UTF-8, base64 otherwise.
+/// Chooses the body form: JSON when the whole body is valid JSON nested at most <see cref="MaxJsonDepth"/> levels,
+/// text when it is strict UTF-8, base64 otherwise.
 /// A body longer than the limit is cut there (a truncated JSON body is returned as text) and never splits a UTF-8
 /// sequence.
 /// </summary>
 public static class MessageBody
 {
+    /// <summary>
+    /// Deepest JSON returned as JSON. The serializer for tool results stops at depth 64 and the result and the
+    /// protocol envelope nest the body further, so a deeper body is returned as text.
+    /// </summary>
+    public const int MaxJsonDepth = 48;
+
+    private static readonly JsonDocumentOptions JsonOptions = new() { MaxDepth = MaxJsonDepth };
+
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false,
         throwOnInvalidBytes: true);
 
@@ -60,7 +69,7 @@ public static class MessageBody
     {
         try
         {
-            using JsonDocument document = JsonDocument.Parse(body);
+            using JsonDocument document = JsonDocument.Parse(body, JsonOptions);
             return document.RootElement.Clone();
         }
         catch (JsonException)

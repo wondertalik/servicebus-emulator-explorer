@@ -22,8 +22,8 @@ public enum McpRequestCheck
 
 /// <summary>
 /// Endpoint filter on <c>/mcp</c>: Host, then Origin, then token, before the SDK sees the request. The SDK checks
-/// none of these. The token is read from the <c>Authorization</c> header only, compared in constant time, and
-/// never logged or returned.
+/// none of these. The token is read from the <c>Authorization</c> header only and never logged or returned. It is
+/// compared through SHA-256 digests, so the comparison takes the same time whatever the presented length.
 /// </summary>
 public sealed class McpRequestGuard(IOptions<ExplorerOptions> explorer, ILogger<McpRequestGuard> logger)
     : IEndpointFilter
@@ -32,8 +32,8 @@ public sealed class McpRequestGuard(IOptions<ExplorerOptions> explorer, ILogger<
 
     private readonly IReadOnlySet<string> _allowedHosts = McpHosts.Parse(explorer.Value.McpAllowedHosts);
 
-    private readonly byte[]? _token = explorer.Value.McpToken.Length > 0
-        ? Encoding.UTF8.GetBytes(explorer.Value.McpToken)
+    private readonly byte[]? _tokenDigest = explorer.Value.McpToken.Length > 0
+        ? SHA256.HashData(Encoding.UTF8.GetBytes(explorer.Value.McpToken))
         : null;
 
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context,
@@ -80,7 +80,7 @@ public sealed class McpRequestGuard(IOptions<ExplorerOptions> explorer, ILogger<
             return McpRequestCheck.OriginRefused;
         }
 
-        if (_token is not null && !HasToken(authorization))
+        if (_tokenDigest is not null && !HasToken(authorization))
         {
             return McpRequestCheck.TokenRefused;
         }
@@ -104,7 +104,8 @@ public sealed class McpRequestGuard(IOptions<ExplorerOptions> explorer, ILogger<
             return false;
         }
 
-        byte[] presented = Encoding.UTF8.GetBytes(value[BearerPrefix.Length..]);
-        return CryptographicOperations.FixedTimeEquals(presented, _token);
+        // Digests have one length, so the comparison never returns early on a length difference.
+        byte[] presented = SHA256.HashData(Encoding.UTF8.GetBytes(value[BearerPrefix.Length..]));
+        return CryptographicOperations.FixedTimeEquals(presented, _tokenDigest);
     }
 }

@@ -100,9 +100,9 @@ The answer is one server-sent event whose `data:` line holds the JSON-RPC result
 
 ## Security
 
-- **No login.** Publishing the port on `127.0.0.1` keeps other machines out, but any program on your machine can reach it; that is not authentication. Set the token whenever the endpoint is on.
-- **Token.** Accepted only in the `Authorization` header, never in the query string, compared in constant time, never logged and never returned. A missing or wrong token gets 401 with `WWW-Authenticate: Bearer`.
-- **Host and Origin.** A `Host` that is not an allowed host gets 403. An `Origin` that is present and whose host is not allowed, including `Origin: null`, gets 403; a request without `Origin`, as command-line agents send, passes. This is the DNS-rebinding protection the MCP specification asks for. It applies to `/mcp` only: the UI and the health endpoints answer behind any host name.
+- **No login.** Publishing the port on `127.0.0.1` keeps other machines out, but any program on your machine can reach it; that is not authentication. Set the token whenever the endpoint is on; without one the explorer logs a warning at start-up.
+- **Token.** Accepted only in the `Authorization` header, never in the query string, compared in constant time whatever its length (SHA-256 digests of both sides are compared), never logged and never returned. A missing or wrong token gets 401 with `WWW-Authenticate: Bearer`.
+- **Host and Origin.** A `Host` that is not an allowed host gets 403. An `Origin` that is present and whose host is not allowed, including `Origin: null`, gets 403; a request without `Origin`, as command-line agents send, passes. This is the DNS-rebinding protection the MCP specification asks for. It applies to `/mcp` only: the UI and the health endpoints answer behind any host name. Only the host of the `Origin` is compared, not its port; a page on another local port still cannot call a tool, because the endpoint takes `application/json` only and a browser asks for permission (a preflight, which gets none) before it sends that type across origins.
 - **Read-only mode.** With `EXPLORER_READONLY=true` the server does not know `send_message`, `resend_dead_letter` and `purge`: they are absent from the tool list, and calling one is the protocol error -32602 "Unknown tool". The explorer's message service refuses writes on its own as well.
 - **Hints are not controls.** Each tool tells the client whether it is read-only, destructive or idempotent, so the client can ask you before a change. Clients should not trust such hints from servers they do not know; the explorer's own protection is the token and read-only mode.
 - **No message content in logs.** Tool calls are logged with the tool name, entity, counts and outcome. Message bodies, application property values, message IDs given as selectors and body-field values are never logged, at any level, and never put into an error message.
@@ -138,7 +138,7 @@ Reads messages or dead letters without locking, removing or changing them, and w
 
 Result: `entity` (for example `queue orders`), `subQueue`, `nextSequenceNumber` (null at the end) and `messages[]` with `sequenceNumber`, `messageId`, `state`, `enqueuedTime`, `deliveryCount`, `contentType`, `subject`, `correlationId`, `sessionId`, `timeToLive`, `applicationProperties`, `deadLetterReason`, `deadLetterErrorDescription`, `deadLetterSource` and the body.
 
-The body comes in exactly one of three fields: `bodyJson` when the whole body is valid JSON, `bodyText` when it is UTF-8 text, `bodyBase64` otherwise. `bodyBytes` is the full size; `bodyTruncated` is true when the body was cut at `maxBodyBytes`, in which case a JSON body comes as text, cut at a character boundary.
+The body comes in exactly one of three fields: `bodyJson` when the whole body is valid JSON nested at most 48 levels deep, `bodyText` when it is UTF-8 text, `bodyBase64` otherwise. `bodyBytes` is the full size; `bodyTruncated` is true when the body was cut at `maxBodyBytes`, in which case a JSON body comes as text, cut at a character boundary.
 
 Example: `{"queue":"orders","subQueue":"dead-letter","maxCount":5}`.
 

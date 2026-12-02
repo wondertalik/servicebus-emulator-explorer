@@ -179,7 +179,7 @@ The registration applies only to the folder you run the command in. Add `-s user
 
 Security:
 
-- There is no login. Binding the port to `127.0.0.1` keeps other machines out, but any program on your machine can reach it: that is not authentication. Set the token whenever the endpoint is on. It is accepted only in the `Authorization` header, and never logged.
+- There is no login. Binding the port to `127.0.0.1` keeps other machines out, but any program on your machine can reach it: that is not authentication. Set the token whenever the endpoint is on; without one the explorer logs a warning at start-up. It is accepted only in the `Authorization` header, and never logged.
 - Requests whose `Host` or `Origin` is not in `EXPLORER_MCP_ALLOWED_HOSTS` (default `localhost;127.0.0.1;[::1]`) get 403; this blocks web pages that try to reach the endpoint through DNS rebinding. Add your compose service name when another container calls the endpoint.
 - With `EXPLORER_READONLY=true` the three changing tools do not exist for the agent, and the explorer refuses writes anyway.
 - Message bodies, property values and the values an agent selects by are never written to the explorer's log.

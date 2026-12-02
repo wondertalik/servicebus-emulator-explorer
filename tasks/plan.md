@@ -271,6 +271,10 @@ Written for one session at a time. If split:
 ### Outcomes (review before merge)
 
 - **Compose overlay.** `docker-compose.explorer.yaml` published the explorer on every interface while the README snippet bound `127.0.0.1`; with the endpoint on and no token another machine could call tools by sending `Host: localhost`. The overlay now publishes on `127.0.0.1`. The container job and `scripts/check-mcp-endpoint.sh` call `localhost` and are unchanged; not run in this round (no compose runs), checked by reading.
+- **Non-JSON posts, not reproduced, nothing changed.** The suspicion was that a `text/plain` POST from a page on another localhost port (which passes the Origin check and needs no preflight) reaches a tool when no token is set. It does not: the SDK maps the endpoint for `application/json` only, so routing refuses `text/plain`, form and multipart posts before the guard (400 through the status code pages), a POST without a content type fails in the SDK (500, an unhandled-exception log entry that names only the content type), and a preflight gets no CORS grant. Kept as regression tests (`McpEndpoint_never_handles_a_post_that_is_not_json`, `McpEndpoint_grants_no_cross_origin_preflight`); the spec says where a 415 check would go if an upgrade changes this.
+- **Start-up warning.** With the endpoint on and no token the explorer logs one warning naming the setting.
+- **Token comparison.** `FixedTimeEquals` returns at once on a length difference, so the comparison now runs on SHA-256 digests of both sides. No test can show a timing difference; the existing token tests (wrong, longer, shorter, empty) cover the behaviour.
+- **Deeply nested JSON body, reproduced and fixed.** A body nested 60 levels made `peek_messages` end without a reply ("Streamable HTTP POST response completed without a reply"): the body parsed (limit 64) but the result serializer, also limited to 64, nests it further. JSON deeper than 48 levels is now returned as `bodyText`.
 
 ## Outside this plan
 
