@@ -36,6 +36,7 @@ public static class McpEndpoint
                 // legacy SSE endpoints unmapped (the switch for them is obsolete in 2.4.0).
                 transport.SessionMode = HttpServerSessionMode.Stateless);
         services.AddMcpLogCap();
+        services.AddSingleton<McpRequestGuard>();
         return services;
     }
 
@@ -53,14 +54,14 @@ public static class McpEndpoint
             return app;
         }
 
-        app.MapMcp(Path);
+        app.MapMcp(Path).AddEndpointFilter<IEndpointConventionBuilder, McpRequestGuard>();
         // Stateless: no session stream to GET and no session to DELETE.
         app.MapMethods(Path, [HttpMethods.Get, HttpMethods.Delete], (HttpContext context) =>
         {
             context.Response.Headers.Allow = HttpMethods.Post;
             return Results.Text("The MCP endpoint is stateless and takes POST only.",
                 statusCode: StatusCodes.Status405MethodNotAllowed);
-        });
+        }).AddEndpointFilter<McpRequestGuard>();
         return app;
     }
 

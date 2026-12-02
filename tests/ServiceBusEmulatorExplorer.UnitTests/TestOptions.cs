@@ -14,7 +14,9 @@ internal static class TestOptions
             HttpPort = 8080,
             ReadOnly = readOnly,
             RefreshSeconds = refreshSeconds,
-            McpEnabled = false
+            McpEnabled = false,
+            McpToken = "",
+            McpAllowedHosts = "localhost;127.0.0.1;[::1]"
         };
     }
 }

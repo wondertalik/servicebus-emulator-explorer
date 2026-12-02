@@ -26,4 +26,14 @@ public sealed record ExplorerOptions
     /// Maps the MCP endpoint at <c>/mcp</c>; when false the route does not exist.
     /// </summary>
     public required bool McpEnabled { get; init; }
+
+    /// <summary>
+    /// When not empty, every MCP request must carry <c>Authorization: Bearer</c> with this value.
+    /// </summary>
+    public required string McpToken { get; init; }
+
+    /// <summary>
+    /// Host names, separated by <c>;</c>, accepted in the <c>Host</c> and <c>Origin</c> headers of MCP requests.
+    /// </summary>
+    public required string McpAllowedHosts { get; init; }
 }

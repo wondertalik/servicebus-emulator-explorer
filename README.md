@@ -52,6 +52,8 @@ This is a local development tool for the emulator only. Do not expose its port b
 | `Explorer:ReadOnly` | `EXPLORER_READONLY` | `false` | Hides send, re-send and purge |
 | `Explorer:RefreshSeconds` | `EXPLORER_REFRESH_SECONDS` | `5` | Auto-refresh interval for message counts |
 | `Explorer:McpEnabled` | `EXPLORER_MCP_ENABLED` | `false` | Maps the MCP endpoint at `/mcp`; when false it answers 404 |
+| `Explorer:McpToken` | `EXPLORER_MCP_TOKEN` | (empty) | When set (at least 32 characters), every MCP request needs `Authorization: Bearer <token>` |
+| `Explorer:McpAllowedHosts` | `EXPLORER_MCP_ALLOWED_HOSTS` | `localhost;127.0.0.1;[::1]` | Hosts accepted in the `Host` and `Origin` headers of MCP requests, without port |
 
 Settings come from these sources, from lowest to highest precedence:
 

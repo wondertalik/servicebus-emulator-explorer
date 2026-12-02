@@ -16,7 +16,9 @@ public sealed class OptionsValidationTests(ITestContextAccessor testContextAcces
         { "EXPLORER_HTTP_PORT", "-1", "Explorer:HttpPort" },
         { "EXPLORER_HTTP_PORT", "65536", "Explorer:HttpPort" },
         { "EXPLORER_REFRESH_SECONDS", "0", "Explorer:RefreshSeconds" },
-        { "EXPLORER_REFRESH_SECONDS", "3601", "Explorer:RefreshSeconds" }
+        { "EXPLORER_REFRESH_SECONDS", "3601", "Explorer:RefreshSeconds" },
+        { "EXPLORER_MCP_TOKEN", "invented-short-token", "Explorer:McpToken" },
+        { "EXPLORER_MCP_ALLOWED_HOSTS", " ; ", "Explorer:McpAllowedHosts" }
     };
 
     [Theory]
@@ -37,6 +39,23 @@ public sealed class OptionsValidationTests(ITestContextAccessor testContextAcces
     }
 
     [Fact]
+    public async Task Short_mcp_token_fails_startup_without_showing_the_token()
+    {
+        CancellationToken cancellationToken = testContextAccessor.Current.CancellationToken;
+        const string invented = "invented-short-token-value";
+        IConfiguration configuration = ConfigurationTestHost.BuildConfiguration(
+            flatEnvironment: new Dictionary<string, string> { ["EXPLORER_MCP_TOKEN"] = invented });
+        using ServiceProvider services = ConfigurationTestHost.BuildServices(configuration);
+
+        OptionsValidationException exception = await Should.ThrowAsync<OptionsValidationException>(() =>
+            services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(cancellationToken));
+
+        exception.Message.ShouldContain("Explorer:McpToken (EXPLORER_MCP_TOKEN) must be at least 32 characters");
+        exception.Message.ShouldContain($"got {invented.Length}");
+        exception.Message.ShouldNotContain(invented);
+    }
+
+    [Fact]
     public async Task Boundary_values_are_valid()
     {
         CancellationToken cancellationToken = testContextAccessor.Current.CancellationToken;
@@ -46,7 +65,8 @@ public sealed class OptionsValidationTests(ITestContextAccessor testContextAcces
                 ["EMULATOR_AMQP_PORT"] = "1",
                 ["EMULATOR_HTTP_PORT"] = "65535",
                 ["EXPLORER_HTTP_PORT"] = "65535",
-                ["EXPLORER_REFRESH_SECONDS"] = "3600"
+                ["EXPLORER_REFRESH_SECONDS"] = "3600",
+                ["EXPLORER_MCP_TOKEN"] = new string('t', 32)
             });
         using ServiceProvider services = ConfigurationTestHost.BuildServices(configuration);
 
