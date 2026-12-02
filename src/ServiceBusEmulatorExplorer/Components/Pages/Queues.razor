@@ -20,7 +20,7 @@ else
 {
     <div class="list-grid">
         <FluentDataGrid Items="FilteredQueues" TGridItem="QueueRow" ShowHover="true"
-                        GridTemplateColumns="minmax(10rem, 1fr) 7rem 6rem 6.5rem 8rem 8rem 9.5rem 10rem">
+                        GridTemplateColumns="minmax(6rem, 1fr) 6.5rem 6rem 6.5rem 8rem 7.5rem 9rem 9.5rem">
             <EmptyContent>@(_loaded ? "No queues match." : "Loading…")</EmptyContent>
             <ChildContent>
                 <TemplateColumn Title="Name" SortBy="QueueSorts.Name" IsDefaultSortColumn="true" Class="name-cell">

@@ -55,5 +55,30 @@ public static class Hrefs
         };
     }
 
+    /// <summary>
+    /// The tab a base-relative path names on this entity's explorer: true for Dead-letter, false for Messages,
+    /// null when the path is not one of the entity's two explorer URLs.
+    /// </summary>
+    public static bool? TabOf(string relativePath, EntityAddress entity)
+    {
+        int end = relativePath.IndexOfAny(['?', '#']);
+        string[] segments = (end < 0 ? relativePath : relativePath[..end]).Split('/')
+            .Select(Uri.UnescapeDataString)
+            .ToArray();
+        string[] own = entity.Subscription is { } subscription
+            ? ["topics", entity.QueueOrTopic, "subscriptions", subscription]
+            : ["queues", entity.QueueOrTopic];
+        if (!segments.AsSpan().StartsWith(own))
+        {
+            return null;
+        }
+
+        return segments.Length == own.Length
+            ? false
+            : segments.Length == own.Length + 1 && segments[^1] == DeadLetterSegment
+                ? true
+                : null;
+    }
+
     private const string DeadLetterSegment = "dead-letter";
 }

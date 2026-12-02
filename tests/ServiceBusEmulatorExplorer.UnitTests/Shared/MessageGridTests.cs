@@ -18,7 +18,7 @@ public sealed class MessageGridTests : ExplorerComponentTest
 
     public MessageGridTests()
     {
-        _module = JSInterop.SetupModule(UiSettings.ModulePath);
+        _module = JSInterop.SetupModule(BrowserScript.ModulePath);
         _module.Setup<bool>("write", _ => true).SetResult(true);
         _module.Setup<BrowserTimeZone?>("timeZone").SetResult(new BrowserTimeZone("Asia/Tokyo", 540));
         Messages.PeekAsync(Queue, SubQueueKind.Main, null, Arg.Any<int>(), Arg.Any<CancellationToken>())

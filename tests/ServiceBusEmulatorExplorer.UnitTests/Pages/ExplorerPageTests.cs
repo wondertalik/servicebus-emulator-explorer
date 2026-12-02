@@ -1,6 +1,7 @@
 using Bunit;
 using Bunit.TestDoubles;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
 using NSubstitute;
@@ -26,8 +27,7 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         Messages.PeekAsync(Queue, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
             .Returns([Summary(3)]);
 
-        IRenderedComponent<Explorer> page =
-            Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, "orders"));
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders");
         page.WaitForAssertion(() =>
         {
             page.Markup.ShouldContain("Messages (2)");
@@ -52,8 +52,7 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
     public async Task Explorer_opens_the_detail_panel_for_the_selected_message()
     {
         Messages.PeekAsync(Queue, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()).Returns([Summary(7)]);
-        IRenderedComponent<Explorer> page =
-            Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, "orders"));
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders");
         page.WaitForAssertion(() => SequenceNumbers(page.FindComponents<MessageGrid>()[0]).ShouldBe(["7"]));
 
         await page.InvokeAsync(() => page.Find("button[title='Show message 7']").Click());
@@ -77,8 +76,7 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
             .Returns(new MessageCounts(new MessageCount(9, false), MessageCount.Zero, new MessageCount(4, false)));
         Messages.PeekAsync(Queue, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()).Returns([Summary(7)]);
         Messages.PeekAsync(invoices, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()).Returns([Summary(40)]);
-        IRenderedComponent<Explorer> page =
-            Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, "orders"));
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders");
         page.WaitForAssertion(() => page.Markup.ShouldContain("Messages (2)"));
         await page.InvokeAsync(() => page.Find("button[title='Show message 7']").Click());
         page.WaitForAssertion(() => page.FindComponents<MessageDetailPanel>().Count.ShouldBe(1));
@@ -104,8 +102,7 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         Entities.GetPropertiesAsync(Queue, Arg.Any<CancellationToken>()).Returns(Properties(TimeSpan.FromSeconds(30)));
         Entities.GetPropertiesAsync(invoices, Arg.Any<CancellationToken>())
             .Returns(Properties(TimeSpan.FromMinutes(5)));
-        IRenderedComponent<Explorer> page =
-            Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, "orders"));
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders");
         page.WaitForAssertion(() => LockDuration(page).ShouldBe("00:00:30"));
 
         page.Render(parameters => parameters.Add(explorer => explorer.QueueName, "invoices"));
@@ -121,8 +118,7 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
             .ThrowsAsync(new HttpRequestException("Connection refused"));
         Messages.PeekAsync(Queue, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()).Returns([Summary(7)]);
 
-        IRenderedComponent<Explorer> page =
-            Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, "orders"));
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders");
 
         page.WaitForAssertion(() =>
         {
@@ -138,8 +134,7 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         Entities.GetPropertiesAsync(Queue, Arg.Any<CancellationToken>()).Returns(Properties(TimeSpan.FromMinutes(1)));
         Messages.PeekAsync(Queue, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>())
             .Returns([Summary(7), Summary(8)]);
-        IRenderedComponent<Explorer> page =
-            Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, "orders"));
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders");
         page.WaitForAssertion(() => SequenceNumbers(page.FindComponents<MessageGrid>()[0]).ShouldBe(["7", "8"]));
 
         await page.InvokeAsync(() => page.Find("button[title='Show message 7']").Click());
@@ -331,8 +326,7 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
     [Fact]
     public void Queue_breadcrumb_links_to_the_queues_list()
     {
-        IRenderedComponent<Explorer> page =
-            Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, "orders"));
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders");
 
         page.Find(".breadcrumbs a[href='queues']").TextContent.ShouldBe("Queues");
         page.FindAll(".breadcrumbs a[href='']").ShouldBeEmpty();
@@ -352,6 +346,54 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
     /// <summary>
     /// Renders the explorer as the router would for the URL: the address first, then the route's parameters.
     /// </summary>
+    [Theory]
+    [InlineData("topics")]
+    [InlineData("queues")]
+    [InlineData("")]
+    [InlineData("queues/invoices")]
+    public async Task A_tab_change_reported_after_the_address_left_the_page_does_not_navigate(string away)
+    {
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders");
+        navigation.NavigateTo(away);
+
+        await SwitchTabAsync(page, "tab-dead-letter");
+        await SwitchTabAsync(page, "tab-messages");
+
+        navigation.History.Count.ShouldBe(2);
+        navigation.ToBaseRelativePath(navigation.Uri).ShouldBe(away);
+    }
+
+    [Fact]
+    public async Task Leaving_the_page_does_not_switch_its_tab()
+    {
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders/dead-letter");
+
+        navigation.NavigateTo("topics");
+
+        page.Instance.DeadLetterTab.ShouldBeTrue();
+        page.FindComponent<FluentTabs>().Instance.ActiveTabId.ShouldBe("tab-dead-letter");
+    }
+
+    [Fact]
+    public async Task Opening_or_closing_a_message_after_the_address_left_the_page_does_not_navigate()
+    {
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        Messages.PeekAsync(Queue, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()).Returns([Summary(7)]);
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders?message=3");
+        page.WaitForAssertion(() => page.Find("button[title='Show message 7']"));
+        EventCallback close = page.FindComponent<MessageDetailPanel>().Instance.OnClose;
+        Func<Task> open = () => page.Find("button[title='Show message 7']").ClickAsync(new MouseEventArgs());
+        navigation.NavigateTo("topics");
+
+        await page.InvokeAsync(open);
+        await page.InvokeAsync(() => close.InvokeAsync());
+
+        navigation.History.Count.ShouldBe(2);
+        navigation.ToBaseRelativePath(navigation.Uri).ShouldBe("topics");
+    }
+
     private IRenderedComponent<Explorer> RenderAt(string url)
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo(url);

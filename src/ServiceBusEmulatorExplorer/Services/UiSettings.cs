@@ -1,5 +1,4 @@
 using System.Globalization;
-using Microsoft.JSInterop;
 
 namespace ServiceBusEmulatorExplorer.Services;
 
@@ -7,10 +6,8 @@ namespace ServiceBusEmulatorExplorer.Services;
 /// Display settings of one browser tab, kept in the browser's local storage under the <c>explorer.</c> prefix.
 /// Unknown, damaged or unreadable values fall back to the defaults.
 /// </summary>
-public sealed class UiSettings(IJSRuntime js, ILogger<UiSettings> logger) : IAsyncDisposable
+public sealed class UiSettings(BrowserScript script)
 {
-    public const string ModulePath = "./explorer.js";
-
     public const int DefaultPageSizeDefault = 25;
 
     /// <summary>
@@ -19,8 +16,6 @@ public sealed class UiSettings(IJSRuntime js, ILogger<UiSettings> logger) : IAsy
     public static readonly IReadOnlyList<int> PageSizes = [10, 25, 50, 100];
 
     private Task? _loading;
-
-    private IJSObjectReference? _module;
 
     public ThemeChoice Theme { get; private set; } = ThemeChoice.System;
 
@@ -56,77 +51,34 @@ public sealed class UiSettings(IJSRuntime js, ILogger<UiSettings> logger) : IAsy
     {
         Theme = theme;
         Changed?.Invoke();
-        await WriteAsync("theme", ThemeText(theme));
+        await script.WriteAsync("theme", ThemeText(theme));
     }
 
     public async Task SetTimeAsync(TimeDisplay time)
     {
         Time = time;
         Changed?.Invoke();
-        await WriteAsync("time", time == TimeDisplay.Utc ? "utc" : "local");
+        await script.WriteAsync("time", time == TimeDisplay.Utc ? "utc" : "local");
     }
 
     public async Task SetDefaultPageSizeAsync(int pageSize)
     {
         DefaultPageSize = PageSizes.Contains(pageSize) ? pageSize : DefaultPageSizeDefault;
         Changed?.Invoke();
-        await WriteAsync("page-size", DefaultPageSize.ToString(CultureInfo.InvariantCulture));
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_module is not null)
-        {
-            try
-            {
-                await _module.DisposeAsync();
-            }
-            catch (JSDisconnectedException)
-            {
-            }
-        }
+        await script.WriteAsync("page-size", DefaultPageSize.ToString(CultureInfo.InvariantCulture));
     }
 
     private async Task ReadAllAsync()
     {
-        Theme = ParseTheme(await ReadAsync("theme"));
-        Time = await ReadAsync("time") == "utc" ? TimeDisplay.Utc : TimeDisplay.Local;
-        DefaultPageSize = int.TryParse(await ReadAsync("page-size"), NumberStyles.None, CultureInfo.InvariantCulture,
+        Theme = ParseTheme(await script.ReadAsync("theme"));
+        Time = await script.ReadAsync("time") == "utc" ? TimeDisplay.Utc : TimeDisplay.Local;
+        DefaultPageSize = int.TryParse(await script.ReadAsync("page-size"), NumberStyles.None,
+            CultureInfo.InvariantCulture,
             out int pageSize) && PageSizes.Contains(pageSize)
             ? pageSize
             : DefaultPageSizeDefault;
-        (Zone, ZoneLabel) = ResolveZone(await ReadZoneAsync());
+        (Zone, ZoneLabel) = ResolveZone(await script.TimeZoneAsync());
         Changed?.Invoke();
-    }
-
-    private async Task<string?> ReadAsync(string name)
-    {
-        try
-        {
-            _module ??= await js.InvokeAsync<IJSObjectReference>("import", ModulePath);
-            return await _module.InvokeAsync<string?>("read", name);
-        }
-        catch (Exception exception) when (exception is JSException or JSDisconnectedException
-                                              or InvalidOperationException or TaskCanceledException)
-        {
-            logger.LogDebug(exception, "Reading setting {Name} failed", name);
-            return null;
-        }
-    }
-
-    private async Task<BrowserTimeZone?> ReadZoneAsync()
-    {
-        try
-        {
-            _module ??= await js.InvokeAsync<IJSObjectReference>("import", ModulePath);
-            return await _module.InvokeAsync<BrowserTimeZone?>("timeZone");
-        }
-        catch (Exception exception) when (exception is JSException or JSDisconnectedException
-                                              or InvalidOperationException or TaskCanceledException)
-        {
-            logger.LogDebug(exception, "Reading the browser's time zone failed");
-            return null;
-        }
     }
 
     /// <summary>
@@ -149,20 +101,6 @@ public sealed class UiSettings(IJSRuntime js, ILogger<UiSettings> logger) : IAsy
         TimeSpan offset = TimeSpan.FromMinutes(Math.Clamp(browser.OffsetMinutes, -14 * 60, 14 * 60));
         string label = $"UTC{(offset < TimeSpan.Zero ? "-" : "+")}{offset.Duration():hh\\:mm}";
         return (TimeZoneInfo.CreateCustomTimeZone(label, offset, label, label), label);
-    }
-
-    private async Task WriteAsync(string name, string value)
-    {
-        try
-        {
-            _module ??= await js.InvokeAsync<IJSObjectReference>("import", ModulePath);
-            await _module.InvokeAsync<bool>("write", name, value);
-        }
-        catch (Exception exception) when (exception is JSException or JSDisconnectedException
-                                              or InvalidOperationException or TaskCanceledException)
-        {
-            logger.LogDebug(exception, "Writing setting {Name} failed", name);
-        }
     }
 
     private static ThemeChoice ParseTheme(string? value)

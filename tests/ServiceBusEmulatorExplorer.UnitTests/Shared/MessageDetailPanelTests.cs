@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Bogus;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
@@ -138,7 +137,7 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
     [Fact]
     public async Task Times_follow_the_time_setting_with_the_other_form_as_hover_text()
     {
-        BunitJSModuleInterop module = JSInterop.SetupModule(UiSettings.ModulePath);
+        BunitJSModuleInterop module = JSInterop.SetupModule(BrowserScript.ModulePath);
         module.Setup<string?>("read", _ => true).SetResult(null);
         module.Setup<bool>("write", _ => true).SetResult(true);
         module.Setup<BrowserTimeZone?>("timeZone").SetResult(new BrowserTimeZone("Asia/Tokyo", 540));
@@ -292,7 +291,7 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
     [InlineData(false)]
     public async Task Copy_writes_no_body_text_into_any_log_line_at_trace_level(bool accepted)
     {
-        CaptureProvider capture = new();
+        CaptureLoggerProvider capture = new();
         Services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Trace).AddProvider(capture));
         BunitJSModuleInterop module = CopyModule(accepted);
         if (!accepted)
@@ -312,7 +311,7 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
 
     private BunitJSModuleInterop CopyModule(bool accepted)
     {
-        BunitJSModuleInterop module = JSInterop.SetupModule(UiSettings.ModulePath);
+        BunitJSModuleInterop module = JSInterop.SetupModule(BrowserScript.ModulePath);
         module.Mode = JSRuntimeMode.Loose;
         module.Setup<bool>("copyText", _ => true).SetResult(accepted);
         return module;
@@ -386,39 +385,5 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
             DeadLetterErrorDescription = null,
             DeadLetterSource = null
         };
-    }
-
-    private sealed class CaptureProvider : ILoggerProvider
-    {
-        public ConcurrentQueue<string> Entries { get; } = new();
-
-        public ILogger CreateLogger(string categoryName)
-        {
-            return new CaptureLogger(Entries);
-        }
-
-        public void Dispose()
-        {
-        }
-    }
-
-    private sealed class CaptureLogger(ConcurrentQueue<string> entries) : ILogger
-    {
-        public IDisposable? BeginScope<TState>(TState state)
-            where TState : notnull
-        {
-            return null;
-        }
-
-        public bool IsEnabled(LogLevel logLevel)
-        {
-            return true;
-        }
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter)
-        {
-            entries.Enqueue(formatter(state, exception) + " " + exception);
-        }
     }
 }

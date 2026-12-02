@@ -15,9 +15,8 @@
 <span class="header-spacer"></span>
 <ConnectionBadge/>
 <FluentButton Class="settings-button" Appearance="ButtonAppearance.Subtle" OnClick="OpenSettingsAsync"
-              Title="Settings">
-    Settings
-</FluentButton>
+              IconStart="@(new Icons.Regular.Size20.Settings())" IconOnly="true" Title="Settings"
+              aria-label="Settings"/>
 
 @code {
     private readonly CancellationTokenSource _disposed = new();

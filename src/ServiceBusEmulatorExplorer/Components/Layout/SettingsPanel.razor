@@ -1,46 +1,28 @@
+@using System.Globalization
 @implements IDisposable
 @inject UiSettings Settings
-@inject IThemeService Themes
+@inject IThemeService ThemeService
 
 <div class="settings-panel" @onkeydown="OnKeyDownAsync">
     <FluentDialogBody>
         <TitleTemplate>Settings</TitleTemplate>
         <ChildContent>
-            <fieldset class="setting">
-                <legend>Theme</legend>
-                @foreach (ThemeChoice theme in Enum.GetValues<ThemeChoice>())
-                {
-                    <label>
-                        <input type="radio" name="theme" value="@theme" checked="@(Settings.Theme == theme)"
-                               @onchange="@(() => ChooseThemeAsync(theme))"/>
-                        @theme
-                    </label>
-                }
-            </fieldset>
-            <fieldset class="setting">
-                <legend>Time</legend>
-                <label>
-                    <input type="radio" name="time" value="Local" checked="@(Settings.Time == TimeDisplay.Local)"
-                           @onchange="@(() => Settings.SetTimeAsync(TimeDisplay.Local))"/>
-                    @(Settings.ZoneLabel is { } zone ? $"Local ({zone})" : "Local")
-                </label>
-                <label>
-                    <input type="radio" name="time" value="Utc" checked="@(Settings.Time == TimeDisplay.Utc)"
-                           @onchange="@(() => Settings.SetTimeAsync(TimeDisplay.Utc))"/>
-                    UTC
-                </label>
-            </fieldset>
-            <fieldset class="setting">
-                <legend>Default page size</legend>
-                @foreach (int size in UiSettings.PageSizes)
-                {
-                    <label>
-                        <input type="radio" name="page-size" value="@size" checked="@(Settings.DefaultPageSize == size)"
-                               @onchange="@(() => Settings.SetDefaultPageSizeAsync(size))"/>
-                        @size
-                    </label>
-                }
-            </fieldset>
+            @* The groups keep the labels of their first render, so they wait for the stored values and the zone. *@
+            @if (_loaded)
+            {
+                <FluentRadioGroup TValue="ThemeChoice" Class="setting" Label="Theme" Name="theme"
+                                  Orientation="Orientation.Vertical" Items="@Themes"
+                                  RadioLabel="@(theme => theme.ToString())" Value="@Settings.Theme"
+                                  ValueChanged="ChooseThemeAsync"/>
+                <FluentRadioGroup TValue="TimeDisplay" Class="setting" Label="Time" Name="time"
+                                  Orientation="Orientation.Vertical" Items="@Times" RadioLabel="@TimeLabel"
+                                  Value="@Settings.Time" ValueChanged="@(time => Settings.SetTimeAsync(time))"/>
+                <FluentRadioGroup TValue="int" Class="setting" Label="Default page size" Name="page-size"
+                                  Orientation="Orientation.Vertical" Items="@UiSettings.PageSizes"
+                                  RadioLabel="@(size => size.ToString(CultureInfo.InvariantCulture))"
+                                  Value="@Settings.DefaultPageSize"
+                                  ValueChanged="@(size => Settings.SetDefaultPageSizeAsync(size))"/>
+            }
         </ChildContent>
         <ActionTemplate>
             <FluentButton Appearance="ButtonAppearance.Primary" OnClick="CloseAsync">Close</FluentButton>
@@ -49,6 +31,11 @@
 </div>
 
 @code {
+    private static readonly ThemeChoice[] Themes = Enum.GetValues<ThemeChoice>();
+
+    private static readonly TimeDisplay[] Times = [TimeDisplay.Local, TimeDisplay.Utc];
+
+    private bool _loaded;
 
     [CascadingParameter] public required IDialogInstance Dialog { get; set; }
 
@@ -56,6 +43,7 @@
     {
         Settings.Changed += OnSettingsChanged;
         await Settings.LoadAsync();
+        _loaded = true;
     }
 
     public void Dispose()
@@ -70,12 +58,17 @@
     private async Task ChooseThemeAsync(ThemeChoice theme)
     {
         await Settings.SetThemeAsync(theme);
-        await Themes.SetThemeAsync(theme switch
+        await ThemeService.SetThemeAsync(theme switch
         {
             ThemeChoice.Light => ThemeMode.Light,
             ThemeChoice.Dark => ThemeMode.Dark,
             _ => ThemeMode.System
         });
+    }
+
+    private string TimeLabel(TimeDisplay time)
+    {
+        return time == TimeDisplay.Utc ? "UTC" : Settings.ZoneLabel is { } zone ? $"Local ({zone})" : "Local";
     }
 
     private Task CloseAsync()

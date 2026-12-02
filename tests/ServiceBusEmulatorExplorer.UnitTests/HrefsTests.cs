@@ -35,4 +35,30 @@ public sealed class HrefsTests
     {
         Hrefs.IsDeadLetterTab(path).ShouldBe(deadLetter);
     }
+
+    [Theory]
+    [InlineData("queues/orders", false)]
+    [InlineData("queues/orders?message=7", false)]
+    [InlineData("queues/orders/dead-letter", true)]
+    [InlineData("queues/orders/dead-letter?message=7#x", true)]
+    [InlineData("topics", null)]
+    [InlineData("queues", null)]
+    [InlineData("", null)]
+    [InlineData("queues/invoices", null)]
+    [InlineData("queues/invoices/dead-letter", null)]
+    [InlineData("topics/orders/subscriptions/dead-letter", null)]
+    public void TabOf_names_the_tab_only_for_the_entity_s_own_addresses(string path, bool? deadLetter)
+    {
+        Hrefs.TabOf(path, EntityAddress.ForQueue("orders")).ShouldBe(deadLetter);
+    }
+
+    [Theory]
+    [InlineData("topics/events/subscriptions/all%2Fdead-letter", false)]
+    [InlineData("topics/events/subscriptions/all%2fdead-letter/dead-letter", true)]
+    [InlineData("topics/events/subscriptions/all", null)]
+    [InlineData("queues/events/dead-letter", null)]
+    public void TabOf_compares_unescaped_names(string path, bool? deadLetter)
+    {
+        Hrefs.TabOf(path, EntityAddress.ForSubscription("events", "all/dead-letter")).ShouldBe(deadLetter);
+    }
 }

@@ -130,7 +130,7 @@
         {
             await Messages.SendAsync(Target, message, CancellationToken.None);
             await OnSent.InvokeAsync(message.ScheduledEnqueueTime is { } scheduled
-                ? $"Message scheduled on {Target} for {TimeText.Format(scheduled, Settings).Shown}."
+                ? $"Message scheduled on {Target} for {ScheduledText(scheduled)}."
                 : $"Message sent to {Target}.");
         }
         catch (WriteRefusedException refused)
@@ -146,6 +146,20 @@
         {
             _sending = false;
         }
+    }
+
+    /// <summary>
+    /// The time is typed in UTC, so the confirmation always names its form: UTC, or local time with UTC beside it.
+    /// </summary>
+    private string ScheduledText(DateTimeOffset scheduled)
+    {
+        string utc = TimeText.Format(scheduled, TimeDisplay.Utc, null).Shown;
+        if (Settings.Time == TimeDisplay.Utc || Settings.Zone is null)
+        {
+            return utc;
+        }
+
+        return $"{TimeText.Format(scheduled, TimeDisplay.Local, Settings.Zone).Shown} local time ({utc})";
     }
 
     private OutgoingMessage Build()

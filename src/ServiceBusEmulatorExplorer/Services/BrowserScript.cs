@@ -1,0 +1,73 @@
+using Microsoft.JSInterop;
+
+namespace ServiceBusEmulatorExplorer.Services;
+
+/// <summary>
+/// The only owner of the explorer's script module: local storage, the browser's time zone and the clipboard.
+/// Every call fails soft and returns its fallback when the browser cannot run it.
+/// </summary>
+public sealed class BrowserScript(IJSRuntime js, ILogger<BrowserScript> logger) : IAsyncDisposable
+{
+    public const string ModulePath = "./explorer.js";
+
+    private IJSObjectReference? _module;
+
+    /// <summary>
+    /// A stored setting under the explorer's prefix; null when absent or unreadable.
+    /// </summary>
+    public Task<string?> ReadAsync(string name)
+    {
+        return CallAsync<string?>("read", null, name);
+    }
+
+    public Task<bool> WriteAsync(string name, string value)
+    {
+        return CallAsync("write", false, name, value);
+    }
+
+    /// <summary>
+    /// The browser's zone name and current offset; null when the browser could not tell it.
+    /// </summary>
+    public Task<BrowserTimeZone?> TimeZoneAsync()
+    {
+        return CallAsync<BrowserTimeZone?>("timeZone", null);
+    }
+
+    /// <summary>
+    /// Puts text on the clipboard; false when the browser refuses (it needs localhost or HTTPS).
+    /// </summary>
+    public Task<bool> CopyTextAsync(string text)
+    {
+        return CallAsync("copyText", false, text);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    private async Task<T> CallAsync<T>(string function, T fallback, params object?[] arguments)
+    {
+        try
+        {
+            _module ??= await js.InvokeAsync<IJSObjectReference>("import", ModulePath);
+            return await _module.InvokeAsync<T>(function, arguments);
+        }
+        catch (Exception exception) when (exception is JSException or JSDisconnectedException
+                                              or InvalidOperationException or TaskCanceledException)
+        {
+            // A script error may quote its arguments (stored values, a message body), so only its type is logged.
+            logger.LogDebug("Script call {Function} failed with {ErrorType}", function, exception.GetType().Name);
+            return fallback;
+        }
+    }
+}

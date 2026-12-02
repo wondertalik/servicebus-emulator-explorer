@@ -219,7 +219,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        DeadLetterTab = Hrefs.IsDeadLetterTab(Navigation.ToBaseRelativePath(Navigation.Uri));
+        DeadLetterTab = AddressTab() ?? DeadLetterTab;
 
         // Blazor reuses this page when only the entity in the route changes: forget the previous one.
         if (Entity == _shownEntity)
@@ -492,8 +492,9 @@
     /// </summary>
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
     {
-        bool deadLetter = Hrefs.IsDeadLetterTab(Navigation.ToBaseRelativePath(args.Location));
-        if (deadLetter != DeadLetterTab)
+        // An address that is not this entity's means the page is being left: keep the tab as it is.
+        if (Hrefs.TabOf(Navigation.ToBaseRelativePath(args.Location), Entity) is { } deadLetter &&
+            deadLetter != DeadLetterTab)
         {
             DeadLetterTab = deadLetter;
             InvokeAsync(StateHasChanged);
@@ -505,14 +506,23 @@
     /// </summary>
     private void SwitchTab(string? tabId)
     {
+        // While the page is torn down the tabs report changes; the address has moved on, so they are ignored.
         bool deadLetter = tabId == "tab-dead-letter";
-        if (deadLetter == DeadLetterTab)
+        if (deadLetter == DeadLetterTab || AddressTab() is null)
         {
             return;
         }
 
         DeadLetterTab = deadLetter;
         Navigation.NavigateTo(Hrefs.Explorer(Entity, deadLetter));
+    }
+
+    /// <summary>
+    /// The tab the current address names on this entity; null once the address belongs to another page.
+    /// </summary>
+    private bool? AddressTab()
+    {
+        return Hrefs.TabOf(Navigation.ToBaseRelativePath(Navigation.Uri), Entity);
     }
 
     public void Dispose()
@@ -565,7 +575,7 @@
     private void Select(SubQueueKind subQueue, MessageSummary message)
     {
         // The grids of both tabs are rendered, but only the shown tab's grid can be clicked.
-        if (subQueue == SubQueueKind.DeadLetter == DeadLetterTab)
+        if (subQueue == SubQueueKind.DeadLetter == DeadLetterTab && AddressTab() is not null)
         {
             Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("message", message.SequenceNumber), replace: true);
         }
@@ -573,6 +583,11 @@
 
     private void CloseDetail()
     {
+        if (AddressTab() is null)
+        {
+            return;
+        }
+
         Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("message", (string?)null), replace: true);
     }
 

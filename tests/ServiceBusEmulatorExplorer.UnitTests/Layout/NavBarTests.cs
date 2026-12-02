@@ -2,6 +2,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
+using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using ServiceBusEmulatorExplorer.Components.Layout;
@@ -163,11 +164,26 @@ public sealed class NavBarTests : ExplorerComponentTest
 
         // The drawer's task ends only when it closes, so the click is not awaited.
         _ = bar.InvokeAsync(() => bar.FindComponents<FluentButton>()
-            .Single(button => button.Markup.Contains("Settings")).Instance.OnClick.InvokeAsync());
+            .Single(button => button.Instance.Class == "settings-button").Instance.OnClick.InvokeAsync());
 
         providers.WaitForAssertion(() => providers.FindComponents<SettingsPanel>().Count.ShouldBe(1));
         providers.Find("fluent-drawer").GetAttribute("type").ShouldBe("modal");
         providers.Find("fluent-drawer").GetAttribute("position").ShouldBe("end");
+    }
+
+    [Fact]
+    public void The_settings_button_is_a_gear_icon_named_settings_and_home_stays_text()
+    {
+        IRenderedComponent<NavBar> bar = Render<NavBar>();
+
+        IRenderedComponent<FluentButton> settings = bar.FindComponents<FluentButton>()
+            .Single(button => button.Instance.Class == "settings-button");
+        settings.Instance.IconOnly.ShouldBeTrue();
+        settings.Instance.IconStart.ShouldBeOfType<Icons.Regular.Size20.Settings>();
+        settings.Instance.Title.ShouldBe("Settings");
+        settings.Find("fluent-button").GetAttribute("aria-label").ShouldBe("Settings");
+        settings.Find("fluent-button").TextContent.Trim().ShouldBeEmpty();
+        bar.Find("a.nav-home").TextContent.Trim().ShouldBe("Home");
     }
 
     [Fact]

@@ -16,7 +16,7 @@ public sealed class SettingsPanelTests : ExplorerComponentTest
     public SettingsPanelTests()
     {
         Services.AddSingleton(_themes);
-        _module = JSInterop.SetupModule(UiSettings.ModulePath);
+        _module = JSInterop.SetupModule(BrowserScript.ModulePath);
         _module.Setup<bool>("write", _ => true).SetResult(true);
     }
 
@@ -59,7 +59,7 @@ public sealed class SettingsPanelTests : ExplorerComponentTest
         _module.Setup<string?>("read", _ => true).SetResult(null);
         IRenderedComponent<SettingsPanel> panel = RenderPanel();
 
-        await panel.InvokeAsync(() => panel.Find($"input[name='theme'][value='{choice}']").Change(true));
+        await ChooseAsync(panel, Enum.Parse<ThemeChoice>(choice));
 
         await _themes.Received(1).SetThemeAsync(mode);
         _module.VerifyInvoke("write").Arguments.ShouldBe(["theme", stored]);
@@ -76,10 +76,23 @@ public sealed class SettingsPanelTests : ExplorerComponentTest
 
         panel.WaitForAssertion(() =>
         {
-            Checked(panel, "time").ShouldBe("Local");
-            panel.Find("input[name='time'][value='Local']").ParentElement!.TextContent.Trim()
-                .ShouldBe("Local (Europe/Berlin)");
+            Group<TimeDisplay>(panel).Instance.Value.ShouldBe(TimeDisplay.Local);
+            Labels<TimeDisplay>(panel).ShouldBe(["Local (Europe/Berlin)", "UTC"]);
+            Group<TimeDisplay>(panel).Markup.ShouldContain("Local (Europe/Berlin)");
         });
+    }
+
+    [Fact]
+    public void The_zone_shows_when_the_browser_answers_after_the_panel_opened()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        JSRuntimeInvocationHandler<BrowserTimeZone?> zone = _module.Setup<BrowserTimeZone?>("timeZone");
+
+        IRenderedComponent<SettingsPanel> panel = RenderPanel();
+        zone.SetResult(new BrowserTimeZone("Europe/Berlin", 60));
+
+        panel.WaitForAssertion(() =>
+            Group<TimeDisplay>(panel).Markup.ShouldContain("Local (Europe/Berlin)"));
     }
 
     [Fact]
@@ -88,10 +101,10 @@ public sealed class SettingsPanelTests : ExplorerComponentTest
         _module.Setup<string?>("read", _ => true).SetResult(null);
         IRenderedComponent<SettingsPanel> panel = RenderPanel();
 
-        await panel.InvokeAsync(() => panel.Find("input[name='time'][value='Utc']").Change(true));
+        await ChooseAsync(panel, TimeDisplay.Utc);
 
         _module.VerifyInvoke("write").Arguments.ShouldBe(["time", "utc"]);
-        Checked(panel, "time").ShouldBe("Utc");
+        Group<TimeDisplay>(panel).Instance.Value.ShouldBe(TimeDisplay.Utc);
     }
 
     [Fact]
@@ -99,14 +112,27 @@ public sealed class SettingsPanelTests : ExplorerComponentTest
     {
         _module.Setup<string?>("read", _ => true).SetResult(null);
         IRenderedComponent<SettingsPanel> panel = RenderPanel();
-        panel.WaitForAssertion(() => Checked(panel, "page-size").ShouldBe("25"));
-        panel.FindAll("input[name='page-size']").Select(input => input.GetAttribute("value"))
-            .ShouldBe(["10", "25", "50", "100"]);
+        panel.WaitForAssertion(() => Group<int>(panel).Instance.Value.ShouldBe(25));
+        Labels<int>(panel).ShouldBe(["10", "25", "50", "100"]);
 
-        await panel.InvokeAsync(() => panel.Find("input[name='page-size'][value='100']").Change(true));
+        await ChooseAsync(panel, 100);
 
         _module.VerifyInvoke("write").Arguments.ShouldBe(["page-size", "100"]);
-        Checked(panel, "page-size").ShouldBe("100");
+        Group<int>(panel).Instance.Value.ShouldBe(100);
+    }
+
+    [Fact]
+    public void Each_setting_is_a_fluent_radio_group_with_a_small_label()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+
+        IRenderedComponent<SettingsPanel> panel = RenderPanel();
+
+        Group<ThemeChoice>(panel).Instance.Label.ShouldBe("Theme");
+        Labels<ThemeChoice>(panel).ShouldBe(["System", "Light", "Dark"]);
+        Group<TimeDisplay>(panel).Instance.Label.ShouldBe("Time");
+        Group<int>(panel).Instance.Label.ShouldBe("Default page size");
+        panel.FindAll("input[type='radio'], legend").ShouldBeEmpty();
     }
 
     [Fact]
@@ -146,14 +172,25 @@ public sealed class SettingsPanelTests : ExplorerComponentTest
         return _providers.FindComponent<SettingsPanel>();
     }
 
-    private static string? CheckedTheme(IRenderedComponent<SettingsPanel> panel)
+    private static string CheckedTheme(IRenderedComponent<SettingsPanel> panel)
     {
-        return Checked(panel, "theme");
+        return Group<ThemeChoice>(panel).Instance.Value.ToString();
     }
 
-    private static string? Checked(IRenderedComponent<SettingsPanel> panel, string setting)
+    private static IRenderedComponent<FluentRadioGroup<T>> Group<T>(IRenderedComponent<SettingsPanel> panel)
     {
-        return panel.FindAll($"input[name='{setting}']").SingleOrDefault(input => input.HasAttribute("checked"))
-            ?.GetAttribute("value");
+        return panel.FindComponent<FluentRadioGroup<T>>();
+    }
+
+    private static string?[] Labels<T>(IRenderedComponent<SettingsPanel> panel)
+    {
+        FluentRadioGroup<T> group = Group<T>(panel).Instance;
+        return group.Items!.Select(item => group.RadioLabel!(item!)).ToArray();
+    }
+
+    private static Task ChooseAsync<T>(IRenderedComponent<SettingsPanel> panel, T value)
+    {
+        IRenderedComponent<FluentRadioGroup<T>> group = Group<T>(panel);
+        return panel.InvokeAsync(() => group.Instance.ValueChanged.InvokeAsync(value));
     }
 }

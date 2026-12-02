@@ -13,7 +13,7 @@ public sealed class UiSettingsTests
 
     public UiSettingsTests()
     {
-        _module = _interop.SetupModule(UiSettings.ModulePath);
+        _module = _interop.SetupModule(BrowserScript.ModulePath);
         _module.Setup<bool>("write", _ => true).SetResult(true);
         _module.Setup<BrowserTimeZone?>("timeZone").SetResult(null);
     }
@@ -133,7 +133,7 @@ public sealed class UiSettingsTests
     public async Task Loading_twice_reads_once()
     {
         _module.Setup<string?>("read", _ => true).SetResult(null);
-        UiSettings settings = new(_interop.JSRuntime, NullLogger<UiSettings>.Instance);
+        UiSettings settings = new(new BrowserScript(_interop.JSRuntime, NullLogger<BrowserScript>.Instance));
 
         await settings.LoadAsync();
         await settings.LoadAsync();
@@ -143,7 +143,7 @@ public sealed class UiSettingsTests
 
     private async Task<UiSettings> LoadAsync()
     {
-        UiSettings settings = new(_interop.JSRuntime, NullLogger<UiSettings>.Instance);
+        UiSettings settings = new(new BrowserScript(_interop.JSRuntime, NullLogger<BrowserScript>.Instance));
         await settings.LoadAsync();
         return settings;
     }
