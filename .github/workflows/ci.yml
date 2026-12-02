@@ -108,6 +108,21 @@ jobs:
           curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors \
             "http://localhost:${EXPLORER_HOST_PORT}/health/ready"
 
+      - name: MCP endpoint is off by default
+        run: scripts/check-mcp-endpoint.sh off
+
+      - name: Turn the MCP endpoint on with a token for this run
+        run: |
+          token="$(openssl rand -hex 32)"
+          echo "::add-mask::$token"
+          echo "EXPLORER_MCP_TOKEN=$token" >> "$GITHUB_ENV"
+          echo "EXPLORER_MCP_ENABLED=true" >> "$GITHUB_ENV"
+
+      - name: MCP endpoint answers, and refuses without the token or from a foreign host or origin
+        run: |
+          docker compose up --detach --wait --wait-timeout 120 explorer
+          scripts/check-mcp-endpoint.sh on
+
       - name: Collect container logs
         if: failure()
         run: |
