@@ -622,7 +622,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Depends: 44. Size: S.
   - Commit: `feat: default page size setting`
 
-- [ ] **Task 47: Copy the message body**
+- [x] **Task 47: Copy the message body**
   - Acceptance:
     - A Copy button next to the body copies the whole body, also when the display is truncated: pretty-printed JSON, text, or base64 of the bytes for a body that is not valid UTF-8 (the button then reads "Copy as base64"). An empty body has no button.
     - "Copied" shows for about two seconds; when the browser refuses, "Copy is not available on this address" shows and nothing else happens.

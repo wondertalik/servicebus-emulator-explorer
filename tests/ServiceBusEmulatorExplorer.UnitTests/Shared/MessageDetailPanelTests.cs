@@ -1,6 +1,9 @@
+using System.Collections.Concurrent;
 using Bogus;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
 using Microsoft.FluentUI.AspNetCore.Components;
 using NSubstitute;
 using ServiceBusEmulatorExplorer.Components.Shared;
@@ -158,6 +161,176 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
         });
     }
 
+    [Fact]
+    public async Task Copy_of_a_json_body_copies_the_pretty_printed_json()
+    {
+        BunitJSModuleInterop module = CopyModule(true);
+        DetailReturns(Detail(BinaryData.FromString("""{"id":1,"name":"widget"}""")));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+
+        await ClickCopyAsync(panel, "Copy");
+
+        CopiedText(module).ShouldBe("{\n  \"id\": 1,\n  \"name\": \"widget\"\n}");
+        panel.WaitForAssertion(() => panel.Find(".copy-status").TextContent.ShouldBe("Copied"));
+    }
+
+    [Fact]
+    public async Task Copy_of_a_text_body_copies_the_text()
+    {
+        BunitJSModuleInterop module = CopyModule(true);
+        DetailReturns(Detail(BinaryData.FromString("plain text, not json")));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+
+        await ClickCopyAsync(panel, "Copy");
+
+        CopiedText(module).ShouldBe("plain text, not json");
+    }
+
+    [Fact]
+    public async Task Copy_of_a_body_that_is_not_utf8_copies_base64_of_the_bytes()
+    {
+        BunitJSModuleInterop module = CopyModule(true);
+        byte[] bytes = [0xff, 0xfe, 0x00, 0x41, 0xc3];
+        DetailReturns(Detail(BinaryData.FromBytes(bytes)));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+
+        await ClickCopyAsync(panel, "Copy as base64");
+
+        CopiedText(module).ShouldBe(Convert.ToBase64String(bytes));
+    }
+
+    [Fact]
+    public async Task Copy_of_a_truncated_body_copies_the_whole_body()
+    {
+        BunitJSModuleInterop module = CopyModule(true);
+        string body = string.Concat(Enumerable.Range(0, 4000).Select(_ => _faker.Lorem.Word() + " "))
+            .PadRight(100 * 1024, 'x');
+        DetailReturns(Detail(BinaryData.FromString(body)));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+        panel.WaitForAssertion(() =>
+            panel.Find("pre.message-body").TextContent.Length.ShouldBe(BodyFormatter.DisplayLimit));
+
+        await ClickCopyAsync(panel, "Copy");
+
+        CopiedText(module).ShouldBe(body);
+    }
+
+    [Fact]
+    public async Task Copy_of_a_256_kb_body_passes_the_whole_body_to_the_browser()
+    {
+        BunitJSModuleInterop module = CopyModule(true);
+        string body = new('a', 256 * 1024);
+        DetailReturns(Detail(BinaryData.FromString(body)));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+
+        await ClickCopyAsync(panel, "Copy");
+
+        CopiedText(module).Length.ShouldBe(256 * 1024);
+        panel.WaitForAssertion(() => panel.Find(".copy-status").TextContent.ShouldBe("Copied"));
+    }
+
+    [Fact]
+    public void Copy_is_not_offered_for_an_empty_body()
+    {
+        CopyModule(true);
+        DetailReturns(Detail(BinaryData.FromBytes([])));
+
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+
+        panel.WaitForAssertion(() =>
+        {
+            panel.Markup.ShouldContain("Empty body.");
+            panel.FindAll(".copy-button").ShouldBeEmpty();
+        });
+    }
+
+    [Fact]
+    public async Task Copy_refused_by_the_browser_says_it_is_not_available_and_nothing_else()
+    {
+        CopyModule(false);
+        DetailReturns(Detail(BinaryData.FromString("refused body")));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+
+        await ClickCopyAsync(panel, "Copy");
+
+        panel.WaitForAssertion(() =>
+            panel.Find(".copy-status").TextContent.ShouldBe("Copy is not available on this address"));
+        panel.FindAll("fluent-message-bar").ShouldBeEmpty();
+        panel.Find("pre.message-body").TextContent.ShouldBe("refused body");
+    }
+
+    [Fact]
+    public async Task Copy_that_throws_in_the_browser_says_it_is_not_available()
+    {
+        BunitJSModuleInterop module = CopyModule(true);
+        module.Setup<bool>("copyText", _ => true).SetException(new JSException("denied"));
+        DetailReturns(Detail(BinaryData.FromString("thrown body")));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+
+        await ClickCopyAsync(panel, "Copy");
+
+        panel.WaitForAssertion(() =>
+            panel.Find(".copy-status").TextContent.ShouldBe("Copy is not available on this address"));
+    }
+
+    [Fact]
+    public async Task Copied_goes_away_after_about_two_seconds()
+    {
+        CopyModule(true);
+        DetailReturns(Detail(BinaryData.FromString("short")));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+
+        await ClickCopyAsync(panel, "Copy");
+
+        panel.WaitForAssertion(() => panel.Find(".copy-status").TextContent.ShouldBe("Copied"));
+        panel.WaitForAssertion(() => panel.Find(".copy-status").TextContent.ShouldBeEmpty(),
+            TimeSpan.FromSeconds(4));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Copy_writes_no_body_text_into_any_log_line_at_trace_level(bool accepted)
+    {
+        CaptureProvider capture = new();
+        Services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Trace).AddProvider(capture));
+        BunitJSModuleInterop module = CopyModule(accepted);
+        if (!accepted)
+        {
+            module.Setup<bool>("copyText", _ => true).SetException(new JSException("body-marker-7f3a"));
+        }
+
+        DetailReturns(Detail(BinaryData.FromString("""{"secret":"body-marker-7f3a"}""")));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+
+        await ClickCopyAsync(panel, "Copy");
+
+        panel.WaitForAssertion(() => panel.Find(".copy-status").TextContent.ShouldNotBeEmpty());
+        capture.Entries.ShouldNotBeEmpty();
+        capture.Entries.ShouldAllBe(entry => !entry.Contains("body-marker-7f3a"));
+    }
+
+    private BunitJSModuleInterop CopyModule(bool accepted)
+    {
+        BunitJSModuleInterop module = JSInterop.SetupModule(UiSettings.ModulePath);
+        module.Mode = JSRuntimeMode.Loose;
+        module.Setup<bool>("copyText", _ => true).SetResult(accepted);
+        return module;
+    }
+
+    private static async Task ClickCopyAsync(IRenderedComponent<MessageDetailPanel> panel, string label)
+    {
+        panel.WaitForAssertion(() => panel.Find(".copy-button").TextContent.Trim().ShouldBe(label));
+        IRenderedComponent<FluentButton> copy = panel.FindComponents<FluentButton>()
+            .Single(button => button.Instance.Class == "copy-button");
+        await panel.InvokeAsync(() => copy.Instance.OnClick.InvokeAsync());
+    }
+
+    private static string CopiedText(BunitJSModuleInterop module)
+    {
+        return (string) module.VerifyInvoke("copyText").Arguments[0]!;
+    }
+
     private static string? Hover(IRenderedComponent<MessageDetailPanel> panel, string property)
     {
         return panel.FindAll("dl.properties dt").Single(term => term.TextContent.Trim() == property)
@@ -213,5 +386,39 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
             DeadLetterErrorDescription = null,
             DeadLetterSource = null
         };
+    }
+
+    private sealed class CaptureProvider : ILoggerProvider
+    {
+        public ConcurrentQueue<string> Entries { get; } = new();
+
+        public ILogger CreateLogger(string categoryName)
+        {
+            return new CaptureLogger(Entries);
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class CaptureLogger(ConcurrentQueue<string> entries) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull
+        {
+            return null;
+        }
+
+        public bool IsEnabled(LogLevel logLevel)
+        {
+            return true;
+        }
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            entries.Enqueue(formatter(state, exception) + " " + exception);
+        }
     }
 }

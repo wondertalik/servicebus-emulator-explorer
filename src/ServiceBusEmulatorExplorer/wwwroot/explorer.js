@@ -1,4 +1,4 @@
-// Browser-only helpers for the explorer: settings in local storage. Every function fails soft.
+// Browser-only helpers for the explorer: settings in local storage and the clipboard. Every function fails soft.
 
 const prefix = "explorer.";
 
@@ -27,4 +27,14 @@ export function timeZone() {
     } catch {
     }
     return {name, offsetMinutes: -new Date().getTimezoneOffset()};
+}
+
+// Puts text on the clipboard; false when the browser refuses (it needs localhost or HTTPS).
+export async function copyText(text) {
+    try {
+        await navigator.clipboard.writeText(text);
+        return true;
+    } catch {
+        return false;
+    }
 }
