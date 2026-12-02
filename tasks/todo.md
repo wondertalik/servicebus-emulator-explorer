@@ -641,7 +641,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
 
 ### Phase 9d: Documentation
 
-- [ ] **Task 48: README, screenshots and spec structure**
+- [x] **Task 48: README, screenshots and spec structure**
   - Acceptance:
     - README "What you see" describes the bar, the URLs, count links, settings and copy; the screenshots are retaken (light theme, 1440x900, sample entities and invented data only).
     - `tasks/spec.md`: the Project Structure tree and the Layout, F1 and F3 sections say what phase 9 changed, in one line each with a pointer to the phase 9 section.

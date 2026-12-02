@@ -92,9 +92,11 @@ The image's Docker `HEALTHCHECK` runs `dotnet ServiceBusEmulatorExplorer.dll --h
 
 ![Queue explorer for the orders queue: the active messages in a grid, with the detail panel open on a JSON order message showing its properties and pretty-printed body](docs/images/queue-message-detail.png)
 
-- **Queues and topics**: every entity of the namespace, with counts that refresh on their own.
-- **Queue or subscription explorer**: tabs for active and dead-letter messages, a detail panel with system properties, application properties and the body, and the entity's settings.
+- **Navigation bar**: Home, Queues and Topics with their counts, the connection state, and Settings. Every page has its own address, so Back, Forward, reload and a shared link work.
+- **Queues and Topics**: every queue or topic of the namespace, with counts that refresh on their own. A filter (kept in the address), Refresh and auto-refresh sit in one row. A count links to the messages it counts: a dead-letter count opens the Dead-letter tab.
+- **Queue or subscription explorer**: tabs for active and dead-letter messages, a detail panel with system properties, application properties and the body, and the entity's settings. The tab and the open message are part of the address, for example `queues/orders/dead-letter?message=12`. A Copy button copies the whole body (as base64 when it is not text); the browser allows this on `localhost` and over HTTPS.
 - **Topic page**: its subscriptions with their counts, and the rules of each subscription.
+- **Settings**: theme (system, light or dark), times in the browser's time zone or in UTC (the other form shows on hover), and the default page size. They are kept in the browser.
 
 ![Dead-letter tab of the orders queue: dead-lettered messages selected for re-send, and the detail panel showing the dead-letter reason and description](docs/images/dead-letter-reason.png)
 

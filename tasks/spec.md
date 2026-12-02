@@ -115,10 +115,12 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
 ## Features and Acceptance Criteria
 
 ### Layout
+- Phase 9 replaced the header with a navigation bar (Home, Queues, Topics with counts, connection badge, Settings); see "Phase 9" below.
 - A header with the product name, which links to `/`, and the connection badge. No sidebar; the content uses the full width.
 - In every grid the name column takes the remaining width and wraps a long name; numeric columns have fixed widths. The full name is also in the cell's title.
 
 ### F1 Queues and topics page (`/`)
+- Phase 9 split this page into Queues (`/`, `/queues`) and Topics (`/topics`) with one toolbar row and counts that link to the messages; see "Phase 9" below.
 - Heading and page title "Queues and topics"; the emulator's namespace name (admin API) as small secondary text below it, left out when it cannot be read. Breadcrumbs on the other pages link back as "Queues and topics".
 - Tabs: Queues, Topics. Tab counts shown.
 - Queues grid: name, status, total, active, dead-letter, scheduled, max size (MB), requires session.
@@ -138,6 +140,7 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
 - Clicking a subscription opens the Explorer.
 
 ### F3 Explorer (`/queues/{queue}`, `/topics/{topic}/subscriptions/{subscription}`)
+- Phase 9 gave the Dead-letter tab its own address (`.../dead-letter`), put the open message in the query (`?message=`), and added time and page-size settings and a Copy button for the body; see "Phase 9" below.
 - Tabs: Messages (count), Dead-letter (count).
 - Peek from start, Peek next, Peek from sequence number. Page size selectable (10, 25, 50, 100; default 25).
 - Grid: sequence number, message ID, enqueued time (local and UTC on hover), delivery count, state, body size, subject.
@@ -280,13 +283,14 @@ servicebus-emulator-explorer/
 │       ├── appsettings.json               # Every setting with its default; the only appsettings file
 │       ├── Configuration/                 # Options records, validation, connection string builder
 │       ├── Health/                        # Health checks, JSON writer, self-probe
-│       ├── Services/                      # Admin (entities, counts) and messaging (peek, send, re-send, purge)
+│       ├── Services/                      # Admin (entities, counts) and messaging (peek, send, re-send, purge); UI state: shared entity counts, browser settings, time text
 │       ├── Models/                        # View models (records)
 │       ├── Components/
-│       │   ├── Layout/                    # Main layout (header with title link and connection badge)
-│       │   ├── Pages/                     # Namespace, Topic, Explorer
-│       │   └── Shared/                    # Message grid, detail panel, send dialog, confirm dialog
-│       └── wwwroot/
+│       │   ├── Hrefs.cs                   # Every app URL, entity names escaped as one segment
+│       │   ├── Layout/                    # Main layout, navigation bar, settings panel
+│       │   ├── Pages/                     # Queues, Topics, Topic, Explorer
+│       │   └── Shared/                    # Message grid, detail panel, send dialog, confirm dialog, list toolbar, count link
+│       └── wwwroot/                       # app.css, explorer.js (local storage, time zone, clipboard)
 ├── tests/
 │   ├── ServiceBusEmulatorExplorer.UnitTests/         # Options, builders, mappers, health JSON, bUnit components
 │   └── ServiceBusEmulatorExplorer.IntegrationTests/  # Testcontainers emulator, WebApplicationFactory
@@ -764,7 +768,7 @@ Answered since the first draft:
 
 ## Phase 9: Navigation, links and settings (release 1.2.0)
 
-Status: specified, not planned or built. It gets its own plan and tasks after this section is approved.
+Status: built in tasks 38 to 48 of `tasks/plan.md` (outcomes and open browser checks recorded there); not yet released.
 
 ### Objective
 
