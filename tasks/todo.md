@@ -492,10 +492,10 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
 
 - [x] **Task 37: Container job exercises the endpoint**
   - Acceptance:
-    - The `container` job in `ci.yml` starts the stack with the endpoint on and a generated, masked token, and checks: `tools/list` with the token lists five tools; without the token 401; with a foreign `Host` 403. The job name is unchanged.
+    - The `container` job in `build-and-test.yml` starts the stack with the endpoint on and a generated, masked token, and checks: `tools/list` with the token lists five tools; without the token 401; with a foreign `Host` 403. The job name is unchanged.
     - The step uses `curl` only; nothing from the pull request is interpolated into a script.
   - Verify: the same commands locally against the stack from a fresh clone under its own compose project name; workflow checker and `actionlint` if installed.
-  - Files: `.github/workflows/ci.yml`, `docs/mcp-server.md` (if the curl example is reused), `tasks/spec.md` (Testing Strategy row)
+  - Files: `.github/workflows/build-and-test.yml`, `docs/mcp-server.md` (if the curl example is reused), `tasks/spec.md` (Testing Strategy row)
   - Depends: 36. Size: S.
   - Commit: `ci: check the mcp endpoint in the container job`
 
