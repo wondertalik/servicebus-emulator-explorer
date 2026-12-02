@@ -295,7 +295,7 @@ servicebus-emulator-explorer/
 ├── .codex/config.toml                     # Sandbox deny profile
 ├── .github/
 │   ├── hooks/deny-secrets.json            # Copilot preToolUse hook
-│   ├── workflows/ci.yml                   # Format check, build, unit + integration tests, container health job
+│   ├── workflows/build-and-test.yml       # Format check, build, unit + integration tests, container health job
 │   ├── workflows/release-please.yml       # Release PR, tag, then image build + push to GHCR
 │   ├── workflows/agent-config-check.yml
 │   ├── workflows/config-secret-guard.yml
@@ -411,7 +411,7 @@ Conventions:
 
 ## Maintainer Setup (manual, on GitHub)
 
-These cannot be done from the repository and are needed once. Workflows: `ci.yml` (jobs `build-test`, `container`), `agent-config-check.yml` (job `agent-config-check`), `config-secret-guard.yml` (job `config-secret-guard`), `release-please.yml` (jobs `release-please`, `image`, `image-dry-run`), and `.github/dependabot.yml`.
+These cannot be done from the repository and are needed once. Workflows: `build-and-test.yml` (jobs `build-test`, `container`), `agent-config-check.yml` (job `agent-config-check`), `config-secret-guard.yml` (job `config-secret-guard`), `release-please.yml` (jobs `release-please`, `image`, `image-dry-run`), and `.github/dependabot.yml`.
 
 1. **Create the repository** `wondertalik/servicebus-emulator-explorer` (public) and push `main`.
 2. **Workflow permissions**: Settings → Actions → General → Workflow permissions:
