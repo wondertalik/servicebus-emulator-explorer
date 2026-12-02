@@ -421,7 +421,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
 #### Checkpoint H: read-only MCP server
 - [x] MCP tests green from a fresh clone; inspection clean; endpoint off equals the state before phase 8 (except that every method on `/mcp` now answers 404)
 - [x] R14, R16, R17, R19, R20 and R21 recorded in `plan.md`
-- [ ] A real agent (Claude Code) registered against the local stack lists entities and reads a dead letter's reason and body; R15 recorded
+- [x] A real agent (Claude Code) registered against the local stack lists entities and reads a dead letter's reason and body; R15 recorded
 - [ ] Maintainer review
 
 ### Phase 8b: Write tools
