@@ -15,6 +15,12 @@ public sealed class CapturingLoggerProvider : ILoggerProvider
     public IReadOnlyList<CapturedLog> Entries => [.. _entries];
 
     /// <summary>
+    /// Called for every entry on the thread that logs it, before the logging code goes on. A test uses it to act
+    /// at an exact point of the work it watches.
+    /// </summary>
+    public Action<CapturedLog>? OnEntry { get; set; }
+
+    /// <summary>
     /// Proves the capture was live at Trace while the entries were written: a test that asserts a value is absent
     /// from the log would otherwise pass with a capture that saw nothing. The SDK's categories are capped at
     /// Debug, so Trace is proven by another category and the SDK by a Debug entry.
@@ -27,20 +33,24 @@ public sealed class CapturingLoggerProvider : ILoggerProvider
             entry => entry.Category.StartsWith("ModelContextProtocol") && entry.Level == LogLevel.Debug,
             "the SDK's Debug entries must reach the provider");
         entries.ShouldContain(
-            entry => entry.Category.StartsWith("ServiceBusEmulatorExplorer.Mcp.") && entry.Level == LogLevel.Information,
+            entry => entry.Category.StartsWith("ServiceBusEmulatorExplorer.Mcp.") &&
+                     entry.Level == LogLevel.Information,
             "the tool's own log line must reach the provider");
     }
 
     public ILogger CreateLogger(string categoryName)
     {
-        return new CapturingLogger(categoryName, _entries);
+        return new CapturingLogger(categoryName, _entries, this);
     }
 
     public void Dispose()
     {
     }
 
-    private sealed class CapturingLogger(string category, ConcurrentQueue<CapturedLog> entries) : ILogger
+    private sealed class CapturingLogger(
+        string category,
+        ConcurrentQueue<CapturedLog> entries,
+        CapturingLoggerProvider owner) : ILogger
     {
         public IDisposable? BeginScope<TState>(TState state)
             where TState : notnull
@@ -56,7 +66,9 @@ public sealed class CapturingLoggerProvider : ILoggerProvider
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
             Func<TState, Exception?, string> formatter)
         {
-            entries.Enqueue(new CapturedLog(category, logLevel, formatter(state, exception), exception?.ToString()));
+            CapturedLog entry = new(category, logLevel, formatter(state, exception), exception?.ToString());
+            entries.Enqueue(entry);
+            owner.OnEntry?.Invoke(entry);
         }
     }
 }

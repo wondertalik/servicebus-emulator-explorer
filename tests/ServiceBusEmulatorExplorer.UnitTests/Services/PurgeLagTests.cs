@@ -72,7 +72,8 @@ public sealed class PurgeLagTests
         _receiver.ReceiveMessagesAsync(Arg.Any<int>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>())
             .Returns(_ => ++receives == 1
                 ? Messages(1, 100)
-                : throw new ServiceBusException("Connection lost", ServiceBusFailureReason.ServiceCommunicationProblem));
+                : throw new ServiceBusException("Connection lost",
+                    ServiceBusFailureReason.ServiceCommunicationProblem));
 
         PurgeResult result =
             await Service().PurgeAsync(EntityAddress.ForQueue("orders"), SubQueueKind.Main, cancellationToken);

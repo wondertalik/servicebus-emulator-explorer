@@ -226,6 +226,7 @@ public sealed class MessageService(
                     removed++;
                 }
 
+                logger.LogDebug("Purge of {Entity} {SubQueue}: {Removed} removed so far", entity, subQueue, removed);
                 lastProgress = DateTimeOffset.UtcNow;
             }
         }
@@ -382,6 +383,8 @@ public sealed class MessageService(
                         ResendOutcome outcome = await ResendOneAsync(receiver, sender, message, newMessageIds,
                             verifyKeptId ? entity : null);
                         outcomes[message.SequenceNumber] = outcome;
+                        logger.LogDebug("Re-send from {Entity}: message {SequenceNumber} handled, {Handled} so far",
+                            entity, message.SequenceNumber, outcomes.Count);
                         if (outcome.Status != ResendStatus.Resent)
                         {
                             // Still dead-lettered: held like the unselected ones, or it would be received again at

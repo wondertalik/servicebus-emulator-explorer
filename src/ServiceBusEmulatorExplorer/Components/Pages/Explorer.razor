@@ -294,17 +294,24 @@
 
     /// <summary>
     /// Reads whether the re-send target has duplicate detection, so the confirmation can say the copies get new
-    /// message IDs. The re-send itself reads it again and refuses when it cannot.
+    /// message IDs. The re-send itself reads it again and refuses when it cannot. The result of the previous
+    /// action stays until the re-send is confirmed, so cancelling the dialog loses nothing.
     /// </summary>
     private async Task OpenResendConfirmationAsync()
     {
+        // A second click while the first is still reading must not read again or open a second dialog.
+        if (_busy || _confirmResend)
+        {
+            return;
+        }
+
         CancellationToken cancellationToken = _entityWork.Token;
-        ClearActionResult();
+        _busy = true;
         try
         {
             _resendNewMessageIds =
                 await Entities.GetResendTargetRequiresDuplicateDetectionAsync(Entity, cancellationToken);
-            _confirmResend = true;
+            _confirmResend = !cancellationToken.IsCancellationRequested;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -314,9 +321,18 @@
             Logger.LogWarning(exception, "Reading duplicate detection of {Target} failed", SendTargetForEntity);
             string error = EmulatorErrorText
                 .Describe(exception, EmulatorSettings.Value.Host, EmulatorSettings.Value.HttpPort).Summary;
+            ClearActionResult();
             _actionInfo =
                 $"Re-send not started: the explorer could not read whether {SendTargetForEntity} has duplicate detection ({error}). With duplicate detection, a copy that keeps its message ID is dropped silently, so the explorer does not guess. Nothing was changed.";
             _actionWarning = true;
+        }
+        finally
+        {
+            // Left alone when the entity changed meanwhile: the new entity's state is not this call's to reset.
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                _busy = false;
+            }
         }
     }
 

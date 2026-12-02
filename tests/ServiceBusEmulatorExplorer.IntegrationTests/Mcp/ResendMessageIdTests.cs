@@ -135,10 +135,15 @@ public sealed class ResendMessageIdTests(EmulatorFixture fixture, ITestContextAc
         await DeadLetterSeeder.SeedAsync(fixture, Plain,
             [.. ids.Select(id => (id, """{"batch":"rmi-cancel"}"""))], CancellationToken);
         CapturingLoggerProvider capture = new();
-        await using WebApplicationFactory<Program> factory = SendMessageTests.TraceFactory(fixture, capture);
+        ClientGivesUp givesUp = new();
+        await using WebApplicationFactory<Program> factory =
+            SendMessageTests.TraceFactory(fixture, capture, configure: givesUp.AddTo);
         await using McpTestClient mcp = await McpTestClient.ConnectAsync(factory, CancellationToken);
         using CancellationTokenSource leave = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken);
-        leave.CancelAfter(TimeSpan.FromMilliseconds(300));
+        // The client gives up exactly when the first message was re-sent and 59 are left.
+        // ReSharper disable once AccessToDisposedClosure
+        givesUp.At(capture,
+            entry => entry.Message.StartsWith("Re-send from ") && entry.Message.Contains("mcp-resend"), leave);
 
         Exception gaveUp = await Should.ThrowAsync<Exception>(() => mcp.CallAsync("resend_dead_letter",
             new Dictionary<string, object?>
@@ -148,7 +153,8 @@ public sealed class ResendMessageIdTests(EmulatorFixture fixture, ITestContextAc
         (gaveUp is OperationCanceledException or HttpRequestException).ShouldBeTrue(gaveUp.ToString());
 
         int resent = await ResentBeforeCancelAsync(capture);
-        resent.ShouldBeLessThan(count);
+        givesUp.ServerSawTheAbort.ShouldBeTrue();
+        resent.ShouldBeInRange(1, count - 1);
         await using McpTestClient check = await ConnectAsync();
         HashSet<string> active =
             [.. (await PeekAsync(check, "mcp-resend", "active")).Select(m => m.MessageId).Where(ids.Contains)];

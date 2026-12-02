@@ -1,5 +1,8 @@
 using Azure.Messaging.ServiceBus;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ServiceBusEmulatorExplorer.IntegrationTests.Fixtures;
 using ServiceBusEmulatorExplorer.Models;
 using ServiceBusEmulatorExplorer.Services;
@@ -50,12 +53,27 @@ public sealed class PurgeTests(EmulatorFixture fixture, ITestContextAccessor tes
         await SendAsync("purge-cancel", "purge-cancel", 300, testCancellation);
         EntityAddress queue = EntityAddress.ForQueue("purge-cancel");
         using CancellationTokenSource cancel = CancellationTokenSource.CreateLinkedTokenSource(testCancellation);
-        cancel.CancelAfter(TimeSpan.FromMilliseconds(400));
+        // Cancelled on the purge's own thread right after the first batch of 100 is removed: never before it
+        // started, never after it finished.
+        CapturingLoggerProvider capture = new()
+        {
+            OnEntry = entry =>
+            {
+                if (entry.Message.StartsWith("Purge of ") && entry.Message.Contains("purge-cancel"))
+                {
+                    // ReSharper disable once AccessToDisposedClosure
+                    cancel.Cancel();
+                }
+            }
+        };
+        await using WebApplicationFactory<Program> factory = fixture.CreateFactory(
+            new Dictionary<string, string?> { ["Logging:LogLevel:Default"] = "Debug" },
+            builder => builder.ConfigureLogging(logging => logging.AddProvider(capture)));
+        IMessageService messages = factory.Services.GetRequiredService<IMessageService>();
 
-        PurgeResult result = await Messages.PurgeAsync(queue, SubQueueKind.Main, cancel.Token);
+        PurgeResult result = await messages.PurgeAsync(queue, SubQueueKind.Main, cancel.Token);
 
-        result.Removed.ShouldBeInRange(0, 300);
-        (result.Cancelled || result.Removed == 300).ShouldBeTrue();
+        result.ShouldBe(new PurgeResult(100, true));
         // Messages received but not completed when it stopped come back once their lock is released or expires.
         (await Messages.CountAsync(queue, testCancellation)).Active.Value.ShouldBe(300 - result.Removed);
     }

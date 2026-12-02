@@ -190,7 +190,8 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
 
         PurgeResult result = await messages.PurgeAsync(entity, kind, cancellationToken);
         logger.LogInformation("Tool purge: removed {Removed} from {Entity} {SubQueue}, complete {Complete}",
-            result.Removed, entity, ToolArguments.SubQueueName(kind), result is { Cancelled: false, Incomplete: false, Error: null });
+            result.Removed, entity, ToolArguments.SubQueueName(kind),
+            result is { Cancelled: false, Incomplete: false, Error: null });
         string? note = result switch
         {
             { Error: { } error } => $"The purge stopped on an error after removing {result.Removed} ({error}). Call " +

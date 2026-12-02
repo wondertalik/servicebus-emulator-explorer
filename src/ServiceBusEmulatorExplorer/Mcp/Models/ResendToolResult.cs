@@ -23,7 +23,7 @@ public sealed record ResendToolResult(
     /// <summary>
     /// The wire name of a mode, written out so that renaming an enum member cannot change it.
     /// </summary>
-    public static string MessageIdModeName(ServiceBusEmulatorExplorer.Models.MessageIdMode mode)
+    public static string MessageIdModeName(MessageIdMode mode)
     {
         return mode switch
         {

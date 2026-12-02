@@ -98,6 +98,8 @@ curl -s http://localhost:5400/mcp \
 
 The answer is one server-sent event whose `data:` line holds the JSON-RPC result. Leave out the `Authorization` header when no token is set.
 
+The server reports the explorer's release version as its version. A build from source between releases reports the previous release.
+
 ## Security
 
 - **No login.** Publishing the port on `127.0.0.1` keeps other machines out, but any program on your machine can reach it; that is not authentication. Set the token whenever the endpoint is on; without one the explorer logs a warning at start-up.

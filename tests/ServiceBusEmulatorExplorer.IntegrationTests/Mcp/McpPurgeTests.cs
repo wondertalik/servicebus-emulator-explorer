@@ -89,10 +89,16 @@ public sealed class McpPurgeTests(EmulatorFixture fixture, ITestContextAccessor 
         }
 
         CapturingLoggerProvider capture = new();
-        await using WebApplicationFactory<Program> factory = SendMessageTests.TraceFactory(fixture, capture);
+        ClientGivesUp givesUp = new();
+        await using WebApplicationFactory<Program> factory =
+            SendMessageTests.TraceFactory(fixture, capture, configure: givesUp.AddTo);
         await using McpTestClient mcp = await McpTestClient.ConnectAsync(factory, CancellationToken);
         using CancellationTokenSource leave = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken);
-        leave.CancelAfter(TimeSpan.FromMilliseconds(400));
+        // The client gives up exactly when the first batch of 100 is removed and 200 messages are left.
+        // ReSharper disable once AccessToDisposedClosure
+        givesUp.At(capture,
+            entry => entry.Message.StartsWith("Purge of ") && entry.Message.Contains("mcp-purge-cancel"),
+            leave);
 
         // The client gives up; over the in-process test server the abort can surface as an HTTP error instead.
         Exception gaveUp = await Should.ThrowAsync<Exception>(() => mcp.CallAsync("purge",
@@ -101,7 +107,8 @@ public sealed class McpPurgeTests(EmulatorFixture fixture, ITestContextAccessor 
 
         // The server finishes on its own: the service logs what it removed before it saw the cancellation.
         int removed = await RemovedAsync(capture);
-        removed.ShouldBeLessThan(300);
+        givesUp.ServerSawTheAbort.ShouldBeTrue();
+        removed.ShouldBeInRange(100, 299);
         // Peek also shows messages that are locked, so this is everything the purge did not remove.
         (await PeekAllAsync(mcp, "mcp-purge-cancel")).ShouldBe(300 - removed);
     }

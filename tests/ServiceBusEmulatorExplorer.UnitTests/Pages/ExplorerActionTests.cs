@@ -209,8 +209,8 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
         {
             page.Find(".action-result").TextContent.ShouldContain(
                 "Re-send stopped on an error: 1 of 2 messages re-sent to queue orders (Connection lost).");
-            page.FindComponent<Microsoft.FluentUI.AspNetCore.Components.FluentMessageBar>().Instance.Intent
-                .ShouldBe(Microsoft.FluentUI.AspNetCore.Components.MessageBarIntent.Warning);
+            page.FindComponent<FluentMessageBar>().Instance.Intent
+                .ShouldBe(MessageBarIntent.Warning);
             page.FindAll(".resend-outcomes li").Select(item => item.TextContent.Trim()).ShouldBe(
             [
                 "Message 3: re-sent",
@@ -233,8 +233,8 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
         {
             page.Find(".action-result").TextContent.ShouldContain(
                 "Purge stopped on an error after removing 40 messages from orders (Connection lost). Purge again to remove the rest.");
-            page.FindComponent<Microsoft.FluentUI.AspNetCore.Components.FluentMessageBar>().Instance.Intent
-                .ShouldBe(Microsoft.FluentUI.AspNetCore.Components.MessageBarIntent.Warning);
+            page.FindComponent<FluentMessageBar>().Instance.Intent
+                .ShouldBe(MessageBarIntent.Warning);
         });
     }
 
@@ -279,6 +279,60 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
         string dialog = page.FindComponent<ConfirmDialog>().Find(".dialog-body").TextContent;
         dialog.ShouldNotContain("duplicate detection");
         dialog.ShouldNotContain("OriginalMessageId");
+    }
+
+    [Fact]
+    public async Task Resend_button_clicked_twice_reads_the_target_once_and_opens_one_dialog()
+    {
+        TaskCompletionSource<bool> reading = new();
+        Entities.GetResendTargetRequiresDuplicateDetectionAsync(Orders, Arg.Any<CancellationToken>())
+            .Returns(reading.Task);
+        Messages.PeekAsync(Orders, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(3)]);
+        IRenderedComponent<Explorer> page = RenderOrders();
+        page.WaitForAssertion(() => page.FindAll("input.select-message").Count.ShouldBe(1));
+        await page.InvokeAsync(() => page.Find("input[aria-label='Select message 3']").Change(true));
+        IRenderedComponent<FluentButton> button = Buttons(page, "Re-send selected (1)").Single();
+
+        Task first = page.InvokeAsync(() => button.Instance.OnClick.InvokeAsync());
+        page.WaitForAssertion(() =>
+            Buttons(page, "Re-send selected (1)").Single().Instance.Disabled.ShouldBe(true));
+        Task second = page.InvokeAsync(() => button.Instance.OnClick.InvokeAsync());
+        await page.InvokeAsync(() => reading.SetResult(false));
+        await first;
+        await second;
+
+        await Entities.Received(1)
+            .GetResendTargetRequiresDuplicateDetectionAsync(Orders, Arg.Any<CancellationToken>());
+        page.WaitForAssertion(() =>
+        {
+            page.FindComponents<ConfirmDialog>().Count.ShouldBe(1);
+            Buttons(page, "Re-send selected (1)").Single().Instance.Disabled.ShouldBe(false);
+        });
+    }
+
+    [Fact]
+    public async Task Resend_confirmation_opened_and_cancelled_keeps_the_previous_result()
+    {
+        Messages.PeekAsync(Orders, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(3)]);
+        Messages.PurgeAsync(Orders, SubQueueKind.Main, Arg.Any<CancellationToken>())
+            .Returns(new PurgeResult(7, false));
+        IRenderedComponent<Explorer> page = RenderOrders();
+        await ClickAsync(page, "Purge");
+        await ClickAsync(page, "Purge", inDialog: true);
+        page.WaitForAssertion(() =>
+            page.Find(".action-result").TextContent.ShouldContain("Removed 7 messages from orders."));
+        page.WaitForAssertion(() => page.FindAll("input.select-message").Count.ShouldBe(1));
+        await page.InvokeAsync(() => page.Find("input[aria-label='Select message 3']").Change(true));
+
+        await ClickAsync(page, "Re-send selected (1)");
+        page.FindComponents<ConfirmDialog>().Count.ShouldBe(1);
+        page.Find(".action-result").TextContent.ShouldContain("Removed 7 messages from orders.");
+        await ClickAsync(page, "Cancel", inDialog: true);
+
+        page.FindComponents<ConfirmDialog>().ShouldBeEmpty();
+        page.Find(".action-result").TextContent.ShouldContain("Removed 7 messages from orders.");
     }
 
     [Fact]

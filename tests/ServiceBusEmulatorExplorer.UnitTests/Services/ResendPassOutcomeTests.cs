@@ -166,7 +166,8 @@ public sealed class ResendPassOutcomeTests
         _dead.ReceiveMessagesAsync(Arg.Any<int>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>())
             .Returns(_ => ++receives == 1
                 ? Receive(1)
-                : throw new ServiceBusException("Connection lost", ServiceBusFailureReason.ServiceCommunicationProblem));
+                : throw new ServiceBusException("Connection lost",
+                    ServiceBusFailureReason.ServiceCommunicationProblem));
 
         ResendResult result = await Service().ResendDeadLettersAsync(Orders, [3, 4, 5], CancellationToken);
 
@@ -264,7 +265,7 @@ public sealed class ResendPassOutcomeTests
     [Fact]
     public async Task Resend_goes_on_after_an_empty_receive_for_a_selected_message_behind_more_than_1000_others()
     {
-        DeadLetters([.. Enumerable.Range(1, 1500).Select(number => (long)number), 2000]);
+        DeadLetters([.. Enumerable.Range(1, 1500).Select(number => (long) number), 2000]);
         int receives = 0;
         _dead.ReceiveMessagesAsync(Arg.Any<int>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>())
             .Returns(_ => ++receives == 1 ? None : [_deadLetters[2000]]);
