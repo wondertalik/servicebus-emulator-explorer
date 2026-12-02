@@ -28,16 +28,16 @@ else
                 </TemplateColumn>
                 <PropertyColumn Title="Status" Property="@(row => row.Queue.Status)" Sortable="true"/>
                 <TemplateColumn Title="Total" SortBy="QueueSorts.Total" Align="DataGridCellAlignment.End">
-                    @Display(context.Counts?.Total)
+                    <CountLink Count="@context.Counts?.Total" Entity="@EntityAddress.ForQueue(context.Queue.Name)" What="message"/>
                 </TemplateColumn>
                 <TemplateColumn Title="Active" SortBy="QueueSorts.Active" Align="DataGridCellAlignment.End">
-                    @Display(context.Counts?.Active)
+                    <CountLink Count="@context.Counts?.Active" Entity="@EntityAddress.ForQueue(context.Queue.Name)" What="active message"/>
                 </TemplateColumn>
                 <TemplateColumn Title="Dead-letter" SortBy="QueueSorts.DeadLetter" Align="DataGridCellAlignment.End">
-                    @Display(context.Counts?.DeadLetter)
+                    <CountLink Count="@context.Counts?.DeadLetter" Entity="@EntityAddress.ForQueue(context.Queue.Name)" DeadLetter="true" What="dead letter"/>
                 </TemplateColumn>
                 <TemplateColumn Title="Scheduled" SortBy="QueueSorts.Scheduled" Align="DataGridCellAlignment.End">
-                    @Display(context.Counts?.Scheduled)
+                    <CountLink Count="@context.Counts?.Scheduled" Entity="@EntityAddress.ForQueue(context.Queue.Name)" What="scheduled message"/>
                 </TemplateColumn>
                 <PropertyColumn Title="Max size (MB)" Property="@(row => row.Queue.MaxSizeInMegabytes)" Sortable="true"
                                 Align="DataGridCellAlignment.End"/>
@@ -134,11 +134,6 @@ else
     private bool Matches(string name)
     {
         return string.IsNullOrWhiteSpace(Filter) || name.Contains(Filter.Trim(), StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string Display(MessageCount? count)
-    {
-        return count?.ToString() ?? "…";
     }
 
     private sealed record QueueRow(QueueSummary Queue, MessageCounts? Counts);

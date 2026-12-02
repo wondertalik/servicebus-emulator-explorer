@@ -38,6 +38,56 @@ public sealed class QueuesPageTests : ExplorerComponentTest
     }
 
     [Fact]
+    public void Queue_counts_link_to_the_tab_that_lists_them()
+    {
+        Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns([Orders]);
+        Messages.CountAsync(EntityAddress.ForQueue("orders"), Arg.Any<CancellationToken>())
+            .Returns(new MessageCounts(new MessageCount(3, false), new MessageCount(2, false),
+                new MessageCount(1, false)));
+
+        IRenderedComponent<Queues> page = Render<Queues>();
+
+        page.WaitForAssertion(() =>
+            page.Find("a[href='queues/orders']").Closest("tr")!.QuerySelectorAll("td a[aria-label]")
+                .Select(link => (link.GetAttribute("href"), link.GetAttribute("aria-label")))
+                .ShouldBe([
+                    ("queues/orders", "6 messages of orders"),
+                    ("queues/orders", "3 active messages of orders"),
+                    ("queues/orders/dead-letter", "1 dead letter of orders"),
+                    ("queues/orders", "2 scheduled messages of orders")
+                ]));
+    }
+
+    [Fact]
+    public void Zero_counts_on_the_queues_list_are_plain_text()
+    {
+        Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns([Orders]);
+
+        IRenderedComponent<Queues> page = Render<Queues>();
+
+        page.WaitForAssertion(() => CellTexts(page, "orders")[2].ShouldBe("0"));
+        page.Find("a[href='queues/orders']").Closest("tr")!.QuerySelectorAll("td a[aria-label]").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Sorting_by_a_count_column_still_works()
+    {
+        Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns([Orders, Invoices]);
+        Messages.CountAsync(EntityAddress.ForQueue("orders"), Arg.Any<CancellationToken>())
+            .Returns(new MessageCounts(new MessageCount(1, false), MessageCount.Zero, MessageCount.Zero));
+        Messages.CountAsync(EntityAddress.ForQueue("invoices"), Arg.Any<CancellationToken>())
+            .Returns(new MessageCounts(new MessageCount(5, false), MessageCount.Zero, MessageCount.Zero));
+        IRenderedComponent<Queues> page = Render<Queues>();
+        page.WaitForAssertion(() => CellTexts(page, "invoices")[2].ShouldBe("5"));
+
+        await page.InvokeAsync(() => page.FindAll("fluent-button[col-sort-button]")
+            .Single(button => button.TextContent.Trim() == "Total").Click());
+
+        page.WaitForAssertion(() => page.FindAll("td.name-cell a").Select(link => link.TextContent)
+            .ShouldBe(["orders", "invoices"]));
+    }
+
+    [Fact]
     public void Queues_page_has_no_tab_strip_and_does_not_read_topics()
     {
         Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns([Orders]);

@@ -1,0 +1,44 @@
+@if (Count is null)
+{
+    @("…")
+}
+else if (Count.Value == 0 && !Count.Capped)
+{
+    @Count
+}
+else
+{
+    <a href="@Hrefs.Explorer(Entity, DeadLetter)" aria-label="@AccessibleName()">@Count</a>
+}
+
+@code {
+
+    /// <summary>
+    /// The count; null while it is still being read.
+    /// </summary>
+    [Parameter]
+    public MessageCount? Count { get; set; }
+
+    [Parameter] [EditorRequired] public required EntityAddress Entity { get; set; }
+
+    /// <summary>
+    /// Links to the Dead-letter tab instead of the Messages tab.
+    /// </summary>
+    [Parameter]
+    public bool DeadLetter { get; set; }
+
+    /// <summary>
+    /// What is counted, in the singular, for the link's accessible name: "message", "dead letter".
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public required string What { get; set; }
+
+    private string AccessibleName()
+    {
+        bool one = Count is not null && Count.Value == 1 && !Count.Capped;
+        string what = one ? What : What + "s";
+        return $"{Count} {what} of {Entity}";
+    }
+
+}

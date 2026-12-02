@@ -574,7 +574,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Depends: 41. Size: S.
   - Commit: `feat: an open message can be linked`
 
-- [ ] **Task 43: Count links**
+- [x] **Task 43: Count links**
   - Acceptance:
     - Queues list: Total, Active and Scheduled link to the queue's Messages tab, Dead-letter to its Dead-letter tab. Topic page: Total and Active to the subscription's Messages tab, Dead-letter to its Dead-letter tab.
     - 0 and a count still loading are plain text; a capped count (`1000+`) is a link. Sorting by a count column still works.

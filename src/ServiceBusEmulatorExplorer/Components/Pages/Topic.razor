@@ -53,13 +53,13 @@ else
                     </TemplateColumn>
                     <PropertyColumn Title="Status" Property="@(row => row.Subscription.Status)" Sortable="true"/>
                     <TemplateColumn Title="Total" SortBy="SubscriptionSorts.Total" Align="DataGridCellAlignment.End">
-                        @Display(context.Counts?.Total)
+                        <CountLink Count="@context.Counts?.Total" Entity="@context.Subscription.Address" What="message"/>
                     </TemplateColumn>
                     <TemplateColumn Title="Active" SortBy="SubscriptionSorts.Active" Align="DataGridCellAlignment.End">
-                        @Display(context.Counts?.Active)
+                        <CountLink Count="@context.Counts?.Active" Entity="@context.Subscription.Address" What="active message"/>
                     </TemplateColumn>
                     <TemplateColumn Title="Dead-letter" SortBy="SubscriptionSorts.DeadLetter" Align="DataGridCellAlignment.End">
-                        @Display(context.Counts?.DeadLetter)
+                        <CountLink Count="@context.Counts?.DeadLetter" Entity="@context.Subscription.Address" DeadLetter="true" What="dead letter"/>
                     </TemplateColumn>
                     <PropertyColumn Title="Max delivery count" Property="@(row => row.Subscription.MaxDeliveryCount)"
                                     Sortable="true" Align="DataGridCellAlignment.End"/>
@@ -285,11 +285,6 @@ else
                 StateHasChanged();
             }
         }
-    }
-
-    private static string Display(MessageCount? count)
-    {
-        return count?.ToString() ?? "…";
     }
 
     private sealed record SubscriptionRow(SubscriptionSummary Subscription, MessageCounts? Counts);

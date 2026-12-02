@@ -132,6 +132,28 @@ public sealed class TopicPageTests : ExplorerComponentTest
     }
 
     [Fact]
+    public void Subscription_counts_link_to_the_tab_that_lists_them()
+    {
+        EntityAddress all = EntityAddress.ForSubscription("events", "all");
+        Entities.GetSubscriptionsAsync("events", Arg.Any<CancellationToken>())
+            .Returns([new SubscriptionSummary("events", "all", "Active", 3, false, [])]);
+        Messages.CountAsync(all, Arg.Any<CancellationToken>())
+            .Returns(new MessageCounts(new MessageCount(1000, true), MessageCount.Zero, new MessageCount(4, false)));
+
+        IRenderedComponent<Topic> page =
+            Render<Topic>(parameters => parameters.Add(topic => topic.TopicName, "events"));
+
+        page.WaitForAssertion(() =>
+            page.Find("a[href='topics/events/subscriptions/all']").Closest("tr")!.QuerySelectorAll("td a[aria-label]")
+                .Select(link => (link.GetAttribute("href"), link.GetAttribute("aria-label")))
+                .ShouldBe([
+                    ("topics/events/subscriptions/all", "1004+ messages of events/subscriptions/all"),
+                    ("topics/events/subscriptions/all", "1000+ active messages of events/subscriptions/all"),
+                    ("topics/events/subscriptions/all/dead-letter", "4 dead letters of events/subscriptions/all")
+                ]));
+    }
+
+    [Fact]
     public void Topic_breadcrumb_links_to_the_topics_list()
     {
         IRenderedComponent<Topic> page =
