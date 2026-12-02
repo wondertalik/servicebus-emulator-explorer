@@ -30,6 +30,17 @@
                     UTC
                 </label>
             </fieldset>
+            <fieldset class="setting">
+                <legend>Default page size</legend>
+                @foreach (int size in UiSettings.PageSizes)
+                {
+                    <label>
+                        <input type="radio" name="page-size" value="@size" checked="@(Settings.DefaultPageSize == size)"
+                               @onchange="@(() => Settings.SetDefaultPageSizeAsync(size))"/>
+                        @size
+                    </label>
+                }
+            </fieldset>
         </ChildContent>
         <ActionTemplate>
             <FluentButton Appearance="ButtonAppearance.Primary" OnClick="CloseAsync">Close</FluentButton>

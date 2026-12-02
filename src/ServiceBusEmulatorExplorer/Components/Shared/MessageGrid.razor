@@ -70,11 +70,11 @@ else
 }
 
 @code {
-    private static readonly int[] PageSizes = [10, 25, 50, 100];
+    private static readonly IReadOnlyList<int> PageSizes = UiSettings.PageSizes;
     private readonly HashSet<long> _checked = [];
     private readonly CancellationTokenSource _disposed = new();
     private IReadOnlyList<MessageSummary> _messages = [];
-    private int _pageSize = 25;
+    private int _pageSize = UiSettings.DefaultPageSizeDefault;
     private string? _fromSequence;
     private long? _next;
     private bool _loading;
@@ -140,7 +140,9 @@ else
     {
         if (firstRender)
         {
+            // The setting only decides where a new grid starts; changing either later leaves the other alone.
             await Settings.LoadAsync();
+            _pageSize = Settings.DefaultPageSize;
             await LoadAsync(null, fromStart: true);
         }
     }

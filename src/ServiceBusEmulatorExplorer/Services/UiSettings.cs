@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.JSInterop;
 
 namespace ServiceBusEmulatorExplorer.Services;
@@ -10,6 +11,13 @@ public sealed class UiSettings(IJSRuntime js, ILogger<UiSettings> logger) : IAsy
 {
     public const string ModulePath = "./explorer.js";
 
+    public const int DefaultPageSizeDefault = 25;
+
+    /// <summary>
+    /// The page sizes the explorer offers.
+    /// </summary>
+    public static readonly IReadOnlyList<int> PageSizes = [10, 25, 50, 100];
+
     private Task? _loading;
 
     private IJSObjectReference? _module;
@@ -17,6 +25,11 @@ public sealed class UiSettings(IJSRuntime js, ILogger<UiSettings> logger) : IAsy
     public ThemeChoice Theme { get; private set; } = ThemeChoice.System;
 
     public TimeDisplay Time { get; private set; } = TimeDisplay.Local;
+
+    /// <summary>
+    /// The page size a newly opened explorer starts with.
+    /// </summary>
+    public int DefaultPageSize { get; private set; } = DefaultPageSizeDefault;
 
     /// <summary>
     /// The browser's time zone; null until it is read or when the browser could not tell it.
@@ -53,6 +66,13 @@ public sealed class UiSettings(IJSRuntime js, ILogger<UiSettings> logger) : IAsy
         await WriteAsync("time", time == TimeDisplay.Utc ? "utc" : "local");
     }
 
+    public async Task SetDefaultPageSizeAsync(int pageSize)
+    {
+        DefaultPageSize = PageSizes.Contains(pageSize) ? pageSize : DefaultPageSizeDefault;
+        Changed?.Invoke();
+        await WriteAsync("page-size", DefaultPageSize.ToString(CultureInfo.InvariantCulture));
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_module is not null)
@@ -71,6 +91,10 @@ public sealed class UiSettings(IJSRuntime js, ILogger<UiSettings> logger) : IAsy
     {
         Theme = ParseTheme(await ReadAsync("theme"));
         Time = await ReadAsync("time") == "utc" ? TimeDisplay.Utc : TimeDisplay.Local;
+        DefaultPageSize = int.TryParse(await ReadAsync("page-size"), NumberStyles.None, CultureInfo.InvariantCulture,
+            out int pageSize) && PageSizes.Contains(pageSize)
+            ? pageSize
+            : DefaultPageSizeDefault;
         (Zone, ZoneLabel) = ResolveZone(await ReadZoneAsync());
         Changed?.Invoke();
     }

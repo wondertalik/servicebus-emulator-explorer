@@ -95,6 +95,21 @@ public sealed class SettingsPanelTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Default_page_size_offers_the_four_sizes_and_stores_the_choice()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        IRenderedComponent<SettingsPanel> panel = RenderPanel();
+        panel.WaitForAssertion(() => Checked(panel, "page-size").ShouldBe("25"));
+        panel.FindAll("input[name='page-size']").Select(input => input.GetAttribute("value"))
+            .ShouldBe(["10", "25", "50", "100"]);
+
+        await panel.InvokeAsync(() => panel.Find("input[name='page-size'][value='100']").Change(true));
+
+        _module.VerifyInvoke("write").Arguments.ShouldBe(["page-size", "100"]);
+        Checked(panel, "page-size").ShouldBe("100");
+    }
+
+    [Fact]
     public async Task The_close_button_closes_the_panel()
     {
         IRenderedComponent<SettingsPanel> panel = RenderPanel();
