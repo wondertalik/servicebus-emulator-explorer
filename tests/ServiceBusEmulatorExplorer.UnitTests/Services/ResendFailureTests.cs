@@ -16,6 +16,8 @@ public sealed class ResendFailureTests
 {
     private readonly ServiceBusClient _client = Substitute.For<ServiceBusClient>();
 
+    private readonly IEntityService _entities = Substitute.For<IEntityService>();
+
     private readonly ServiceBusReceiver _receiver = Substitute.For<ServiceBusReceiver>();
 
     private readonly ServiceBusSender _sender = Substitute.For<ServiceBusSender>();
@@ -27,6 +29,61 @@ public sealed class ResendFailureTests
         _testContextAccessor = testContextAccessor;
         _client.CreateReceiver("orders", Arg.Any<ServiceBusReceiverOptions>()).Returns(_receiver);
         _client.CreateSender("orders").Returns(_sender);
+    }
+
+    [Fact]
+    public async Task Resend_is_refused_before_receiving_when_duplicate_detection_of_the_target_cannot_be_read()
+    {
+        CancellationToken cancellationToken = _testContextAccessor.Current.CancellationToken;
+        _entities.GetResendTargetRequiresDuplicateDetectionAsync(EntityAddress.ForQueue("orders"),
+                Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ServiceBusException("Admin API unavailable", ServiceBusFailureReason.ServiceTimeout));
+
+        WriteRefusedException refused = await Should.ThrowAsync<WriteRefusedException>(() =>
+            Service().ResendDeadLettersAsync(EntityAddress.ForQueue("orders"), [7], cancellationToken));
+
+        refused.Reason.ShouldBe(WriteRefusal.DuplicateDetectionUnknown);
+        refused.Message.ShouldContain("queue orders");
+        refused.Message.ShouldContain("Admin API unavailable");
+        _client.DidNotReceive().CreateReceiver(Arg.Any<string>(), Arg.Any<ServiceBusReceiverOptions>());
+        _client.DidNotReceive().CreateSender(Arg.Any<string>());
+    }
+
+    [Fact]
+    public async Task Resend_to_a_target_with_duplicate_detection_reports_the_new_message_id_of_each_copy()
+    {
+        CancellationToken cancellationToken = _testContextAccessor.Current.CancellationToken;
+        _entities.GetResendTargetRequiresDuplicateDetectionAsync(EntityAddress.ForQueue("orders"),
+                Arg.Any<CancellationToken>())
+            .Returns(true);
+        ReceiveReturns([Received(7, "order-7")]);
+        List<ServiceBusMessage> sent = [];
+        _sender.SendMessageAsync(Arg.Do<ServiceBusMessage>(sent.Add), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        ResendResult result =
+            await Service().ResendDeadLettersAsync(EntityAddress.ForQueue("orders"), [7], cancellationToken);
+
+        ServiceBusMessage copy = sent.ShouldHaveSingleItem();
+        copy.MessageId.ShouldNotBe("order-7");
+        copy.ApplicationProperties[ResendCopy.OriginalMessageIdProperty].ShouldBe("order-7");
+        result.Outcomes.ShouldBe([new ResendOutcome(7, ResendStatus.Resent, NewMessageId: copy.MessageId)]);
+    }
+
+    [Fact]
+    public async Task Resend_to_a_target_without_duplicate_detection_keeps_the_message_id()
+    {
+        CancellationToken cancellationToken = _testContextAccessor.Current.CancellationToken;
+        ReceiveReturns([Received(7, "order-7")]);
+        List<ServiceBusMessage> sent = [];
+        _sender.SendMessageAsync(Arg.Do<ServiceBusMessage>(sent.Add), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        ResendResult result =
+            await Service().ResendDeadLettersAsync(EntityAddress.ForQueue("orders"), [7], cancellationToken);
+
+        sent.ShouldHaveSingleItem().MessageId.ShouldBe("order-7");
+        result.Outcomes.ShouldBe([new ResendOutcome(7, ResendStatus.Resent)]);
     }
 
     [Fact]
@@ -150,11 +207,10 @@ public sealed class ResendFailureTests
 
     private MessageService Service()
     {
-        IEntityService entities = Substitute.For<IEntityService>();
         WriteGuard guard =
             new(Options.Create(new ExplorerOptions { HttpPort = 8080, ReadOnly = false, RefreshSeconds = 5 }),
-                entities);
-        return new MessageService(_client, guard, NullLogger<MessageService>.Instance);
+                _entities);
+        return new MessageService(_client, guard, _entities, NullLogger<MessageService>.Instance);
     }
 
     private static ServiceBusReceivedMessage Received(long sequenceNumber, string messageId)

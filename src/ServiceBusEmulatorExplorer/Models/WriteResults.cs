@@ -35,9 +35,14 @@ public enum ResendStatus
 }
 
 /// <summary>
-/// What happened to one selected dead-lettered message.
+/// What happened to one selected dead-lettered message. <see cref="NewMessageId"/> is the message ID the copy was sent
+/// with when it differs from the original's; null when the copy kept the original ID or was not sent.
 /// </summary>
-public sealed record ResendOutcome(long SequenceNumber, ResendStatus Status, string? Error = null);
+public sealed record ResendOutcome(
+    long SequenceNumber,
+    ResendStatus Status,
+    string? Error = null,
+    string? NewMessageId = null);
 
 /// <summary>
 /// Outcome of a re-send: one entry per selected sequence number, in the order they were selected; cancelled when it

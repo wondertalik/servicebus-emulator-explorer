@@ -127,6 +127,14 @@
         {
             <p>The copies go back to <strong>queue @QueueName</strong>.</p>
         }
+        @if (_resendNewMessageIds)
+        {
+            <p>
+                <strong>@SendTargetForEntity has duplicate detection</strong>, so each copy gets a new message ID: the
+                broker would silently drop a copy that keeps the original ID while that ID is inside the detection
+                window. The original ID is kept in the application property <code>OriginalMessageId</code>.
+            </p>
+        }
         <p>
             Each selected message leaves the dead-letter queue only after its copy was sent; if a send fails, it stays
             there. If a copy was sent but the original cannot be removed, the result says so: that message is then on
@@ -158,6 +166,8 @@
     private bool _showSend;
     private SubQueueKind? _confirmPurge;
     private bool _confirmResend;
+
+    private bool _resendNewMessageIds;
     private bool _busy;
     private string? _actionInfo;
     private bool _actionWarning;
@@ -255,7 +265,7 @@
                    {
                        <span title="@(sessionReason ?? "Send copies of the selected messages back and remove them here")">
                            <FluentButton Disabled="@(!CanReceive || _busy || _checked.Count == 0)"
-                                         OnClick="@(() => _confirmResend = true)">
+                                         OnClick="OpenResendConfirmationAsync">
                                Re-send selected (@_checked.Count)
                            </FluentButton>
                        </span>
@@ -278,6 +288,34 @@
             _actionWarning = result.Cancelled || result.Incomplete;
         });
         _confirmPurge = null;
+    }
+
+    /// <summary>
+    /// Reads whether the re-send target has duplicate detection, so the confirmation can say the copies get new
+    /// message IDs. The re-send itself reads it again and refuses when it cannot.
+    /// </summary>
+    private async Task OpenResendConfirmationAsync()
+    {
+        CancellationToken cancellationToken = _entityWork.Token;
+        ClearActionResult();
+        try
+        {
+            _resendNewMessageIds =
+                await Entities.GetResendTargetRequiresDuplicateDetectionAsync(Entity, cancellationToken);
+            _confirmResend = true;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Reading duplicate detection of {Target} failed", SendTargetForEntity);
+            string error = EmulatorErrorText
+                .Describe(exception, EmulatorSettings.Value.Host, EmulatorSettings.Value.HttpPort).Summary;
+            _actionInfo =
+                $"Re-send not started: the explorer could not read whether {SendTargetForEntity} has duplicate detection ({error}). With duplicate detection, a copy that keeps its message ID is dropped silently, so the explorer does not guess. Nothing was changed.";
+            _actionWarning = true;
+        }
     }
 
     private async Task ResendAsync()
@@ -386,13 +424,18 @@
     {
         return outcome.Status switch
         {
-            ResendStatus.Resent => "re-sent",
+            ResendStatus.Resent => ResentText(outcome),
             ResendStatus.ResentOriginalKept =>
-                $"re-sent, but the dead-lettered original could not be removed; it is now on the entity and still in the dead-letter queue ({outcome.Error})",
+                $"{ResentText(outcome)}, but the dead-lettered original could not be removed; it is now on the entity and still in the dead-letter queue ({outcome.Error})",
             ResendStatus.NotFound => "not found in the dead-letter queue; nothing changed",
             ResendStatus.NotProcessed => "not processed: the re-send was stopped first; it stays dead-lettered",
             _ => $"failed, it stays dead-lettered ({outcome.Error})"
         };
+    }
+
+    private static string ResentText(ResendOutcome outcome)
+    {
+        return outcome.NewMessageId is { } newId ? $"re-sent as {newId}" : "re-sent";
     }
 
     public void Dispose()

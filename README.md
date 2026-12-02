@@ -105,7 +105,7 @@ The emulator is not Azure Service Bus. These differences show up in the explorer
 - **Messages are at most 256 KB.** The send dialog checks the size (UTF-8 bytes of the body and properties) before sending, and refuses a time to live over one hour.
 - **Nothing survives a restart.** The emulator keeps no messages across a container restart, and creates its entities from its config file at every start. The explorer never creates, changes or deletes entities.
 - **Sessions.** Peeking works on session-enabled entities without a session, and sending to a session-enabled queue needs a session ID. Re-send and purge need a session-aware receive, so they are disabled on those entities.
-- **Duplicate detection window.** The emulator reports the window as 00:10:00 whatever its config file says. The explorer shows what the emulator reports.
+- **Duplicate detection.** The emulator honours it, with the configured window (at most 5 minutes): a second message with the same message ID inside the window is accepted by the send and then silently dropped. For an entity without duplicate detection the emulator reports the window as 00:10:00 whatever its config file says; with duplicate detection on, it reports the configured window. The explorer shows what the emulator reports.
 - **Delivery count in the dead-letter queue.** A re-send reads past dead-lettered messages it was not asked to move and releases them again. Azure Service Bus raises their delivery count by one; the emulator does not.
 - **No partitioning.** The emulator does not support partitioned entities, so there is no partitioning column.
 
@@ -128,6 +128,8 @@ These actions are hidden, and refused by the explorer itself, when `EXPLORER_REA
   - If the copy went out but the original could not be removed, the result says so. That message is then on the entity and also still in the dead-letter queue.
   - The result lists every selected message as re-sent, re-sent with the original kept, failed, not found, or not processed (when the re-send was stopped).
   - For a subscription the copy goes to the topic, so every subscription of that topic whose rules match receives it.
+  - When the queue, or for a subscription its topic, has duplicate detection, each copy gets a new message ID, and the original ID is kept in the application property `OriginalMessageId` (a copy of a copy keeps the first ID). A copy with the original ID would be dropped silently by the broker inside the detection window, and the dead letter would be removed anyway. The confirmation says so, and the result shows "re-sent as" with the new ID. Without duplicate detection the copy keeps its message ID.
+  - If the explorer cannot read whether the target has duplicate detection, the re-send does not start.
 - **Purge** a queue, subscription or dead-letter queue. Every message that can be received is removed, and the number removed is reported. Scheduled and deferred messages stay.
 
 ## Read-only mode
