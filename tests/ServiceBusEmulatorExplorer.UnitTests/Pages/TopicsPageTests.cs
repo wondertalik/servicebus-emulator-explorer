@@ -1,4 +1,6 @@
 using Bunit;
+using Bunit.TestDoubles;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
@@ -67,6 +69,41 @@ public sealed class TopicsPageTests : ExplorerComponentTest
                 .ShouldBe("The emulator did not answer at localhost:5300.");
             page.FindAll("a[href^='topics/']").ShouldBeEmpty();
         });
+    }
+
+    [Fact]
+    public void Topics_page_has_only_a_visually_hidden_heading()
+    {
+        IRenderedComponent<Topics> page = Render<Topics>();
+
+        page.Find("h1.visually-hidden").TextContent.ShouldBe("Topics");
+        page.FindAll("h1:not(.visually-hidden), h2").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Topics_toolbar_ends_with_the_namespace_name()
+    {
+        IRenderedComponent<Topics> page = Render<Topics>();
+
+        page.WaitForAssertion(() =>
+            page.Find(".toolbar").LastElementChild!.TextContent.ShouldBe("Namespace sbemulatorns"));
+    }
+
+    [Fact]
+    public async Task Topic_filter_goes_to_the_url_and_comes_back_from_it()
+    {
+        Entities.GetTopicsAsync(Arg.Any<CancellationToken>()).Returns([Events, Audit]);
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        navigation.NavigateTo("topics?filter=aud");
+        IRenderedComponent<Topics> page = Render<Topics>();
+        page.WaitForAssertion(() =>
+            page.FindAll("a[href^='topics/']").Select(link => link.TextContent).ShouldBe(["audit"]));
+
+        IRenderedComponent<FluentTextInput> filter = page.FindComponent<FluentTextInput>();
+        await page.InvokeAsync(() => filter.Instance.ValueChanged.InvokeAsync("ev"));
+
+        navigation.Uri.ShouldEndWith("/topics?filter=ev");
+        navigation.History.First().Options.ReplaceHistoryEntry.ShouldBeTrue();
     }
 
     [Fact]

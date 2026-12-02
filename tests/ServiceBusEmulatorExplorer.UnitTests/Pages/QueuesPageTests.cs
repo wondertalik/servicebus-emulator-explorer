@@ -1,4 +1,7 @@
 using Bunit;
+using Bunit.TestDoubles;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
@@ -44,6 +47,70 @@ public sealed class QueuesPageTests : ExplorerComponentTest
         page.WaitForAssertion(() => page.Find("a[href='queues/orders']"));
         page.FindComponents<FluentTabs>().ShouldBeEmpty();
         Entities.DidNotReceive().GetTopicsAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void Queues_page_has_only_a_visually_hidden_heading()
+    {
+        IRenderedComponent<Queues> page = Render<Queues>();
+
+        page.Find("h1.visually-hidden").TextContent.ShouldBe("Queues");
+        page.FindAll("h1:not(.visually-hidden), h2").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Queues_toolbar_is_one_row_with_the_namespace_name_at_the_end()
+    {
+        IRenderedComponent<Queues> page = Render<Queues>();
+
+        page.WaitForAssertion(() =>
+        {
+            AngleSharp.Dom.IElement toolbar = page.Find(".toolbar");
+            toolbar.QuerySelector("fluent-text-input").ShouldNotBeNull();
+            toolbar.LastElementChild!.ClassName.ShouldBe("namespace-name");
+            toolbar.LastElementChild.TextContent.ShouldBe("Namespace sbemulatorns");
+            page.FindAll(".toolbar").Count.ShouldBe(1);
+        });
+    }
+
+    [Fact]
+    public void Opening_a_url_with_a_filter_applies_it()
+    {
+        Entities.GetQueuesAsync(Arg.Any<CancellationToken>()).Returns([Orders, Invoices]);
+        Services.GetRequiredService<NavigationManager>().NavigateTo("queues?filter=inv");
+
+        IRenderedComponent<Queues> page = Render<Queues>();
+
+        page.WaitForAssertion(() =>
+            page.FindAll("a[href^='queues/']").Select(link => link.TextContent).ShouldBe(["invoices"]));
+        page.FindComponent<FluentTextInput>().Instance.Value.ShouldBe("inv");
+    }
+
+    [Fact]
+    public async Task Typing_a_filter_puts_it_in_the_address_without_a_history_entry()
+    {
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        navigation.NavigateTo("queues");
+        IRenderedComponent<Queues> page = Render<Queues>();
+
+        IRenderedComponent<FluentTextInput> filter = page.FindComponent<FluentTextInput>();
+        await page.InvokeAsync(() => filter.Instance.ValueChanged.InvokeAsync("ord"));
+
+        navigation.Uri.ShouldEndWith("/queues?filter=ord");
+        navigation.History.First().Options.ReplaceHistoryEntry.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task An_empty_filter_removes_the_parameter()
+    {
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        navigation.NavigateTo("queues?filter=ord");
+        IRenderedComponent<Queues> page = Render<Queues>();
+
+        IRenderedComponent<FluentTextInput> filter = page.FindComponent<FluentTextInput>();
+        await page.InvokeAsync(() => filter.Instance.ValueChanged.InvokeAsync(""));
+
+        navigation.Uri.ShouldEndWith("/queues");
     }
 
     [Fact]

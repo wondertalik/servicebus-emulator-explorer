@@ -513,7 +513,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
 
 ### Phase 9a: Bar and list pages
 
-- [ ] **Task 38: Queues and Topics as pages, with the navigation bar**
+- [x] **Task 38: Queues and Topics as pages, with the navigation bar**
   - Acceptance:
     - `/` and `/queues` show the queues list, `/topics` the topics list; the Queues/Topics tab strip is gone. The Topics page does not count queues.
     - The bar shows logo, product name, Home, Queues, Topics, and on the right the connection badge. Logo, name and Home link to `/`. All are `<a href>`.
@@ -524,7 +524,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Depends: none. Size: M.
   - Commit: `feat: navigation bar with queues and topics as pages`
 
-- [ ] **Task 39: Entity counts in the bar**
+- [x] **Task 39: Entity counts in the bar**
   - Acceptance:
     - The bar reads "Queues (41)" and "Topics (4)". The numbers come from the admin API, never from peeking.
     - They are read once when the app opens on any page, and updated by every load, Refresh and auto-refresh of a list page, without a second admin call for the same data.
@@ -534,7 +534,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Depends: 38. Size: S.
   - Commit: `feat: queue and topic counts in the navigation bar`
 
-- [ ] **Task 40: Compact list pages and the filter in the URL**
+- [x] **Task 40: Compact list pages and the filter in the URL**
   - Acceptance:
     - The two list pages have no visible heading; a visually hidden `h1` stays for focus and screen readers (R27). Browser titles are "Queues" and "Topics".
     - One toolbar row above the grid: filter, Refresh, auto-refresh, spinner, and the namespace name as secondary text at the end (left out when it cannot be read).

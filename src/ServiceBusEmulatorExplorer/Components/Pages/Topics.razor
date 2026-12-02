@@ -1,27 +1,14 @@
 @page "/topics"
 @implements IDisposable
-@inject IEntityService Entities
 @inject EntityCountState Counts
 @inject ILogger<Topics> Logger
 @inject IOptions<EmulatorOptions> EmulatorSettings
 
 <PageTitle>Topics</PageTitle>
 
-<h1>Topics</h1>
-@if (_namespaceName is not null)
-{
-    <p class="namespace-name">Namespace @_namespaceName</p>
-}
+<h1 class="visually-hidden">Topics</h1>
 
-<div class="toolbar">
-    <FluentTextInput @bind-Value="_filter" Immediate="true" Placeholder="Filter by name" AriaLabel="Filter by name"/>
-    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="RefreshAsync" Disabled="_loading">Refresh</FluentButton>
-    <AutoRefresh OnRefresh="RefreshAsync"/>
-    @if (_loading)
-    {
-        <FluentSpinner AriaLabel="Loading"/>
-    }
-</div>
+<ListToolbar Filter="@Filter" OnRefresh="RefreshAsync" Loading="_loading"/>
 
 @if (_error is not null)
 {
@@ -29,7 +16,7 @@
 }
 else
 {
-    <div class="grid-scroll">
+    <div class="list-grid">
         <FluentDataGrid Items="FilteredTopics" TGridItem="TopicSummary" ShowHover="true"
                         GridTemplateColumns="minmax(10rem, 1fr) 7rem 9rem 9.5rem">
             <EmptyContent>@(_loaded ? "No topics match." : "Loading…")</EmptyContent>
@@ -50,11 +37,15 @@ else
 @code {
     private readonly CancellationTokenSource _disposed = new();
     private IReadOnlyList<TopicSummary> _topics = [];
-    private string? _filter;
     private EmulatorError? _error;
     private bool _loading;
     private bool _loaded;
-    private string? _namespaceName;
+
+    /// <summary>
+    /// The name filter, kept in the address so a filtered list can be linked.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "filter")]
+    public string? Filter { get; set; }
 
     private IQueryable<TopicSummary> FilteredTopics => _topics
         .Where(topic => Matches(topic.Name))
@@ -64,7 +55,6 @@ else
     {
         if (firstRender)
         {
-            await LoadNamespaceNameAsync();
             await RefreshAsync();
         }
     }
@@ -110,21 +100,6 @@ else
         }
     }
 
-    /// <summary>
-    /// The namespace name is secondary: when it cannot be read the page simply does not show it.
-    /// </summary>
-    private async Task LoadNamespaceNameAsync()
-    {
-        try
-        {
-            _namespaceName = await Entities.GetNamespaceNameAsync(_disposed.Token);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            Logger.LogDebug(exception, "Reading the namespace name failed");
-        }
-    }
-
     public void Dispose()
     {
         _disposed.Cancel();
@@ -133,7 +108,7 @@ else
 
     private bool Matches(string name)
     {
-        return string.IsNullOrWhiteSpace(_filter) || name.Contains(_filter.Trim(), StringComparison.OrdinalIgnoreCase);
+        return string.IsNullOrWhiteSpace(Filter) || name.Contains(Filter.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
     private static class TopicSorts
