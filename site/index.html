@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>servicebus-emulator-explorer</title>
+  <meta name="description" content="A web UI and MCP server for the Azure Service Bus emulator: browse queues and topics, peek messages, send, re-send dead letters and purge. Runs as a Docker image next to the emulator.">
+  <link rel="canonical" href="https://wondertalik.github.io/servicebus-emulator-explorer/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="servicebus-emulator-explorer">
+  <meta property="og:title" content="servicebus-emulator-explorer">
+  <meta property="og:description" content="Web UI and MCP server for the Azure Service Bus emulator. Browse queues and topics, peek messages, send, re-send dead letters and purge.">
+  <meta property="og:url" content="https://wondertalik.github.io/servicebus-emulator-explorer/">
+  <meta property="og:image" content="https://wondertalik.github.io/servicebus-emulator-explorer/images/queue-message-detail.png">
+  <meta property="og:image:width" content="1440">
+  <meta property="og:image:height" content="900">
+  <meta property="og:image:alt" content="Explorer page for the orders queue: a grid of messages and the detail panel open on a JSON order message">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <div class="wrap">
+      <div class="brand">
+        <img src="favicon.svg" alt="" width="40" height="40">
+        <h1>servicebus-emulator-explorer</h1>
+      </div>
+      <p class="tagline">Web UI and MCP server for the Azure Service Bus emulator.</p>
+      <div class="buttons">
+        <a class="btn" href="https://github.com/wondertalik/servicebus-emulator-explorer">GitHub repository</a>
+        <a class="btn secondary" href="#quick-start">Quick start</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="wrap">
+      <section aria-label="Screenshot">
+        <figure>
+          <a class="shot" href="images/queue-message-detail.png" data-light="images/queue-message-detail.png" data-dark="images/queue-message-detail-dark.png">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="images/queue-message-detail-dark.png">
+              <img src="images/queue-message-detail.png" width="1440" height="900" alt="Explorer page for the orders queue, Messages tab: active and scheduled order messages in a grid, with the detail panel open on a JSON order message showing its pretty-printed body, a Copy button and its system properties">
+            </picture>
+          </a>
+        </figure>
+      </section>
+
+      <section id="features" aria-labelledby="features-title">
+        <h2 id="features-title">What it does</h2>
+        <ul class="features">
+          <li>Browse queues, topics and subscriptions, with message counts.</li>
+          <li>Peek at messages and dead letters, page by page.</li>
+          <li>Read a message in detail: body, properties and dead-letter reason.</li>
+          <li>Send a message to a queue or topic.</li>
+          <li>Re-send dead letters to the entity they came from.</li>
+          <li>Purge a queue or a dead-letter queue.</li>
+          <li>Read-only mode hides everything that changes data.</li>
+          <li>MCP server, so an AI agent can inspect and replay messages.</li>
+        </ul>
+
+        <div class="shots">
+          <figure>
+            <a class="shot" href="images/queues-and-topics.png" data-light="images/queues-and-topics.png" data-dark="images/queues-and-topics-dark.png">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="images/queues-and-topics-dark.png">
+                <img src="images/queues-and-topics.png" width="1440" height="900" loading="lazy" alt="Queues page: the navigation bar with Queues (3) and Topics (1), the name filter and refresh button, and the sample queues orders, orders-expiring and orders-sessions with their total, active, dead-letter and scheduled counts">
+              </picture>
+            </a>
+            <figcaption>Queues with their message counts</figcaption>
+          </figure>
+          <figure>
+            <a class="shot" href="images/dead-letter-reason.png" data-light="images/dead-letter-reason.png" data-dark="images/dead-letter-reason-dark.png">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="images/dead-letter-reason-dark.png">
+                <img src="images/dead-letter-reason.png" width="1440" height="900" loading="lazy" alt="Dead-letter tab of the orders queue: three dead letters ticked for Re-send selected, and the detail panel showing the dead-letter reason payment-declined and its description">
+              </picture>
+            </a>
+            <figcaption>Dead letters with their reason, ready to re-send</figcaption>
+          </figure>
+          <figure>
+            <a class="shot" href="images/send-dialog.png" data-light="images/send-dialog.png" data-dark="images/send-dialog-dark.png">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="images/send-dialog-dark.png">
+                <img src="images/send-dialog.png" width="1440" height="900" loading="lazy" alt="Send dialog for the orders queue: a JSON order body with its size, content type, subject, correlation ID and an application property priority set to high">
+              </picture>
+            </a>
+            <figcaption>Sending a message</figcaption>
+          </figure>
+          <figure>
+            <a class="shot" href="images/topic-rules.png" data-light="images/topic-rules.png" data-dark="images/topic-rules-dark.png">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="images/topic-rules-dark.png">
+                <img src="images/topic-rules.png" width="1440" height="900" loading="lazy" alt="Topic page for the events topic: three subscriptions with their message counts, and their rules expanded: the default rule, a correlation filter on the subject and a SQL filter on a priority property">
+              </picture>
+            </a>
+            <figcaption>A topic with its subscriptions and rules</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="quick-start" aria-labelledby="quick-start-title">
+        <h2 id="quick-start-title">Quick start</h2>
+        <p>Paste this service into the compose file that already runs your emulator, then open <a href="http://localhost:8390">http://localhost:8390</a>.</p>
+        <div class="code">
+          <button type="button" class="copy" data-target="compose" aria-label="Copy the compose service">Copy</button>
+          <pre><code id="compose">  servicebus-explorer:
+    image: ghcr.io/wondertalik/servicebus-emulator-explorer:1.1.0<!-- x-release-please-version -->
+    ports:
+      # 127.0.0.1 only: the explorer has no login, so keep it on your machine.
+      - "127.0.0.1:${EXPLORER_HTTP_PORT:-8390}:${EXPLORER_HTTP_PORT:-8390}"
+    environment:
+      EXPLORER_HTTP_PORT: ${EXPLORER_HTTP_PORT:-8390}
+      # Service name of the emulator in your compose file.
+      EMULATOR_HOST: ${SERVICEBUS_EMULATOR_HOST:-servicebus-emulator}
+      # Hide send, re-send and purge.
+      # EXPLORER_READONLY: "true"
+      # MCP endpoint for AI agents, off by default.
+      # EXPLORER_MCP_ENABLED: "true"
+      # EXPLORER_MCP_TOKEN: ${EXPLORER_MCP_TOKEN}
+</code></pre>
+        </div>
+        <p>If your emulator service has another name, change <code>servicebus-emulator</code>. <code>EXPLORER_HTTP_PORT</code> changes the port, on your machine and in the container. The image is published for linux/amd64 and linux/arm64.</p>
+      </section>
+
+      <section id="mcp" aria-labelledby="mcp-title">
+        <h2 id="mcp-title">MCP server</h2>
+        <p>With <code>EXPLORER_MCP_ENABLED</code> on, the explorer serves the Model Context Protocol at <code>/mcp</code>. An AI coding agent on your machine can list entities, read messages and dead letters and, unless read-only mode is on, send, re-send and purge, instead of writing throwaway scripts. Set a token whenever it is on.</p>
+        <h3>Turn it on</h3>
+        <p>In the compose service, set <code>EXPLORER_MCP_ENABLED: "true"</code> and <code>EXPLORER_MCP_TOKEN</code>; the snippet above has both, commented out. Generate a token with <code>openssl rand -hex 32</code>.</p>
+
+        <h3>Keep the token in your shell</h3>
+        <p>Claude Code reads variables from the shell it starts in. Put the same token in <code>~/.zshrc</code> or <code>~/.bashrc</code>, then open a new terminal and start <code>claude</code> again.</p>
+        <div class="code">
+          <button type="button" class="copy" data-target="mcp-token" aria-label="Copy the export line">Copy</button>
+          <pre><code id="mcp-token">export EXPLORER_MCP_TOKEN=&lt;token&gt;</code></pre>
+        </div>
+
+        <h3>Register it</h3>
+        <p>With one command. The single quotes keep the reference instead of storing the token.</p>
+        <div class="code">
+          <button type="button" class="copy" data-target="mcp-add" aria-label="Copy the registration command">Copy</button>
+          <pre><code id="mcp-add">claude mcp add --transport http servicebus-explorer http://localhost:8390/mcp --header 'Authorization: Bearer ${EXPLORER_MCP_TOKEN}'</code></pre>
+        </div>
+        <p>Or by hand, in a <code>.mcp.json</code> at the repository root. It is safe to commit, because it only names the variables: never put the token itself in it.</p>
+        <div class="code">
+          <button type="button" class="copy" data-target="mcp-json" aria-label="Copy the .mcp.json file">Copy</button>
+          <pre><code id="mcp-json">{
+  "mcpServers": {
+    "servicebus-explorer": {
+      "type": "http",
+      "url": "http://localhost:${EXPLORER_HTTP_PORT:-8390}/mcp",
+      "headers": { "Authorization": "Bearer ${EXPLORER_MCP_TOKEN}" }
+    }
+  }
+}</code></pre>
+        </div>
+        <p>Without a token, leave out the <code>--header</code> option or the <code>headers</code> block. More in the guide: <a href="https://github.com/wondertalik/servicebus-emulator-explorer/blob/main/docs/mcp-server.md#adding-it-by-hand">adding it by hand</a>, <a href="https://github.com/wondertalik/servicebus-emulator-explorer/blob/main/docs/mcp-server.md#keeping-the-token-in-your-shell">keeping the token in your shell</a>, and the <a href="https://github.com/wondertalik/servicebus-emulator-explorer/blob/main/docs/mcp-server.md">MCP server guide</a> for tools, parameters and other agents.</p>
+      </section>
+
+      <section id="security" aria-labelledby="security-title">
+        <h2 id="security-title">Security</h2>
+        <p class="note">There is no login. This is a tool for local development: keep the port on <code>127.0.0.1</code>, as the snippet does, and do not expose it to a network.</p>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <ul>
+        <li><a href="https://github.com/wondertalik/servicebus-emulator-explorer#readme">Documentation</a></li>
+        <li><a href="https://github.com/wondertalik/servicebus-emulator-explorer/blob/main/docs/mcp-server.md">MCP server</a></li>
+        <li><a href="https://github.com/wondertalik/servicebus-emulator-explorer/releases">Releases</a></li>
+        <li><a href="https://github.com/wondertalik/servicebus-emulator-explorer/pkgs/container/servicebus-emulator-explorer">Container image</a></li>
+        <li><a href="https://github.com/wondertalik/servicebus-emulator-explorer/blob/main/LICENSE">License</a></li>
+      </ul>
+      <p>Not affiliated with or endorsed by Microsoft.</p>
+    </div>
+  </footer>
+
+  <p id="copy-status" class="sr-only" role="status" aria-live="polite"></p>
+
+  <script>
+    var copyStatus = document.getElementById('copy-status');
+
+    // Copy buttons: copy the text of the code block they point to.
+    document.querySelectorAll('.copy').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var text = document.getElementById(button.dataset.target).textContent;
+        var done = function (label) {
+          button.textContent = label;
+          // A separate live region announces the result; a changed button label is not reliably read.
+          copyStatus.textContent = '';
+          setTimeout(function () { copyStatus.textContent = label === 'Copied' ? 'Copied to the clipboard' : 'Copy failed'; }, 50);
+          setTimeout(function () { button.textContent = 'Copy'; copyStatus.textContent = ''; }, 2000);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () { done('Copied'); }, function () { done('Copy failed'); });
+        } else {
+          done('Copy failed');
+        }
+      });
+    });
+
+    // The screenshot links open the full-size image that matches the colour scheme.
+    var dark = window.matchMedia('(prefers-color-scheme: dark)');
+    var setLinks = function () {
+      document.querySelectorAll('a.shot').forEach(function (link) {
+        link.setAttribute('href', dark.matches ? link.dataset.dark : link.dataset.light);
+      });
+    };
+    setLinks();
+    dark.addEventListener('change', setLinks);
+  </script>
+</body>
+</html>

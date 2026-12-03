@@ -4,6 +4,8 @@ A web UI for the [Azure Service Bus emulator](https://learn.microsoft.com/azure/
 
 This project is not affiliated with or endorsed by Microsoft.
 
+Project page: <https://wondertalik.github.io/servicebus-emulator-explorer/>
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/queues-and-topics-dark.png">
   <img src="docs/images/queues-and-topics.png" alt="Queues page: the navigation bar with Queues (3) and Topics (1), the name filter and refresh button, and the sample queues orders, orders-expiring and orders-sessions with their total, active, dead-letter and scheduled counts">
@@ -291,7 +293,7 @@ dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --configuration Release -
 dotnet test tests/ServiceBusEmulatorExplorer.IntegrationTests --configuration Release --no-build
 ```
 
-- A change that touches only Markdown files and files under `docs/` skips the `build-test` and `container` jobs; a skipped job counts as passed.
+- A change that touches only Markdown files and files under `docs/` and `site/` skips the `build-test` and `container` jobs; a skipped job counts as passed.
 - `scripts/inspect-code.sh` runs ReSharper's inspections over `.cs` and `.razor` and fails on any warning, including Razor markup that compiles but that Rider or ReSharper cannot parse.
 - The integration tests start their own emulator with Testcontainers, so they need Docker but not the compose stack.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `deps:`, `ci:` and so on); release-please builds the changelog and the version from them.

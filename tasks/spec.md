@@ -444,7 +444,7 @@ These cannot be done from the repository and are needed once. Workflows: `build-
 | Docker `HEALTHCHECK` endpoint | Liveness |
 | Auto-refresh interval | `EXPLORER_REFRESH_SECONDS`, default 5 |
 | Container-health CI job | Yes, since 1.0.0 |
-| Docs-only changes in CI | A `changes` job in `build-and-test.yml` compares the commits; when every changed file is `*.md` or under `docs/`, `build-test` and `container` are skipped by `if:`. `paths-ignore` is not used, because it would leave the required checks pending; a skipped job counts as passed. No base commit, or a failed diff, counts as code, and if the `changes` job fails, both jobs run |
+| Docs-only changes in CI | A `changes` job in `build-and-test.yml` compares the commits; when every changed file is `*.md` or under `docs/` or `site/`, `build-test` and `container` are skipped by `if:`. `paths-ignore` is not used, because it would leave the required checks pending; a skipped job counts as passed. No base commit, or a failed diff, counts as code, and if the `changes` job fails, both jobs run |
 | Formatter | ReSharper CLI 2026.3.0.2 with the maintainer's existing `.editorconfig` and `format-csharp.sh` |
 | Code inspection | `scripts/inspect-code.sh` in the `build-test` job after the build, severity WARNING and above, `.cs` and `.razor`, no build of its own (`--no-build`; restored references are enough). Findings are fixed at the cause; a suppression comment only for a proven false positive, with the reason next to it. Added after the IDE flagged Razor errors the compiler accepted: a literal `"` before `@Name` in markup text makes ReSharper misparse the element (use `&quot;`), and the formatter then writes `</Tag >` |
 | Solution format | `.slnx` |
@@ -458,6 +458,17 @@ These cannot be done from the repository and are needed once. Workflows: `build-
 | Entity properties | Read-only, from the admin API only (not the config file), shown on the queue, subscription and topic pages; the UI says it shows what the emulator reports (task 22a) |
 | Test runner | Microsoft.Testing.Platform, set in `global.json` (`"test": { "runner": "Microsoft.Testing.Platform" }`), because xunit.v3 4.x no longer supports VSTest on the .NET 10+ SDK |
 | Trying out workflow changes | `.github/workflows/playground.yml`, job `playground`: runs on pushes to `playground/**` branches (the file as it is on that branch) and on `workflow_dispatch` (`gh workflow run playground.yml --ref <branch>` once the file is on `main`). No pull request or schedule trigger, `contents: read` only, no secrets, one concurrent run per ref. Branch protection and environments still apply to it. It is not a required check, and `build-and-test.yml` is not involved because a playground branch has no pull request |
+| Project page | A static page at <https://wondertalik.github.io/servicebus-emulator-explorer/>, source in `site/` (one `index.html`, one `style.css`, no framework, external font, script library or tracker); `.github/workflows/pages.yml` deploys it on pushes to `main` that touch it. See "Project page" |
+
+## Project page
+
+- **Where.** `site/index.html` and `site/style.css`, published by `.github/workflows/pages.yml` to GitHub Pages. The workflow assembles the artifact from `site/`, `docs/images/` (as `images/`) and the app's `favicon.svg`, so the screenshots and the logo exist once in the repository.
+- **What is on it, top to bottom.** Logo, name, tagline and two buttons (GitHub, Quick start); the message-detail screenshot as the hero; a short feature list with four more screenshots (queues and topics, dead letters, send dialog, topic rules); the quick start (the README's compose snippet, with a copy button); the MCP server: a paragraph, then turning it on, keeping the token in the shell and registering it (the `claude mcp add` command and a `.mcp.json`, each with a copy button), with links to the guide's sections; the security note (no login, local development tool, keep it on `127.0.0.1`); a footer with the docs, the MCP guide, releases, the container image, the licence and "Not affiliated with or endorsed by Microsoft."
+- **Rules.** Light and dark by `prefers-color-scheme`, the dark screenshots through `<picture>`; usable at phone width and by keyboard; no analytics, trackers, external fonts or CDNs; only the invented data of `docs/images/`. The only script is the copy button.
+- **Kept in step.** The quick start and MCP blocks mirror the README's compose snippet and `docs/mcp-server.md`; change them together.
+- **Version.** The image line carries `x-release-please-version` in an HTML comment, and `site/index.html` is an `extra-files` entry of release-please, so a release updates it like the README.
+- **CI.** A change that touches only `site/`, `docs/` or `*.md` skips `build-test` and `container` like any docs change (the `changes` job counts `site/*` as docs). The workflow's jobs (`pages-build`, `pages-deploy`) have different names from the required checks.
+- **Preview.** `scripts/preview-site.sh` assembles the same folder into a scratch directory and serves it on a local port.
 
 ## Versioning
 
