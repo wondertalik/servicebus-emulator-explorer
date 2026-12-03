@@ -5,6 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>servicebus-emulator-explorer</title>
   <meta name="description" content="A web UI and MCP server for the Azure Service Bus emulator: browse queues and topics, peek messages, send, re-send dead letters and purge. Runs as a Docker image next to the emulator.">
+  <link rel="canonical" href="https://wondertalik.github.io/servicebus-emulator-explorer/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="servicebus-emulator-explorer">
+  <meta property="og:title" content="servicebus-emulator-explorer">
+  <meta property="og:description" content="Web UI and MCP server for the Azure Service Bus emulator. Browse queues and topics, peek messages, send, re-send dead letters and purge.">
+  <meta property="og:url" content="https://wondertalik.github.io/servicebus-emulator-explorer/">
+  <meta property="og:image" content="https://wondertalik.github.io/servicebus-emulator-explorer/images/queue-message-detail.png">
+  <meta property="og:image:width" content="1440">
+  <meta property="og:image:height" content="900">
+  <meta property="og:image:alt" content="Explorer page for the orders queue: a grid of messages and the detail panel open on a JSON order message">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -29,10 +40,12 @@
     <div class="wrap">
       <section aria-label="Screenshot">
         <figure>
-          <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="images/queue-message-detail-dark.png">
-            <img src="images/queue-message-detail.png" width="1440" height="900" alt="Explorer page for the orders queue, Messages tab: active and scheduled order messages in a grid, with the detail panel open on a JSON order message showing its pretty-printed body, a Copy button and its system properties">
-          </picture>
+          <a class="shot" href="images/queue-message-detail.png" data-light="images/queue-message-detail.png" data-dark="images/queue-message-detail-dark.png">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="images/queue-message-detail-dark.png">
+              <img src="images/queue-message-detail.png" width="1440" height="900" alt="Explorer page for the orders queue, Messages tab: active and scheduled order messages in a grid, with the detail panel open on a JSON order message showing its pretty-printed body, a Copy button and its system properties">
+            </picture>
+          </a>
         </figure>
       </section>
 
@@ -51,31 +64,39 @@
 
         <div class="shots">
           <figure>
-            <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="images/queues-and-topics-dark.png">
-              <img src="images/queues-and-topics.png" width="1440" height="900" loading="lazy" alt="Queues page: the navigation bar with Queues (3) and Topics (1), the name filter and refresh button, and the sample queues orders, orders-expiring and orders-sessions with their total, active, dead-letter and scheduled counts">
-            </picture>
+            <a class="shot" href="images/queues-and-topics.png" data-light="images/queues-and-topics.png" data-dark="images/queues-and-topics-dark.png">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="images/queues-and-topics-dark.png">
+                <img src="images/queues-and-topics.png" width="1440" height="900" loading="lazy" alt="Queues page: the navigation bar with Queues (3) and Topics (1), the name filter and refresh button, and the sample queues orders, orders-expiring and orders-sessions with their total, active, dead-letter and scheduled counts">
+              </picture>
+            </a>
             <figcaption>Queues with their message counts</figcaption>
           </figure>
           <figure>
-            <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="images/dead-letter-reason-dark.png">
-              <img src="images/dead-letter-reason.png" width="1440" height="900" loading="lazy" alt="Dead-letter tab of the orders queue: three dead letters ticked for Re-send selected, and the detail panel showing the dead-letter reason payment-declined and its description">
-            </picture>
+            <a class="shot" href="images/dead-letter-reason.png" data-light="images/dead-letter-reason.png" data-dark="images/dead-letter-reason-dark.png">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="images/dead-letter-reason-dark.png">
+                <img src="images/dead-letter-reason.png" width="1440" height="900" loading="lazy" alt="Dead-letter tab of the orders queue: three dead letters ticked for Re-send selected, and the detail panel showing the dead-letter reason payment-declined and its description">
+              </picture>
+            </a>
             <figcaption>Dead letters with their reason, ready to re-send</figcaption>
           </figure>
           <figure>
-            <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="images/send-dialog-dark.png">
-              <img src="images/send-dialog.png" width="1440" height="900" loading="lazy" alt="Send dialog for the orders queue: a JSON order body with its size, content type, subject, correlation ID and an application property priority set to high">
-            </picture>
+            <a class="shot" href="images/send-dialog.png" data-light="images/send-dialog.png" data-dark="images/send-dialog-dark.png">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="images/send-dialog-dark.png">
+                <img src="images/send-dialog.png" width="1440" height="900" loading="lazy" alt="Send dialog for the orders queue: a JSON order body with its size, content type, subject, correlation ID and an application property priority set to high">
+              </picture>
+            </a>
             <figcaption>Sending a message</figcaption>
           </figure>
           <figure>
-            <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="images/topic-rules-dark.png">
-              <img src="images/topic-rules.png" width="1440" height="900" loading="lazy" alt="Topic page for the events topic: three subscriptions with their message counts, and their rules expanded: the default rule, a correlation filter on the subject and a SQL filter on a priority property">
-            </picture>
+            <a class="shot" href="images/topic-rules.png" data-light="images/topic-rules.png" data-dark="images/topic-rules-dark.png">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="images/topic-rules-dark.png">
+                <img src="images/topic-rules.png" width="1440" height="900" loading="lazy" alt="Topic page for the events topic: three subscriptions with their message counts, and their rules expanded: the default rule, a correlation filter on the subject and a SQL filter on a priority property">
+              </picture>
+            </a>
             <figcaption>A topic with its subscriptions and rules</figcaption>
           </figure>
         </div>
@@ -160,14 +181,21 @@
     </div>
   </footer>
 
+  <p id="copy-status" class="sr-only" role="status" aria-live="polite"></p>
+
   <script>
+    var copyStatus = document.getElementById('copy-status');
+
     // Copy buttons: copy the text of the code block they point to.
     document.querySelectorAll('.copy').forEach(function (button) {
       button.addEventListener('click', function () {
         var text = document.getElementById(button.dataset.target).textContent;
         var done = function (label) {
           button.textContent = label;
-          setTimeout(function () { button.textContent = 'Copy'; }, 2000);
+          // A separate live region announces the result; a changed button label is not reliably read.
+          copyStatus.textContent = '';
+          setTimeout(function () { copyStatus.textContent = label === 'Copied' ? 'Copied to the clipboard' : 'Copy failed'; }, 50);
+          setTimeout(function () { button.textContent = 'Copy'; copyStatus.textContent = ''; }, 2000);
         };
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(text).then(function () { done('Copied'); }, function () { done('Copy failed'); });
@@ -176,6 +204,16 @@
         }
       });
     });
+
+    // The screenshot links open the full-size image that matches the colour scheme.
+    var dark = window.matchMedia('(prefers-color-scheme: dark)');
+    var setLinks = function () {
+      document.querySelectorAll('a.shot').forEach(function (link) {
+        link.setAttribute('href', dark.matches ? link.dataset.dark : link.dataset.light);
+      });
+    };
+    setLinks();
+    dark.addEventListener('change', setLinks);
   </script>
 </body>
 </html>
