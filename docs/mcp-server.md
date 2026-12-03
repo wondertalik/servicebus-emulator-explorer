@@ -10,7 +10,7 @@ The explorer serves the [Model Context Protocol](https://modelcontextprotocol.io
 | `Explorer:McpToken` | `EXPLORER_MCP_TOKEN` | (empty) | When set, every request needs `Authorization: Bearer <token>`. At least 32 characters and no whitespace at either end, or the explorer does not start. |
 | `Explorer:McpAllowedHosts` | `EXPLORER_MCP_ALLOWED_HOSTS` | `localhost;127.0.0.1;[::1]` | Host names accepted in the `Host` and `Origin` headers, separated by `;`. The port is not compared. |
 
-Generate a token with `openssl rand -hex 32`. Keep it in the environment or in user secrets; `appsettings.json` keeps the key empty, and the config guard refuses a value there.
+Generate a token with `openssl rand -hex 32`. Keep it in the environment or in user secrets; `appsettings.json` keeps the key empty, and the config guard refuses a value there. [Keeping the token in your shell](#keeping-the-token-in-your-shell) shows where to store it for Claude Code.
 
 With the repository's compose stack, add the variables to the hand-made `.env` file (see the README); `docker-compose.explorer.yaml` passes them to the explorer. In your own compose file, add them to the explorer service:
 
@@ -46,6 +46,58 @@ claude mcp add -s user --transport http servicebus-explorer http://localhost:839
 
 A folder's own entry takes priority over the user-wide one. After changing the port or the token, remove a stale entry from inside that folder with `claude mcp remove servicebus-explorer -s local`. `claude mcp get servicebus-explorer` shows which scope and URL a folder uses and whether it connects.
 
+### Adding it by hand
+
+A `.mcp.json` file at the repository root registers the server for everyone who works in the repository. It can be committed, because it only names the variables and never holds the token:
+
+```json
+{
+  "mcpServers": {
+    "servicebus-explorer": {
+      "type": "http",
+      "url": "http://localhost:${EXPLORER_HTTP_PORT:-8390}/mcp",
+      "headers": { "Authorization": "Bearer ${EXPLORER_MCP_TOKEN}" }
+    }
+  }
+}
+```
+
+- Claude Code replaces `${VAR}` with the value of the variable, and `${VAR:-default}` with the default when the variable is not set. This works in `url`, `headers`, `command`, `args` and `env`.
+- Never write the token itself into the file.
+- Without a token, leave out the `headers` block.
+- The first time Claude Code sees a project server, it asks you to approve it.
+- `claude mcp add --scope project ...` writes the same file for you.
+- `claude mcp list` and `claude mcp get servicebus-explorer` show the `${...}` references by name, not their values.
+
+For your own machine only, there is the same entry in the `local` or `user` scope (see "In every project, or only in one" above). Your shell expands a variable inside double quotes before `claude` runs, so the token would be stored as plain text in `~/.claude.json`. To keep the reference instead, use single quotes:
+
+```bash
+claude mcp add -s user --transport http servicebus-explorer http://localhost:8390/mcp --header 'Authorization: Bearer ${EXPLORER_MCP_TOKEN}'
+```
+
+Run `claude mcp get servicebus-explorer` afterwards. If it shows `${EXPLORER_MCP_TOKEN}` by name, the reference was kept. The `.mcp.json` file is the simpler choice when the repository has one.
+
+### Keeping the token in your shell
+
+Claude Code reads the variables from the shell it is started from. Generate the token once, with `openssl rand -hex 32`, give the same value to the explorer, and add it to the file your shell reads at start-up:
+
+```bash
+# zsh: in ~/.zshrc
+export EXPLORER_MCP_TOKEN=<token>
+
+# bash: in ~/.bashrc (on macOS, ~/.bash_profile for login shells)
+export EXPLORER_MCP_TOKEN=<token>
+```
+
+- fish: `set -Ux EXPLORER_MCP_TOKEN <token>`, or a line `set -gx EXPLORER_MCP_TOKEN <token>` in `~/.config/fish/config.fish`.
+- PowerShell: `[Environment]::SetEnvironmentVariable('EXPLORER_MCP_TOKEN', '<token>', 'User')`, or a line `$env:EXPLORER_MCP_TOKEN = '<token>'` in the file `$PROFILE` points to.
+
+Then open a new terminal (or `source` the file), start `claude` from it again, and run `claude mcp get servicebus-explorer`.
+
+To keep the token per project instead of in your global shell setup, use [direnv](https://direnv.net): put `export EXPLORER_MCP_TOKEN=<token>` in a `.envrc` at the repository root and run `direnv allow`. Keep `.envrc` out of git. direnv's `dotenv` command can load the compose env file instead, so Docker Compose and Claude Code share one value; it loads every line of the file, not only the token.
+
+The explorer needs the same value. Set `EXPLORER_MCP_ENABLED=true` and `EXPLORER_MCP_TOKEN` in the compose environment or env file, as described in [Turning it on](#turning-it-on) and the README's [MCP server](../README.md#mcp-server) section, and restart the explorer after a change.
+
 ### Other agents
 
 Any client that speaks Streamable HTTP can use the endpoint. Most take an entry of this shape in their MCP configuration; the file and the exact field names differ per client, so check its documentation:
@@ -66,7 +118,8 @@ Any client that speaks Streamable HTTP can use the endpoint. Most take an entry 
 
 | What you see | Cause | Fix |
 |---|---|---|
-| 401 | A token is set and the request has none, a wrong one, or the header lacks `Bearer` | Register again with `--header "Authorization: Bearer <token>"` |
+| 401 | A token is set and the request has none, a wrong one, or the header lacks `Bearer`; or the explorer and Claude Code hold different values | Compare both values, and register again with `--header "Authorization: Bearer <token>"`, or fix `.mcp.json`. `claude mcp get servicebus-explorer` shows the entry |
+| Missing environment variables: `EXPLORER_MCP_TOKEN` (in `claude mcp list` or `/mcp`) | The variable is not exported in the shell that started `claude`; the server loads with the text `${EXPLORER_MCP_TOKEN}` unexpanded | Export it, see [Keeping the token in your shell](#keeping-the-token-in-your-shell), and start `claude` again |
 | 403 | The `Host` or `Origin` of the request is not in the allowed hosts | Add the name to `EXPLORER_MCP_ALLOWED_HOSTS` |
 | 404 | The endpoint is off | Set `EXPLORER_MCP_ENABLED=true` and restart the explorer |
 | Connection reset or refused | Nothing, or another program, listens on that port: for example another emulator already uses 8390 | Give the explorer a free port with `EXPLORER_HTTP_PORT` and register the new URL |
