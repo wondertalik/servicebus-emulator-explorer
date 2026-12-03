@@ -37,7 +37,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Docs only (*.md anywhere, everything under docs/) or code
+      - name: Docs only (*.md anywhere, everything under docs/ and site/) or code
         id: classify
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -59,7 +59,7 @@ jobs:
               code=false
               while IFS= read -r file; do
                 case "$file" in
-                  docs/* | *.md) ;;
+                  docs/* | site/* | *.md) ;;
                   *) code=true ;;
                 esac
               done <<< "$files"

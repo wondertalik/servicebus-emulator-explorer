@@ -52,9 +52,12 @@ docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
 - `.github/workflows/`: `build-and-test.yml` (`build-test`, `container`), `agent-config-check.yml`,
   `config-secret-guard.yml`, `release-please.yml` (`release-please`, `image`, `image-dry-run`);
   `.github/dependabot.yml`. Job names are required checks: do not rename them.
-  A change of only `*.md` files and `docs/` skips `build-test` and `container` (by `if:`, so the checks still pass).
-- `release-please-config.json` lists `README.md` as an extra file: keep
-  `# x-release-please-version` on the README's image line so releases update the tag.
+  A change of only `*.md` files, `docs/` and `site/` skips `build-test` and `container` (by `if:`, so the checks still pass).
+  `pages.yml` (`pages-build`, `pages-deploy`) deploys the project page from `main`.
+- `site/`: the project page (GitHub Pages, `index.html` + `style.css`); `scripts/assemble-site.sh` builds the
+  artifact folder and `scripts/preview-site.sh` previews it locally.
+- `release-please-config.json` lists `README.md` and `site/index.html` as extra files: keep the
+  `x-release-please-version` marker on their image lines so releases update the tag.
 
 ## Code style
 
