@@ -21,8 +21,57 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
 
 jobs:
+  # build-test and container are required checks, so the workflow always runs and a docs-only change skips
+  # them by `if:` (a skipped job counts as passed); paths-ignore would leave them pending. If `changes` fails,
+  # both still run, so a broken classification never lets a change through untested.
+  changes:
+    name: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Docs only (*.md anywhere, everything under docs/) or code
+        id: classify
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          code=true
+          if [ -z "$BASE_SHA" ] || [ -z "${BASE_SHA//0/}" ]; then
+            echo "No base commit to compare with: treating the change as code"
+          else
+            if [ "$EVENT_NAME" = pull_request ]; then range="$BASE_SHA...$HEAD_SHA"; else range="$BASE_SHA..$HEAD_SHA"; fi
+            if ! files=$(git diff --name-only "$range"); then
+              echo "git diff $range failed: treating the change as code"
+            elif [ -z "$files" ]; then
+              echo "No changed files in $range: treating the change as code"
+            else
+              echo "Changed files in $range:"
+              sed 's/^/  /' <<< "$files"
+              code=false
+              while IFS= read -r file; do
+                case "$file" in
+                  docs/* | *.md) ;;
+                  *) code=true ;;
+                esac
+              done <<< "$files"
+            fi
+          fi
+          echo "code=$code"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   build-test:
     name: build-test
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-24.04
     # Integration tests start SQL Server and the emulator once for the assembly (about 2 minutes on a laptop).
     timeout-minutes: 30
@@ -78,6 +127,8 @@ jobs:
 
   container:
     name: container
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
