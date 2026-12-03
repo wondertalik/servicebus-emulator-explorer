@@ -11,29 +11,28 @@ This project is not affiliated with or endorsed by Microsoft.
 
 ## Add it to your compose file
 
-Paste this service into the compose file that already runs your emulator, then open <http://localhost:5400>:
+Paste this service into the compose file that already runs your emulator, then open <http://localhost:8390>:
 
 ```yaml
   servicebus-explorer:
     image: ghcr.io/wondertalik/servicebus-emulator-explorer:1.1.0 # x-release-please-version
     ports:
       # 127.0.0.1 only: the explorer has no login, so keep it on your machine.
-      - "127.0.0.1:${EXPLORER_HOST_PORT:-5400}:8390"
+      - "127.0.0.1:${EXPLORER_HTTP_PORT:-8390}:${EXPLORER_HTTP_PORT:-8390}"
     environment:
+      EXPLORER_HTTP_PORT: ${EXPLORER_HTTP_PORT:-8390}
       # Service name of the emulator in your compose file.
       EMULATOR_HOST: ${SERVICEBUS_EMULATOR_HOST:-servicebus-emulator}
-      # Ports inside the compose network, not the host ports.
-      EMULATOR_AMQP_PORT: 5672
-      EMULATOR_HTTP_PORT: 5300
       # Hide send, re-send and purge.
-      EXPLORER_READONLY: "false"
+      # EXPLORER_READONLY: "true"
       # MCP endpoint for AI agents, off by default; see "MCP server" below.
       # EXPLORER_MCP_ENABLED: "true"
       # EXPLORER_MCP_TOKEN: ${EXPLORER_MCP_TOKEN}
 ```
 
 - If your emulator service has another name, change `servicebus-emulator`, or set `SERVICEBUS_EMULATOR_HOST`.
-- `EXPLORER_HOST_PORT` changes the port on your machine.
+- `EXPLORER_HTTP_PORT` changes the port, on your machine and in the container.
+- The emulator's ports inside the compose network are the defaults (5672 and 5300). Set `EMULATOR_AMQP_PORT` or `EMULATOR_HTTP_PORT` only if your emulator listens elsewhere; its host ports do not matter here.
 - The image has its own health check: `docker compose ps` shows the explorer as `healthy` once it is up.
 - The explorer starts even when the emulator is not up yet. The badge in the header and `/health/ready` show whether it can reach the emulator.
 - The image is published for linux/amd64 and linux/arm64. The tag is the release version; `latest` and `X.Y` tags also exist.
@@ -174,14 +173,14 @@ Turn it on with `EXPLORER_MCP_ENABLED=true`, and set a token:
 openssl rand -hex 32    # use the output as EXPLORER_MCP_TOKEN
 ```
 
-Register it in Claude Code, with the explorer on <http://localhost:5400>:
+Register it in Claude Code, with the explorer on <http://localhost:8390>:
 
 ```bash
 # without a token
-claude mcp add --transport http servicebus-explorer http://localhost:5400/mcp
+claude mcp add --transport http servicebus-explorer http://localhost:8390/mcp
 
 # with a token
-claude mcp add --transport http servicebus-explorer http://localhost:5400/mcp --header "Authorization: Bearer <token>"
+claude mcp add --transport http servicebus-explorer http://localhost:8390/mcp --header "Authorization: Bearer <token>"
 ```
 
 The registration applies only to the folder you run the command in. Add `-s user` to have it in every project. Other agents, scopes and connection problems are covered in [`docs/mcp-server.md`](docs/mcp-server.md#registering-it-in-claude-code).
@@ -230,23 +229,18 @@ Optional. Add a line only to change the default:
 
 ```dotenv
 # Host ports. Change them when another emulator already uses 5672 and 5300.
-EMULATOR_AMQP_HOST_PORT=5672
-EMULATOR_HTTP_HOST_PORT=5300
-EXPLORER_HOST_PORT=5400
-
-# Emulator HTTP port inside the compose network; the emulator and the explorer both read it
-EMULATOR_HTTP_PORT=5300
+SERVICEBUS_AMQP_PORT=5672
+SERVICEBUS_HTTP_PORT=5300
+# The explorer, on your machine and in the container
+EXPLORER_HTTP_PORT=8390
 
 # Explorer settings (docker-compose.explorer.yaml only)
-EXPLORER_HTTP_PORT=8390
 EXPLORER_READONLY=false
-EXPLORER_REFRESH_SECONDS=5
 
 # MCP endpoint (docker-compose.explorer.yaml only); see "MCP server"
 EXPLORER_MCP_ENABLED=false
 # generate with: openssl rand -hex 32
 EXPLORER_MCP_TOKEN=
-EXPLORER_MCP_ALLOWED_HOSTS=localhost;127.0.0.1;[::1]
 
 # Image tags
 EMULATOR_IMAGE_TAG=2.0.1
@@ -265,13 +259,15 @@ dotnet run --project src/ServiceBusEmulatorExplorer
 # The same on another port, with a setting from the environment
 EXPLORER_HTTP_PORT=5402 dotnet run --project src/ServiceBusEmulatorExplorer
 
-# Everything, with the explorer built from the local Dockerfile (http://localhost:5400)
+# Everything, with the explorer built from the local Dockerfile (http://localhost:8390)
 docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build
-docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml ps   # explorer shows "healthy"
+docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml ps   # servicebus-emulator-explorer shows "healthy"
 
 # Stop and remove
 docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
 ```
+
+Both ways use port 8390. To run the explorer from source while the compose explorer is up, give one of them another `EXPLORER_HTTP_PORT`.
 
 ### Build the image
 

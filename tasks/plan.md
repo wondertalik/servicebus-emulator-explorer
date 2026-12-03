@@ -53,7 +53,7 @@ Root build files and an empty app, the formatter, the Fluent UI shell, the test 
 
 **Checkpoint A**
 - [x] `dotnet build`, `dotnet test` and `scripts/format-csharp.sh` all succeed on a clean clone
-- [x] `docker compose up -d`: `sqlserver` and `emulator-health` healthy, emulator running
+- [x] `docker compose up -d`: `mssql` and `healthcheck-sidecar-service-bus-emulator` healthy, emulator running
 - [x] Risks R1, R2, R3 and R6 have a recorded outcome in this file
 - [ ] Maintainer review
 
@@ -70,7 +70,7 @@ Options and configuration layering, liveness and the self-probe, the emulator te
 
 **Checkpoint C**
 - [x] `docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build` ends with the explorer `healthy`
-- [x] The same with `EXPLORER_HTTP_PORT=9090 EXPLORER_HOST_PORT=5401` is reachable on 5401 and healthy
+- [x] The same with `EXPLORER_HTTP_PORT=5401` is reachable on 5401 and healthy
 - [x] Stopping the emulator turns `/health/ready` unhealthy while the container stays healthy
 - [ ] Maintainer review
 
