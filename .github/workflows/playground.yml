@@ -1,0 +1,45 @@
+name: playground
+
+# A scratch workflow for trying out a GitHub Actions step without merging it to main.
+#
+# Two ways to run it:
+#   1. Push a branch named playground/<anything>: GitHub runs the copy of this file on that branch.
+#        git switch -c playground/my-test   # edit this file, then
+#        git push -u origin playground/my-test
+#   2. Once this file is on main, run any branch's version by hand:
+#        gh workflow run playground.yml --ref <branch>
+#
+# Branch protection and environments still apply: a step that deploys to a protected environment
+# (for example github-pages) will not run from a playground branch.
+on:
+  push:
+    branches:
+      - "playground/**"
+  workflow_dispatch:
+
+# Read-only. Widen it for one experiment if the step needs more, and put it back afterwards.
+# Never add secrets to a playground run: the branch is not reviewed.
+permissions:
+  contents: read
+
+concurrency:
+  group: playground-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  playground:
+    name: playground
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Replace this step with what you want to try.
+      - name: Show where this run comes from
+        run: |
+          echo "ref:   $GITHUB_REF"
+          echo "sha:   $GITHUB_SHA"
+          echo "event: $GITHUB_EVENT_NAME"

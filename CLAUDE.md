@@ -53,6 +53,8 @@ docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
   `config-secret-guard.yml`, `release-please.yml` (`release-please`, `image`, `image-dry-run`);
   `.github/dependabot.yml`. Job names are required checks: do not rename them.
   A change of only `*.md` files and `docs/` skips `build-test` and `container` (by `if:`, so the checks still pass).
+  `playground.yml` (`playground`, not a required check): scratch workflow for trying an Actions step on a
+  `playground/**` branch or by `workflow_dispatch`; read-only, no secrets.
 - `release-please-config.json` lists `README.md` as an extra file: keep
   `# x-release-please-version` on the README's image line so releases update the tag.
 
