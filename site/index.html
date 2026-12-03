@@ -108,11 +108,36 @@
       <section id="mcp" aria-labelledby="mcp-title">
         <h2 id="mcp-title">MCP server</h2>
         <p>With <code>EXPLORER_MCP_ENABLED</code> on, the explorer serves the Model Context Protocol at <code>/mcp</code>. An AI coding agent on your machine can list entities, read messages and dead letters and, unless read-only mode is on, send, re-send and purge, instead of writing throwaway scripts. Set a token whenever it is on.</p>
+        <h3>Turn it on</h3>
+        <p>In the compose service, set <code>EXPLORER_MCP_ENABLED: "true"</code> and <code>EXPLORER_MCP_TOKEN</code>; the snippet above has both, commented out. Generate a token with <code>openssl rand -hex 32</code>.</p>
+
+        <h3>Keep the token in your shell</h3>
+        <p>Claude Code reads variables from the shell it starts in. Put the same token in <code>~/.zshrc</code> or <code>~/.bashrc</code>, then open a new terminal and start <code>claude</code> again.</p>
+        <div class="code">
+          <button type="button" class="copy" data-target="mcp-token" aria-label="Copy the export line">Copy</button>
+          <pre><code id="mcp-token">export EXPLORER_MCP_TOKEN=&lt;token&gt;</code></pre>
+        </div>
+
+        <h3>Register it</h3>
+        <p>With one command. The single quotes keep the reference instead of storing the token.</p>
         <div class="code">
           <button type="button" class="copy" data-target="mcp-add" aria-label="Copy the registration command">Copy</button>
-          <pre><code id="mcp-add">claude mcp add --transport http servicebus-explorer http://localhost:8390/mcp</code></pre>
+          <pre><code id="mcp-add">claude mcp add --transport http servicebus-explorer http://localhost:8390/mcp --header 'Authorization: Bearer ${EXPLORER_MCP_TOKEN}'</code></pre>
         </div>
-        <p>Tools, parameters, tokens and other agents are in the <a href="https://github.com/wondertalik/servicebus-emulator-explorer/blob/main/docs/mcp-server.md">MCP server guide</a>.</p>
+        <p>Or by hand, in a <code>.mcp.json</code> at the repository root. It is safe to commit, because it only names the variables: never put the token itself in it.</p>
+        <div class="code">
+          <button type="button" class="copy" data-target="mcp-json" aria-label="Copy the .mcp.json file">Copy</button>
+          <pre><code id="mcp-json">{
+  "mcpServers": {
+    "servicebus-explorer": {
+      "type": "http",
+      "url": "http://localhost:${EXPLORER_HTTP_PORT:-8390}/mcp",
+      "headers": { "Authorization": "Bearer ${EXPLORER_MCP_TOKEN}" }
+    }
+  }
+}</code></pre>
+        </div>
+        <p>Without a token, leave out the <code>--header</code> option or the <code>headers</code> block. More in the guide: <a href="https://github.com/wondertalik/servicebus-emulator-explorer/blob/main/docs/mcp-server.md#adding-it-by-hand">adding it by hand</a>, <a href="https://github.com/wondertalik/servicebus-emulator-explorer/blob/main/docs/mcp-server.md#keeping-the-token-in-your-shell">keeping the token in your shell</a>, and the <a href="https://github.com/wondertalik/servicebus-emulator-explorer/blob/main/docs/mcp-server.md">MCP server guide</a> for tools, parameters and other agents.</p>
       </section>
 
       <section id="security" aria-labelledby="security-title">
