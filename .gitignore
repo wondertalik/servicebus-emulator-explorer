@@ -6,6 +6,9 @@
 # dotenv files
 .env
 
+# direnv file (the MCP guide keeps the token in a repo-root .envrc)
+.envrc
+
 # User-specific files
 *.rsuser
 *.suo
