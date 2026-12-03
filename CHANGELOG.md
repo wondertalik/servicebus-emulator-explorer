@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.2.0](https://github.com/wondertalik/servicebus-emulator-explorer/compare/v1.1.0...v1.2.0) (2026-12-03)
+
+
+### Features
+
+* project page on GitHub Pages ([#18](https://github.com/wondertalik/servicebus-emulator-explorer/issues/18)) ([0655671](https://github.com/wondertalik/servicebus-emulator-explorer/commit/0655671bcc274fb57f315b10f2796a9117090ad6))
+
+
+### Code Refactoring
+
+* one explorer port, 8390 everywhere ([#15](https://github.com/wondertalik/servicebus-emulator-explorer/issues/15)) ([be70959](https://github.com/wondertalik/servicebus-emulator-explorer/commit/be70959af37df3268890a6f1eb83379059639bc6))
+
+
+### Continuous Integration
+
+* playground workflow for trying out Actions steps without merging ([#17](https://github.com/wondertalik/servicebus-emulator-explorer/issues/17)) ([938a9be](https://github.com/wondertalik/servicebus-emulator-explorer/commit/938a9beffb21935bb14e76601f34790b148eca47))
+
+
+### Documentation
+
+* MCP guide covers .mcp.json by hand and keeping the token in the shell ([#19](https://github.com/wondertalik/servicebus-emulator-explorer/issues/19)) ([f6ca4db](https://github.com/wondertalik/servicebus-emulator-explorer/commit/f6ca4db3508bf486aaeec83291a55dd59c884768))
+
 ## [1.1.0](https://github.com/wondertalik/servicebus-emulator-explorer/compare/v1.0.0...v1.1.0) (2026-12-03)
 
 
