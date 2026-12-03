@@ -54,6 +54,8 @@ docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
   `.github/dependabot.yml`. Job names are required checks: do not rename them.
   A change of only `*.md` files, `docs/` and `site/` skips `build-test` and `container` (by `if:`, so the checks still pass).
   `pages.yml` (`pages-build`, `pages-deploy`) deploys the project page from `main`.
+  `playground.yml` (`playground`, not a required check): scratch workflow for trying an Actions step on a
+  `playground/**` branch or by `workflow_dispatch`; read-only, no secrets.
 - `site/`: the project page (GitHub Pages, `index.html` + `style.css`); `scripts/assemble-site.sh` builds the
   artifact folder and `scripts/preview-site.sh` previews it locally.
 - `release-please-config.json` lists `README.md` and `site/index.html` as extra files: keep the

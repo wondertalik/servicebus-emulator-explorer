@@ -300,6 +300,17 @@ dotnet test tests/ServiceBusEmulatorExplorer.IntegrationTests --configuration Re
 - After changing a package version in `Directory.Packages.props`, run `dotnet restore --force-evaluate` and commit the updated `packages.lock.json` files.
 - Committed config files are templates and must not hold credentials; a check enforces it (see [`docs/config-secret-guard.md`](docs/config-secret-guard.md)). AI coding agents get the rules in [`docs/agent-secret-access.md`](docs/agent-secret-access.md).
 
+### Trying out a workflow change
+
+To try a GitHub Actions step without merging it, edit `.github/workflows/playground.yml` on a branch named `playground/...` and push it; GitHub runs the file as it is on that branch:
+
+```bash
+git switch -c playground/my-test
+git push -u origin playground/my-test
+```
+
+Once the file is on `main`, `gh workflow run playground.yml --ref <branch>` runs any branch's version. It has read-only permissions and no secrets; branch protection and environments such as `github-pages` still apply, so deploy steps to protected environments do not run from a playground branch.
+
 ## License
 
 [MIT](LICENSE)
