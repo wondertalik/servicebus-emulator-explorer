@@ -505,9 +505,9 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
 - [ ] Maintainer: merge the pull request with a merge commit, then the release pull request for 1.1.0
 - [ ] `docker pull ghcr.io/wondertalik/servicebus-emulator-explorer:1.1.0`, and the README registration command works against it
 
-## Phase 9: Navigation, links and settings (release 1.2.0)
+## Phase 9: Navigation, links and settings (release 1.1.0)
 
-Spec: "Phase 9: Navigation, links and settings (release 1.2.0)" in `spec.md`. Plan: "Implementation Plan: Phase 9" in `plan.md`.
+Spec: "Phase 9: Navigation, links and settings (release 1.1.0)" in `spec.md`. Plan: "Implementation Plan: Phase 9" in `plan.md`.
 
 Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a fresh clone with `CI=true` a locked restore, a Release build with 0 warnings and the affected tests green. `Unit` and `Integration` stand for the two test projects. "Browser check" means: run the explorer against the local stack, look, and write the result under the plan's outcomes.
 
@@ -651,8 +651,8 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Depends: 38 to 47. Size: S.
   - Commit: `docs: readme and screenshots for the navigation bar, links and settings`
 
-#### Checkpoint N: release 1.2.0
+#### Checkpoint N: release 1.1.0
 - [ ] All five success criteria of phase 9 pass
 - [ ] CI green on the pull request
-- [ ] Maintainer: merge the pull request, then the release pull request for 1.2.0
-- [ ] `docker pull ghcr.io/wondertalik/servicebus-emulator-explorer:1.2.0` shows the new bar
+- [ ] Maintainer: merge the pull request, then the release pull request for 1.1.0, together with phase 8
+- [ ] `docker pull ghcr.io/wondertalik/servicebus-emulator-explorer:1.1.0` shows the new bar

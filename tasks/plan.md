@@ -300,9 +300,9 @@ None.
 
 ---
 
-# Implementation Plan: Phase 9, navigation, links and settings (release 1.2.0)
+# Implementation Plan: Phase 9, navigation, links and settings (release 1.1.0)
 
-Requirements: [`spec.md`](spec.md), section "Phase 9: Navigation, links and settings (release 1.2.0)". Tasks: [`todo.md`](todo.md), section "Phase 9".
+Requirements: [`spec.md`](spec.md), section "Phase 9: Navigation, links and settings (release 1.1.0)". Tasks: [`todo.md`](todo.md), section "Phase 9".
 
 ## Overview
 
@@ -337,7 +337,7 @@ explorer.js + UiSettings + settings panel with Theme                            
     └── Copy the message body (uses explorer.js)                                              [47]
              ── Checkpoint M: settings and copy ──
 README, screenshots, spec project structure                                                   [48]
-             ── Checkpoint N: release 1.2.0 ──
+             ── Checkpoint N: release 1.1.0 ──
 ```
 
 Tasks 39 and 40 depend only on 38. Tasks 42 and 43 depend only on 41. Tasks 45, 46 and 47 depend only on 44. Task 41 does not depend on 39 or 40.
@@ -371,11 +371,11 @@ Tasks 39 and 40 depend only on 38. Tasks 42 and 43 depend only on 41. Tasks 45, 
 
 ### Phase 9d: Documentation (task 48)
 
-**Checkpoint N: release 1.2.0**
+**Checkpoint N: release 1.1.0**
 - [ ] All five success criteria of phase 9 pass
 - [ ] CI green on the pull request
 - [ ] README shows the new screens; no screenshot contains real data
-- [ ] Maintainer merges the pull request, then the release pull request for 1.2.0; image tags `1.2.0`, `1.2`, `latest`
+- [ ] Maintainer merges the pull request, then the release pull request for 1.1.0, together with phase 8; image tags `1.1.0`, `1.1`, `latest`
 
 ## Parallelization
 
@@ -461,7 +461,7 @@ Written for one session at a time. If split:
 ## Order and commits
 
 - One commit per task with the suggested message, made by the control session after review, on `feat/navigation-links-settings`. The maintainer pushes.
-- One pull request for the phase. The `feat:` commits make the release 1.2.0, with a merge commit or a squash.
+- One pull request for the phase. The `feat:` commits, with a merge commit or a squash, went into the 1.1.0 release pull request, together with phase 8.
 
 ## Open questions
 
