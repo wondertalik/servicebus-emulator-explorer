@@ -151,6 +151,7 @@
     private MessageCounts? _counts;
     private EmulatorError? _countError;
     private bool _counting;
+    private bool _tornDown;
     private MessageGrid? _mainGrid;
     private MessageGrid? _deadLetterGrid;
     private IReadOnlyCollection<long> _checked = [];
@@ -498,15 +499,24 @@
     /// </summary>
     private void SwitchTab(string? tabId)
     {
-        // While the page is torn down the tabs report changes; the address has moved on, so they are ignored.
+        // While the page is torn down the tabs report changes; they are not the user's, so they are ignored.
         bool deadLetter = tabId == "tab-dead-letter";
-        if (deadLetter == DeadLetterTab || AddressTab() is null)
+        if (deadLetter == DeadLetterTab || !CanNavigate())
         {
             return;
         }
 
         DeadLetterTab = deadLetter;
         Navigation.NavigateTo(Hrefs.Explorer(Entity, deadLetter));
+    }
+
+    /// <summary>
+    /// Only a user's action navigates: never in a static render, where navigating throws, nor while the page is
+    /// torn down, nor once the address belongs to another page.
+    /// </summary>
+    private bool CanNavigate()
+    {
+        return RendererInfo.IsInteractive && !_tornDown && AddressTab() is not null;
     }
 
     /// <summary>
@@ -519,6 +529,7 @@
 
     public void Dispose()
     {
+        _tornDown = true;
         Navigation.LocationChanged -= OnLocationChanged;
         _entityWork.Cancel();
         _entityWork.Dispose();
@@ -567,7 +578,7 @@
     private void Select(SubQueueKind subQueue, MessageSummary message)
     {
         // The grids of both tabs are rendered, but only the shown tab's grid can be clicked.
-        if (subQueue == SubQueueKind.DeadLetter == DeadLetterTab && AddressTab() is not null)
+        if (subQueue == SubQueueKind.DeadLetter == DeadLetterTab && CanNavigate())
         {
             Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("message", message.SequenceNumber), replace: true);
         }
@@ -575,7 +586,7 @@
 
     private void CloseDetail()
     {
-        if (AddressTab() is null)
+        if (!CanNavigate())
         {
             return;
         }
