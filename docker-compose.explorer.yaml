@@ -12,16 +12,12 @@ services:
         condition: service_healthy
     ports:
       # 127.0.0.1 only: the explorer has no login, so keep it on your machine.
-      - "127.0.0.1:${EXPLORER_HOST_PORT:-5400}:${EXPLORER_HTTP_PORT:-8390}"
+      - "127.0.0.1:${EXPLORER_HTTP_PORT:-8390}:${EXPLORER_HTTP_PORT:-8390}"
     environment:
+      # The emulator's ports inside the compose network are the explorer's defaults (5672, 5300).
       EMULATOR_HOST: servicebus-emulator
-      # Port inside the compose network: the emulator always listens for AMQP on 5672.
-      EMULATOR_AMQP_PORT: 5672
-      EMULATOR_HTTP_PORT: ${EMULATOR_HTTP_PORT:-5300}
       EXPLORER_HTTP_PORT: ${EXPLORER_HTTP_PORT:-8390}
       EXPLORER_READONLY: ${EXPLORER_READONLY:-false}
-      EXPLORER_REFRESH_SECONDS: ${EXPLORER_REFRESH_SECONDS:-5}
       # MCP endpoint for AI agents: off unless set; see README "MCP server".
       EXPLORER_MCP_ENABLED: ${EXPLORER_MCP_ENABLED:-false}
       EXPLORER_MCP_TOKEN: ${EXPLORER_MCP_TOKEN:-}
-      EXPLORER_MCP_ALLOWED_HOSTS: "${EXPLORER_MCP_ALLOWED_HOSTS:-localhost;127.0.0.1;[::1]}"

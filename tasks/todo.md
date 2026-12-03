@@ -143,9 +143,9 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 - [x] **Task 12: Docker image and explorer overlay**
   - Acceptance:
     - `App/Dockerfile` is multi-stage, builds from the repository root with locked restore, runs non-root on the chiseled .NET 11 ASP.NET image, and has the `HEALTHCHECK` from the spec. Outcome for R5 recorded.
-    - `docker-compose.explorer.yaml` builds the image, waits for `emulator-health: condition: service_healthy` (the busybox sidecar that probes the emulator's `/health`), maps `${EXPLORER_HOST_PORT:-5400}:${EXPLORER_HTTP_PORT:-8390}` and passes every explorer variable.
+    - `docker-compose.explorer.yaml` builds the image, waits for `emulator-health: condition: service_healthy` (the busybox sidecar that probes the emulator's `/health`), maps `127.0.0.1:${EXPLORER_HTTP_PORT:-8390}:${EXPLORER_HTTP_PORT:-8390}` and sets `EMULATOR_HOST`, `EXPLORER_HTTP_PORT`, `EXPLORER_READONLY` and the MCP variables; the rest keep their defaults.
     - `.dockerignore` keeps `bin`, `obj`, `.git`, `tests` output and `.env` out of the build context.
-  - Verify: `docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build`; explorer `healthy` within 30 s; repeat with `EXPLORER_HTTP_PORT=9090 EXPLORER_HOST_PORT=5401`; `docker compose stop` the emulator and confirm ready is 503, container still healthy; `docker buildx build --platform linux/amd64,linux/arm64` succeeds.
+  - Verify: `docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build`; explorer `healthy` within 30 s; repeat with `EXPLORER_HTTP_PORT=5401`; `docker compose stop` the emulator and confirm ready is 503, container still healthy; `docker buildx build --platform linux/amd64,linux/arm64` succeeds.
   - Files: `App/Dockerfile`, `docker-compose.explorer.yaml`, `.dockerignore`, `tasks/plan.md`
   - Depends on: 5, 11. Size: S
   - Commit: `build: docker image with healthcheck and compose overlay`
@@ -480,7 +480,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
 
 - [x] **Task 36: Compose pass-through and documentation**
   - Acceptance:
-    - `docker-compose.explorer.yaml` passes the three MCP variables through with safe defaults (endpoint off, no token); the README's hand-made environment file section lists them in the optional block.
+    - `docker-compose.explorer.yaml` passes `EXPLORER_MCP_ENABLED` and `EXPLORER_MCP_TOKEN` through with safe defaults (endpoint off, no token); the README's hand-made environment file section lists them in the optional block.
     - The README has a short "MCP server" section: what it is for, turning it on, the one-command registration with and without a token, the tool list marked read-only, changing and destructive, and the security note (no login, localhost is not authentication, the token, read-only mode). The copyable compose snippet shows the two variables commented out.
     - `docs/mcp-server.md` is the tool reference: every parameter, result field and error, the message ID modes, the topic behaviour of re-send, examples, and how to call the endpoint from another container.
     - `CLAUDE.md` gains the commands and the `Mcp/` structure line; the spec's success criteria are ticked or annotated; the README table test covers the three settings.

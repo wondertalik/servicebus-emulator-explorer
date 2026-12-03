@@ -132,9 +132,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      # Non-default explorer ports, so the job proves both settings are honoured.
-      EXPLORER_HTTP_PORT: "9090"
-      EXPLORER_HOST_PORT: "5401"
+      # A non-default explorer port, so the job proves the mapping and the image healthcheck follow it.
+      EXPLORER_HTTP_PORT: "5401"
       COMPOSE_FILE: docker-compose.yaml:docker-compose.explorer.yaml
     steps:
       - name: Checkout
@@ -157,7 +156,7 @@ jobs:
           echo "explorer container: $status"
           test "$status" = healthy
           curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors \
-            "http://localhost:${EXPLORER_HOST_PORT}/health/ready"
+            "http://localhost:${EXPLORER_HTTP_PORT}/health/ready"
 
       - name: MCP endpoint is off by default
         run: scripts/check-mcp-endpoint.sh off

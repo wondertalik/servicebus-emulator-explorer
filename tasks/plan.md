@@ -70,7 +70,7 @@ Options and configuration layering, liveness and the self-probe, the emulator te
 
 **Checkpoint C**
 - [x] `docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build` ends with the explorer `healthy`
-- [x] The same with `EXPLORER_HTTP_PORT=9090 EXPLORER_HOST_PORT=5401` is reachable on 5401 and healthy
+- [x] The same with `EXPLORER_HTTP_PORT=5401` is reachable on 5401 and healthy
 - [x] Stopping the emulator turns `/health/ready` unhealthy while the container stays healthy
 - [ ] Maintainer review
 

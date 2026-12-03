@@ -31,7 +31,7 @@ dotnet run --project src/ServiceBusEmulatorExplorer
 EXPLORER_MCP_ENABLED=true dotnet run --project src/ServiceBusEmulatorExplorer   # + MCP endpoint on http://localhost:8390/mcp
 docker compose down
 docker build -f src/ServiceBusEmulatorExplorer/Dockerfile -t servicebus-emulator-explorer:local .
-docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build   # + explorer on :5400
+docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build   # + explorer on :8390
 docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
 ```
 

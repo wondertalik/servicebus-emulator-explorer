@@ -189,10 +189,10 @@ The repository carries its own stack so the project can be checked without any o
 
 - **`docker-compose.yaml`**: SQL Server and the Service Bus emulator only. Used with `dotnet run` or the IDE.
   - The emulator cannot run without SQL Server, so the file always contains both. The emulator gets `SQL_SERVER` (the SQL Server service name) and the same `MSSQL_SA_PASSWORD`.
-  - Start order: SQL Server has a healthcheck, and the emulator starts only when it is healthy (`depends_on: condition: service_healthy`). The emulator image 2.0.1 has no shell, curl or wget, so its health is probed by the `emulator-health` busybox sidecar (`wget -q --spider http://servicebus-emulator:${EMULATOR_HTTP_PORT:-5300}/health`, image tag `BUSYBOX_IMAGE_TAG`, default `1.37.0`); the emulator itself has no healthcheck. The explorer in the overlay waits for `emulator-health: condition: service_healthy`.
-- **`docker-compose.explorer.yaml`**: overlay that adds the explorer, built from the local `Dockerfile`. Used to check the image, its `HEALTHCHECK` and the environment variables. It publishes the explorer's port on `127.0.0.1` only.
+  - Start order: SQL Server has a healthcheck, and the emulator starts only when it is healthy (`depends_on: condition: service_healthy`). The emulator image 2.0.1 has no shell, curl or wget, so its health is probed by the `emulator-health` busybox sidecar (`wget -q --spider http://servicebus-emulator:5300/health`, image tag `BUSYBOX_IMAGE_TAG`, default `1.37.0`); the emulator itself has no healthcheck. The explorer in the overlay waits for `emulator-health: condition: service_healthy`.
+- **`docker-compose.explorer.yaml`**: overlay that adds the explorer, built from the local `Dockerfile`. Used to check the image, its `HEALTHCHECK` and the environment variables. It publishes the explorer's port on `127.0.0.1` only, as `127.0.0.1:${EXPLORER_HTTP_PORT:-8390}:${EXPLORER_HTTP_PORT:-8390}`, so source and compose share the URL <http://localhost:8390> and one variable moves it. It sets only `EMULATOR_HOST`, `EXPLORER_HTTP_PORT`, `EXPLORER_READONLY`, `EXPLORER_MCP_ENABLED` and `EXPLORER_MCP_TOKEN`; every other setting keeps its default.
 - Own compose project name (`servicebus-emulator-explorer`) and no fixed `container_name`, so it never collides with another stack's containers.
-- Every host port is a variable with a default: `EMULATOR_AMQP_HOST_PORT` (5672), `EMULATOR_HTTP_HOST_PORT` (5300), `EXPLORER_HOST_PORT` (5400). Another emulator already bound to 5672/5300 on the machine is handled by changing these, not by editing the file.
+- Every host port is a variable with a default: `EMULATOR_AMQP_HOST_PORT` (5672), `EMULATOR_HTTP_HOST_PORT` (5300), `EXPLORER_HTTP_PORT` (8390, the same port inside the container). Another emulator already bound to 5672/5300 on the machine is handled by changing these, not by editing the file. Inside the compose network the emulator always listens on 5672 and 5300, the explorer's defaults.
 - Image tags are variables with pinned defaults: `EMULATOR_IMAGE_TAG` (`2.0.1`), `MSSQL_IMAGE_TAG` (`2022-latest`).
 - `MSSQL_SA_PASSWORD` has no default: compose refuses to start with a message naming the missing variable. `ACCEPT_EULA` is set to `"Y"` in the compose file for SQL Server and the emulator, so starting the stack accepts both licences; the README says so. The maintainer creates a gitignored `.env` by hand; the README section "The `.env` file" lists every required and optional variable with its meaning and default, and is updated whenever a compose variable is added. Agents never read or write `.env`.
 - **`azure-service-bus-emulator-config.json`** defines entities that exercise every feature:
@@ -368,7 +368,7 @@ public sealed record QueueSummary(string Name, long Total, long Active, long Dea
 | Component | `UnitTests` | Read-only mode hides actions, confirm dialog gating purge, grid rendering, detail panel | bUnit |
 | Integration | `IntegrationTests` | Real emulator via Testcontainers, one shared connection: entity lists and counts, computed subscription count, peek and paging with real messages, dead-letter reason round-trip, send, re-send (selected messages move, unselected stay with delivery count +1, failed send keeps the message), purge, re-send and purge refused on a session-enabled queue, `/health/live`, `/health/ready` healthy and unhealthy, `--healthcheck` exit codes | `Testcontainers.ServiceBus`, `WebApplicationFactory` |
 | Static | `build-test` CI step | `scripts/inspect-code.sh`: ReSharper inspections of severity WARNING and above in `.cs` and `.razor`, so what the IDE flags but the compiler accepts (Razor markup the IDE cannot parse, ambiguous calls, unused usings) fails CI | `dotnet jb inspectcode` (pinned local tool) |
-| Container | CI job, since 1.0.0 | Image builds for both platforms; the full compose stack starts with non-default `EXPLORER_HTTP_PORT` and host ports; the explorer reaches `healthy` and answers `/health/ready` with 200 | docker compose + `docker inspect` + curl from the runner |
+| Container | CI job, since 1.0.0 | Image builds for both platforms; the full compose stack starts with a non-default `EXPLORER_HTTP_PORT`; the explorer reaches `healthy` and answers `/health/ready` with 200 | docker compose + `docker inspect` + curl from the runner |
 
 Conventions:
 
@@ -408,7 +408,7 @@ Conventions:
 ## Success Criteria
 
 1. `docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build` brings up SQL Server, the emulator and the explorer; the explorer container is `healthy` within 30 s. `docker compose up -d` alone brings up the emulator for `dotnet run`.
-2. With `EXPLORER_HOST_PORT=5401` and `EXPLORER_HTTP_PORT=9090` the explorer is reachable on `http://localhost:5401` and stays healthy.
+2. With `EXPLORER_HTTP_PORT=5401` the explorer is reachable on `http://localhost:5401` and stays healthy.
 3. The queues and topics page lists every entity from `azure-service-bus-emulator-config.json` with counts matching the messages actually in each entity (computed by peeking). A message sent to `orders-expiring` appears on its Dead-letter tab after its TTL; the emulator sweeps periodically, so allow about 40 seconds.
 4. After sending 3 messages through the UI and dead-lettering 1 with a test client, counts update on Refresh, the message appears on the Dead-letter tab with its reason, and re-send moves it back.
 5. Purge empties a queue and reports the number removed.
@@ -451,6 +451,7 @@ These cannot be done from the repository and are needed once. Workflows: `build-
 | Message counts | Computed by peeking, capped at 1000 per sub-queue; the emulator's admin counts are 0 and are not used |
 | Read-only mode | Off by default |
 | Local stack | `docker-compose.yaml` (emulator + SQL Server) and `docker-compose.explorer.yaml` overlay (explorer from the local Dockerfile) |
+| Explorer port | 8390 from source, in the container and on the host in compose; `EXPLORER_HTTP_PORT` moves it everywhere, on both sides of the compose mapping. The overlay and the README snippet set only what differs from the defaults |
 | Local configuration | dotnet user-secrets; `appsettings.json` documents every key with its default; environment variables in Docker |
 | Image | `ghcr.io/wondertalik/servicebus-emulator-explorer` |
 | Listen address | Localhost only outside a container, every interface inside one (detected with `DOTNET_RUNNING_IN_CONTAINER`) |
@@ -526,7 +527,7 @@ Facts established by a spike against the 2.4.0 packages on net11.0 (a scratch ap
 - `Explorer:McpToken` is a sensitive key for the config guard: it stays empty in `appsettings.json`, and the token comes from the environment or user secrets only.
 - `EXPLORER_READONLY=true` means the MCP server does not know the three write tools: they are taken out of its tool collection when its options are built, from the validated settings, before any request (the same effect as not registering them: absent from `tools/list`, and a call is the protocol error "Unknown tool"). The service refuses writes as it does for the UI. There is no separate MCP write switch.
 - Options records keep every member `required`; the README table and its test gain the three rows.
-- `docker-compose.explorer.yaml` passes the three variables through, and the README `.env` section lists them in the optional block:
+- `docker-compose.explorer.yaml` passes `EXPLORER_MCP_ENABLED` and `EXPLORER_MCP_TOKEN` through (the allowed hosts keep their default), and the README `.env` section lists them in the optional block:
 
 ```dotenv
 EXPLORER_MCP_ENABLED=true
@@ -648,7 +649,7 @@ Release 1.0.0 always keeps the message ID when it re-sends, and completes the or
 EXPLORER_MCP_ENABLED=true dotnet run --project src/ServiceBusEmulatorExplorer
 
 # Register it in an MCP client (the README also shows the token variant)
-claude mcp add --transport http servicebus-explorer http://localhost:5400/mcp
+claude mcp add --transport http servicebus-explorer http://localhost:8390/mcp
 
 # MCP tests only
 dotnet test ServiceBusEmulatorExplorer.slnx --filter "FullyQualifiedName~Mcp"
@@ -729,7 +730,7 @@ Never:
 
 ### Success criteria
 
-1. With `EXPLORER_MCP_ENABLED=true`, registering the server with `claude mcp add --transport http servicebus-explorer http://localhost:5400/mcp` and asking "why is the orders queue stuck?" lets an agent list the entities and read a dead letter's reason and body.
+1. With `EXPLORER_MCP_ENABLED=true`, registering the server with `claude mcp add --transport http servicebus-explorer http://localhost:8390/mcp` and asking "why is the orders queue stuck?" lets an agent list the entities and read a dead letter's reason and body.
 2. An agent re-sends one dead-lettered message selected by a body field. The message is on the main entity and gone from the dead-letter queue, and a second call right after finds nothing locked.
 3. On a queue with duplicate detection, a re-send with default arguments arrives under a new message ID, and no re-send ever removes a dead letter whose copy the broker dropped.
 4. With `EXPLORER_READONLY=true` the client sees two tools, and no write is possible.

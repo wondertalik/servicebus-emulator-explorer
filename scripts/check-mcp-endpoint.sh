@@ -3,12 +3,12 @@
 # Checks the explorer's MCP endpoint over HTTP with curl, as the CI container job does.
 #   scripts/check-mcp-endpoint.sh off   the endpoint is off: /mcp answers 404
 #   scripts/check-mcp-endpoint.sh on    the endpoint is on with a token: tools, a call, 401, 403, 405
-# Reads EXPLORER_HOST_PORT (default 5400) and, for "on", EXPLORER_MCP_TOKEN. The token is never printed.
+# Reads EXPLORER_HTTP_PORT (default 8390) and, for "on", EXPLORER_MCP_TOKEN. The token is never printed.
 #
 set -eu
 
 mode=${1:-}
-base="http://localhost:${EXPLORER_HOST_PORT:-5400}/mcp"
+base="http://localhost:${EXPLORER_HTTP_PORT:-8390}/mcp"
 failures=0
 # The last response body; post runs in a subshell, so it writes here instead of setting a variable.
 response=$(mktemp)
