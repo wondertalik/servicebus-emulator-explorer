@@ -444,6 +444,7 @@ These cannot be done from the repository and are needed once. Workflows: `build-
 | Docker `HEALTHCHECK` endpoint | Liveness |
 | Auto-refresh interval | `EXPLORER_REFRESH_SECONDS`, default 5 |
 | Container-health CI job | Yes, since 1.0.0 |
+| Docs-only changes in CI | A `changes` job in `build-and-test.yml` compares the commits; when every changed file is `*.md` or under `docs/`, `build-test` and `container` are skipped by `if:`. `paths-ignore` is not used, because it would leave the required checks pending; a skipped job counts as passed. No base commit, or a failed diff, counts as code, and if the `changes` job fails, both jobs run |
 | Formatter | ReSharper CLI 2026.3.0.2 with the maintainer's existing `.editorconfig` and `format-csharp.sh` |
 | Code inspection | `scripts/inspect-code.sh` in the `build-test` job after the build, severity WARNING and above, `.cs` and `.razor`, no build of its own (`--no-build`; restored references are enough). Findings are fixed at the cause; a suppression comment only for a proven false positive, with the reason next to it. Added after the IDE flagged Razor errors the compiler accepted: a literal `"` before `@Name` in markup text makes ReSharper misparse the element (use `&quot;`), and the formatter then writes `</Tag >` |
 | Solution format | `.slnx` |

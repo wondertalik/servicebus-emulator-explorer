@@ -297,6 +297,7 @@ dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --configuration Release -
 dotnet test tests/ServiceBusEmulatorExplorer.IntegrationTests --configuration Release --no-build
 ```
 
+- A change that touches only Markdown files and files under `docs/` skips the `build-test` and `container` jobs; a skipped job counts as passed.
 - `scripts/inspect-code.sh` runs ReSharper's inspections over `.cs` and `.razor` and fails on any warning, including Razor markup that compiles but that Rider or ReSharper cannot parse.
 - The integration tests start their own emulator with Testcontainers, so they need Docker but not the compose stack.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `deps:`, `ci:` and so on); release-please builds the changelog and the version from them.
