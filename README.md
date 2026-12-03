@@ -15,7 +15,7 @@ Paste this service into the compose file that already runs your emulator, then o
 
 ```yaml
   servicebus-explorer:
-    image: ghcr.io/wondertalik/servicebus-emulator-explorer:1.0.0 # x-release-please-version
+    image: ghcr.io/wondertalik/servicebus-emulator-explorer:1.1.0 # x-release-please-version
     ports:
       # 127.0.0.1 only: the explorer has no login, so keep it on your machine.
       - "127.0.0.1:${EXPLORER_HOST_PORT:-5400}:8390"

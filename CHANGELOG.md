@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.1.0](https://github.com/wondertalik/servicebus-emulator-explorer/compare/v1.0.0...v1.1.0) (2026-12-03)
+
+
+### Features
+
+* add MCP server for AI coding agents ([#8](https://github.com/wondertalik/servicebus-emulator-explorer/issues/8)) ([94b18c0](https://github.com/wondertalik/servicebus-emulator-explorer/commit/94b18c026ac3ee6a314e9940ad656decc1131133))
+* navigation bar, links and settings ([#11](https://github.com/wondertalik/servicebus-emulator-explorer/issues/11)) ([8e92cc9](https://github.com/wondertalik/servicebus-emulator-explorer/commit/8e92cc9348675968eb9b0c22b709da3888c7cdd9))
+
+
+### Bug Fixes
+
+* no navigation while an explorer page is rendered on the server or torn down ([#14](https://github.com/wondertalik/servicebus-emulator-explorer/issues/14)) ([31a83cd](https://github.com/wondertalik/servicebus-emulator-explorer/commit/31a83cd459772c51bdad895236b9aec237d65e80))
+* re-send loses the message on entities with duplicate detection ([#6](https://github.com/wondertalik/servicebus-emulator-explorer/issues/6)) ([30d6fc3](https://github.com/wondertalik/servicebus-emulator-explorer/commit/30d6fc354fdb25bfa6558d216a773db796dd28ef))
+
+
+### Continuous Integration
+
+* open release PRs through a GitHub App so their checks run ([#10](https://github.com/wondertalik/servicebus-emulator-explorer/issues/10)) ([7533bb3](https://github.com/wondertalik/servicebus-emulator-explorer/commit/7533bb3701c45285af71dac064ecfd5c8ac7e2ae))
+* skip build-test and container when only docs change ([#13](https://github.com/wondertalik/servicebus-emulator-explorer/issues/13)) ([f1fea22](https://github.com/wondertalik/servicebus-emulator-explorer/commit/f1fea221c438ff41f08d394699131722c33ba280))
+
+
+### Documentation
+
+* describe the current state only; phase 9 ships in 1.1.0 ([#12](https://github.com/wondertalik/servicebus-emulator-explorer/issues/12)) ([ed61c4d](https://github.com/wondertalik/servicebus-emulator-explorer/commit/ed61c4d4184df09013390a85d11e13398584fa84))
+
 ## 1.0.0 (2026-12-02)
 
 
