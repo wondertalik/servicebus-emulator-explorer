@@ -168,6 +168,7 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         Messages.PeekAsync(subscription, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>())
             .Returns([Summary(11)]);
 
+        UseRenderer();
         IRenderedComponent<Explorer> page = Render<Explorer>(parameters => parameters
             .Add(explorer => explorer.TopicName, "events")
             .Add(explorer => explorer.SubscriptionName, "all"));
@@ -412,10 +413,44 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         navigation.ToBaseRelativePath(navigation.Uri).ShouldBe("topics");
     }
 
-    private IRenderedComponent<Explorer> RenderAt(string url)
+    [Theory]
+    [InlineData("queues/orders")]
+    [InlineData("queues/orders/dead-letter")]
+    [InlineData("queues/orders?message=7")]
+    public async Task Tearing_the_page_down_does_not_navigate(string url)
+    {
+        IRenderedComponent<Explorer> page = RenderAt(url);
+        page.WaitForAssertion(() => page.FindComponents<MessageGrid>().Count.ShouldBe(2));
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        int before = navigation.History.Count;
+
+        await DisposeComponentsAsync();
+
+        navigation.History.Count.ShouldBe(before);
+        navigation.Uri.ShouldEndWith("/" + url);
+    }
+
+    [Theory]
+    [InlineData("queues/orders")]
+    [InlineData("queues/orders/dead-letter")]
+    [InlineData("queues/orders?message=7")]
+    public async Task A_static_render_does_not_navigate_while_it_renders_or_is_torn_down(string url)
+    {
+        IRenderedComponent<Explorer> page = RenderAt(url, false);
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        int before = navigation.History.Count;
+
+        await SwitchTabAsync(page, url.Contains("dead-letter") ? "tab-messages" : "tab-dead-letter");
+        await DisposeComponentsAsync();
+
+        navigation.History.Count.ShouldBe(before);
+    }
+
+    private IRenderedComponent<Explorer> RenderAt(string url, bool interactive = true)
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo(url);
         string[] segments = url.Split('?')[0].Split('/').Select(Uri.UnescapeDataString).ToArray();
+        UseRenderer(interactive);
         return segments[0] == "queues"
             ? Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, segments[1]))
             : Render<Explorer>(parameters => parameters

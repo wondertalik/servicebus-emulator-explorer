@@ -1,4 +1,5 @@
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
@@ -51,6 +52,15 @@ public abstract class ExplorerComponentTest : BunitContext
     }
 
     protected IEntityService Entities { get; } = Substitute.For<IEntityService>();
+
+    /// <summary>
+    /// Renders interactively on the server, as the app does, or as the static prerender when false. Call after the
+    /// services are set up, right before rendering, because it builds the renderer.
+    /// </summary>
+    protected void UseRenderer(bool interactive = true)
+    {
+        SetRendererInfo(interactive ? new RendererInfo("Server", true) : new RendererInfo("Static", false));
+    }
 
     /// <summary>
     /// Runs the components in read-only mode; call before rendering.

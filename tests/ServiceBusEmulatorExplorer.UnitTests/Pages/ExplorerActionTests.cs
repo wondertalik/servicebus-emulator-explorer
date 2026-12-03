@@ -21,6 +21,7 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
         Messages.PeekAsync(Orders, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
             .Returns([Summary(3)]);
 
+        UseRenderer();
         IRenderedComponent<Explorer> page =
             Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, "orders"));
         IRenderedComponent<Topic> topic =
@@ -80,6 +81,7 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
         Entities.GetPropertiesAsync(Orders, Arg.Any<CancellationToken>()).Returns(loading.Task);
         Messages.PeekAsync(Orders, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
             .Returns([Summary(3)]);
+        UseRenderer();
         IRenderedComponent<Explorer> page =
             Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, "orders"));
 
@@ -128,6 +130,7 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
             .Returns(new ResendResult([
                 new ResendOutcome(3, ResendStatus.Resent), new ResendOutcome(5, ResendStatus.NotFound)
             ]));
+        UseRenderer();
         IRenderedComponent<Explorer> page = Render<Explorer>(parameters => parameters
             .Add(explorer => explorer.TopicName, "events")
             .Add(explorer => explorer.SubscriptionName, "all"));
@@ -404,6 +407,7 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
 
     private IRenderedComponent<Explorer> RenderOrders()
     {
+        UseRenderer();
         IRenderedComponent<Explorer> page =
             Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, "orders"));
         page.WaitForAssertion(() => Buttons(page, "Purge").ShouldNotBeEmpty());

@@ -86,6 +86,7 @@ public sealed class ExplorerRouteTests : ExplorerComponentTest
     private IRenderedComponent<Router> RenderRouterAt(string url)
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo(url);
+        UseRenderer();
         return Render<Router>(parameters => parameters
             .Add(router => router.AppAssembly, typeof(Explorer).Assembly)
             .Add(router => router.NotFoundPage, typeof(NotFound))
