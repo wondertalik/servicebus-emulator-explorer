@@ -152,7 +152,7 @@ jobs:
 
       - name: Explorer is healthy and ready
         run: |
-          status=$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps --quiet explorer)")
+          status=$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps --quiet servicebus-emulator-explorer)")
           echo "explorer container: $status"
           test "$status" = healthy
           curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors \
@@ -170,7 +170,7 @@ jobs:
 
       - name: MCP endpoint answers, and refuses without the token or from a foreign host or origin
         run: |
-          docker compose up --detach --wait --wait-timeout 120 explorer
+          docker compose up --detach --wait --wait-timeout 120 servicebus-emulator-explorer
           scripts/check-mcp-endpoint.sh on
 
       - name: Collect container logs

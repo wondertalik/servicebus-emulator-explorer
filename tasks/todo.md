@@ -57,10 +57,10 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 
 - [x] **Task 5: Local emulator stack**
   - Acceptance:
-    - `docker-compose.yaml` starts SQL Server and the emulator under the project name `servicebus-emulator-explorer`, no fixed container names, SQL Server healthcheck, emulator waits for it (`service_healthy`); the emulator image 2.0.1 has no shell, curl or wget, so an `emulator-health` busybox sidecar probes its `/health` and the emulator has no healthcheck of its own; host ports and image tags are variables; `MSSQL_SA_PASSWORD` is required with a clear error; `ACCEPT_EULA: "Y"` is set in the compose file.
+    - `docker-compose.yaml` starts SQL Server and the emulator under the project name `servicebus-emulator-explorer`, no fixed container names, SQL Server healthcheck, emulator waits for it (`service_healthy`); the emulator image 2.0.1 has no shell, curl or wget, so a `healthcheck-sidecar-service-bus-emulator` busybox sidecar probes its `/health` and the emulator has no healthcheck of its own; host ports and image tags are variables; `MSSQL_SA_PASSWORD` is required with a clear error; `ACCEPT_EULA: "Y"` is set in the compose file.
     - `azure-service-bus-emulator-config.json` defines `orders`, `orders-expiring` (TTL 10 s, dead-letter on expiration), `orders-sessions`, and topic `events` with subscriptions `all`, `high-priority` (SQL filter), `by-subject` (correlation filter).
     - Outcomes for R3 (custom AMQP host port) and R6 (each entity type accepted) recorded in `plan.md`; README `.env` section matches the variables used.
-  - Verify (maintainer has created `.env`): `docker compose up -d`, `docker compose ps` shows `sqlserver` and `emulator-health` healthy and the emulator running; a scratch console probe lists the 3 queues and the topic with 3 subscriptions; the same with `EMULATOR_AMQP_HOST_PORT=5673 EMULATOR_HTTP_HOST_PORT=5301` peeks successfully; without `.env` values compose prints the missing variable.
+  - Verify (maintainer has created `.env`): `docker compose up -d`, `docker compose ps` shows `mssql` and `healthcheck-sidecar-service-bus-emulator` healthy and the emulator running; a scratch console probe lists the 3 queues and the topic with 3 subscriptions; the same with `SERVICEBUS_AMQP_PORT=5673 SERVICEBUS_HTTP_PORT=5301` peeks successfully; without `.env` values compose prints the missing variable.
   - Files: `docker-compose.yaml`, `azure-service-bus-emulator-config.json`, `README.md`, `tasks/plan.md`
   - Depends on: none. Size: S
   - Commit: `build: local emulator stack`
@@ -74,7 +74,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 
 ### Checkpoint A
 - [ ] Clean clone: restore (locked), build, test, format all succeed
-- [ ] Local stack up: `sqlserver` and `emulator-health` healthy, emulator running
+- [ ] Local stack up: `mssql` and `healthcheck-sidecar-service-bus-emulator` healthy, emulator running
 - [ ] R1, R2, R3, R6 outcomes recorded
 - [ ] Maintainer review
 
@@ -143,7 +143,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 - [x] **Task 12: Docker image and explorer overlay**
   - Acceptance:
     - `App/Dockerfile` is multi-stage, builds from the repository root with locked restore, runs non-root on the chiseled .NET 11 ASP.NET image, and has the `HEALTHCHECK` from the spec. Outcome for R5 recorded.
-    - `docker-compose.explorer.yaml` builds the image, waits for `emulator-health: condition: service_healthy` (the busybox sidecar that probes the emulator's `/health`), maps `127.0.0.1:${EXPLORER_HTTP_PORT:-8390}:${EXPLORER_HTTP_PORT:-8390}` and sets `EMULATOR_HOST`, `EXPLORER_HTTP_PORT`, `EXPLORER_READONLY` and the MCP variables; the rest keep their defaults.
+    - `docker-compose.explorer.yaml` builds the image, waits for `healthcheck-sidecar-service-bus-emulator: condition: service_healthy` (the busybox sidecar that probes the emulator's `/health`), maps `127.0.0.1:${EXPLORER_HTTP_PORT:-8390}:${EXPLORER_HTTP_PORT:-8390}` and sets `EMULATOR_HOST`, `EXPLORER_HTTP_PORT`, `EXPLORER_READONLY` and the MCP variables; the rest keep their defaults.
     - `.dockerignore` keeps `bin`, `obj`, `.git`, `tests` output and `.env` out of the build context.
   - Verify: `docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build`; explorer `healthy` within 30 s; repeat with `EXPLORER_HTTP_PORT=5401`; `docker compose stop` the emulator and confirm ready is 503, container still healthy; `docker buildx build --platform linux/amd64,linux/arm64` succeeds.
   - Files: `App/Dockerfile`, `docker-compose.explorer.yaml`, `.dockerignore`, `tasks/plan.md`

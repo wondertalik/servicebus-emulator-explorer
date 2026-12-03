@@ -229,8 +229,8 @@ Optional. Add a line only to change the default:
 
 ```dotenv
 # Host ports. Change them when another emulator already uses 5672 and 5300.
-EMULATOR_AMQP_HOST_PORT=5672
-EMULATOR_HTTP_HOST_PORT=5300
+SERVICEBUS_AMQP_PORT=5672
+SERVICEBUS_HTTP_PORT=5300
 # The explorer, on your machine and in the container
 EXPLORER_HTTP_PORT=8390
 
@@ -261,7 +261,7 @@ EXPLORER_HTTP_PORT=5402 dotnet run --project src/ServiceBusEmulatorExplorer
 
 # Everything, with the explorer built from the local Dockerfile (http://localhost:8390)
 docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build
-docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml ps   # explorer shows "healthy"
+docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml ps   # servicebus-emulator-explorer shows "healthy"
 
 # Stop and remove
 docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down

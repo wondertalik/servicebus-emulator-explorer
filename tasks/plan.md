@@ -53,7 +53,7 @@ Root build files and an empty app, the formatter, the Fluent UI shell, the test 
 
 **Checkpoint A**
 - [x] `dotnet build`, `dotnet test` and `scripts/format-csharp.sh` all succeed on a clean clone
-- [x] `docker compose up -d`: `sqlserver` and `emulator-health` healthy, emulator running
+- [x] `docker compose up -d`: `mssql` and `healthcheck-sidecar-service-bus-emulator` healthy, emulator running
 - [x] Risks R1, R2, R3 and R6 have a recorded outcome in this file
 - [ ] Maintainer review
 
