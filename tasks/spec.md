@@ -457,6 +457,7 @@ These cannot be done from the repository and are needed once. Workflows: `build-
 | Listen address | Localhost only outside a container, every interface inside one (detected with `DOTNET_RUNNING_IN_CONTAINER`) |
 | Entity properties | Read-only, from the admin API only (not the config file), shown on the queue, subscription and topic pages; the UI says it shows what the emulator reports (task 22a) |
 | Test runner | Microsoft.Testing.Platform, set in `global.json` (`"test": { "runner": "Microsoft.Testing.Platform" }`), because xunit.v3 4.x no longer supports VSTest on the .NET 10+ SDK |
+| Trying out workflow changes | `.github/workflows/playground.yml`, job `playground`: runs on pushes to `playground/**` branches (the file as it is on that branch) and on `workflow_dispatch` (`gh workflow run playground.yml --ref <branch>` once the file is on `main`). No pull request or schedule trigger, `contents: read` only, no secrets, one concurrent run per ref. Branch protection and environments still apply to it. It is not a required check, and `build-and-test.yml` is not involved because a playground branch has no pull request |
 
 ## Versioning
 
