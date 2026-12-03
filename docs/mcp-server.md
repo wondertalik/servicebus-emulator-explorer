@@ -76,13 +76,13 @@ From source, the settings can also go into .NET user secrets instead of environm
 
 ### From another container
 
-Call it by the explorer's compose service name, and add that name to the allowed hosts, because the `Host` header then carries it. For a service named `explorer`, in its `environment`:
+Call it by the explorer's compose service name, and add that name to the allowed hosts, because the `Host` header then carries it. For a service named `servicebus-emulator-explorer`, in its `environment`:
 
 ```yaml
-      EXPLORER_MCP_ALLOWED_HOSTS: "localhost;127.0.0.1;[::1];explorer"
+      EXPLORER_MCP_ALLOWED_HOSTS: "localhost;127.0.0.1;[::1];servicebus-emulator-explorer"
 ```
 
-The URL is `http://explorer:8390/mcp`, or the port you set in `EXPLORER_HTTP_PORT`.
+The URL is `http://servicebus-emulator-explorer:8390/mcp`, or the port you set in `EXPLORER_HTTP_PORT`.
 
 ### Calling it without a client
 
