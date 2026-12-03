@@ -460,9 +460,9 @@ These cannot be done from the repository and are needed once. Workflows: `build-
 
 - Releases follow semantic versioning and are cut by release-please from the conventional commits on `main`: `fix` raises the patch, `feat` the minor, a breaking change (`!` or a `BREAKING CHANGE` footer) the major.
 - **1.0.0** (2026-12-02) is the first release. It contains everything this document calls phases 1 to 7 and features F1 to F7. The manifest started at `0.0.0` and release-please starts a new project at 1.0.0, so there never was a 0.x release.
-- **1.1.0** is the next planned release: phase 8, the MCP server. It only adds settings and an endpoint that is off by default, so it is a minor release.
+- **1.1.0** is the next planned release: phase 8, the MCP server, and phase 9, navigation, links and settings. Phase 8 only adds settings and an endpoint that is off by default, and phase 9 adds routes and keeps the old ones, so it is a minor release.
 - 1.1.0 also moves the default port from 8080 to 8390. By the rule below that is a breaking change; the maintainer accepted it in a minor release because the project was one day old and had no other users.
-- **1.2.0** is planned for phase 9: navigation bar, links and settings. It adds routes and keeps the old ones, so it is a minor release.
+- Phase 9 was first planned as 1.2.0; release-please folded it into the 1.1.0 release pull request together with phase 8, so there is no 1.2.0 for it.
 - Image tags per release: the full version (`1.0.0`), the minor line (`1.0`) and `latest`. The README pins the full version and release-please updates that line.
 - What counts as a breaking change for this tool, and therefore needs a major release: renaming or removing a setting or environment variable, changing a default so that an existing compose file behaves differently, changing the port or a health endpoint path, and, from 1.1.0 on, renaming or removing an MCP tool or one of its parameters or result fields.
 
@@ -766,7 +766,7 @@ Answered since the first draft:
 - One stateless server serves 2026-07-28 clients and older ones without extra configuration (spike).
 - Write tools are hidden in read-only mode by not registering them (decision, backed by the spike).
 
-## Phase 9: Navigation, links and settings (release 1.2.0)
+## Phase 9: Navigation, links and settings (release 1.1.0)
 
 Status: built in tasks 38 to 48 of `tasks/plan.md` (outcomes and open browser checks recorded there); not yet released.
 
@@ -801,7 +801,7 @@ Where this phase and "Layout", F1, F2 or F3 above disagree, this phase wins. Eve
 - The URL follows what the user does: switching the tab, opening or closing a message and typing a filter update the address without reloading the page. Tab changes add a history entry, so Back returns to the previous tab; filter typing and message selection replace the current entry.
 - Opening a URL restores the view: the tab, the filter, and the message. A `message` that is no longer in that sub-queue shows the tab with the note "Message {n} is no longer here", not an error page.
 - Every link in the app is a real link (`<a href>`): it opens in a new tab with Ctrl/Cmd-click or the middle button.
-- Every URL of release 1.1.0 keeps working. Entity names in paths are escaped as today.
+- Every URL from before phase 9 (release 1.0.0 and phase 8) keeps working. Entity names in paths are escaped as today.
 - Not in the URL: sort order, page size, peek position, the state of dialogs.
 
 ### N3 Count links
@@ -846,7 +846,7 @@ Where this phase and "Layout", F1, F2 or F3 above disagree, this phase wins. Eve
 ### Testing strategy
 
 - bUnit: the bar (labels with and without counts, current marker per route), count cells (link, target, plain 0), the list toolbar, the settings panel (defaults, change, damaged stored value), the copy button (three body kinds, refusal), time rendering in Local and UTC.
-- Integration (WebApplicationFactory): every route in the N2 table answers 200, and the 1.1.0 URLs too.
+- Integration (WebApplicationFactory): every route in the N2 table answers 200, and the URLs from before phase 9 too.
 - Explorer tests: the tab comes from the path, `message` opens the detail, a missing message shows the note, tab changes navigate.
 - Manual, in a browser: Back and Forward across tabs, open in a new tab, no theme flash, the 120 px measure at 1440x900, the bar at 1024 px. Recorded in the plan like the earlier browser checks.
 - README screenshots are retaken in light and dark (a `-dark.png` copy of each, shown through `<picture>`), 1440x900, sample entities and invented data only.
@@ -861,7 +861,7 @@ Where this phase and "Layout", F1, F2 or F3 above disagree, this phase wins. Eve
 
 - From the queues list, one click on a dead-letter count shows that queue's dead letters.
 - A copied URL of a dead-letter tab with an open message shows the same tab and message in a new browser tab.
-- With 41 queues at 1440x900, at least five more rows are visible without scrolling than in 1.1.0.
+- With 41 queues at 1440x900, at least five more rows are visible without scrolling than before phase 9.
 - Theme and time survive a reload and a restart of the explorer.
 - All tests, the format check and the code inspection pass; the README shows the new screens.
 
@@ -873,7 +873,7 @@ Where this phase and "Layout", F1, F2 or F3 above disagree, this phase wins. Eve
 | Settings in this phase | Theme and time display; no page-size setting (removed after the browser check) and no density setting |
 | Tab and message in the URL | Tab in the path, message as `?message={sequenceNumber}` |
 | Scheduled count | Links to the Messages tab; no separate Scheduled tab |
-| Release | 1.2.0: new routes and settings, nothing removed |
+| Release | 1.1.0, together with phase 8 (the MCP server): new routes and settings, nothing removed |
 
 ### Open questions for the plan
 

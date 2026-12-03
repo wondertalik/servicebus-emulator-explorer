@@ -61,8 +61,6 @@ This is a local development tool for the emulator only. Do not expose its port b
 | `Explorer:McpToken` | `EXPLORER_MCP_TOKEN` | (empty) | When set (at least 32 characters), every MCP request needs `Authorization: Bearer <token>` |
 | `Explorer:McpAllowedHosts` | `EXPLORER_MCP_ALLOWED_HOSTS` | `localhost;127.0.0.1;[::1]` | Hosts accepted in the `Host` and `Origin` headers of MCP requests, without port |
 
-Before version 1.1.0 the default port was 8080. When you upgrade from 1.0.x, change the container side of your port mapping to 8390, or set `EXPLORER_HTTP_PORT=8080` to keep the old port.
-
 Settings come from these sources, from lowest to highest precedence:
 
 1. `appsettings.json`
