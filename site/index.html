@@ -74,6 +74,15 @@
             <figcaption>Queues with their message counts</figcaption>
           </figure>
           <figure>
+            <a class="shot" href="images/dead-letter-dialog.png" data-light="images/dead-letter-dialog.png" data-dark="images/dead-letter-dialog-dark.png">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="images/dead-letter-dialog-dark.png">
+                <img src="images/dead-letter-dialog.png" width="1440" height="900" loading="lazy" alt="Dead-letter confirmation for two selected messages of the orders queue: the note that only the messages at the front of the queue can be dead-lettered, the required Reason field set to validation-failed and the optional Description">
+              </picture>
+            </a>
+            <figcaption>Dead-lettering messages with a reason you choose</figcaption>
+          </figure>
+          <figure>
             <a class="shot" href="images/dead-letter-reason.png" data-light="images/dead-letter-reason.png" data-dark="images/dead-letter-reason-dark.png">
               <picture>
                 <source media="(prefers-color-scheme: dark)" srcset="images/dead-letter-reason-dark.png">
@@ -86,7 +95,7 @@
             <a class="shot" href="images/send-dialog.png" data-light="images/send-dialog.png" data-dark="images/send-dialog-dark.png">
               <picture>
                 <source media="(prefers-color-scheme: dark)" srcset="images/send-dialog-dark.png">
-                <img src="images/send-dialog.png" width="1440" height="900" loading="lazy" alt="Send dialog for the orders queue: a JSON order body with its size, content type, subject, correlation ID and an application property priority set to high">
+                <img src="images/send-dialog.png" width="1440" height="900" loading="lazy" alt="Send dialog for the orders queue: a JSON order body, marked as required, with its size, content type, subject, correlation ID and an application property priority set to high">
               </picture>
             </a>
             <figcaption>Sending a message</figcaption>
