@@ -9,6 +9,10 @@
     </FluentButton>
     <FluentButton OnClick="CompleteAsync" Disabled="@(_busy || _checked.Count == 0)">Complete (@_checked.Count)</FluentButton>
     <FluentButton OnClick="AbandonAsync" Disabled="@(_busy || _checked.Count == 0)">Abandon (@_checked.Count)</FluentButton>
+    @if (SubQueue == SubQueueKind.Main)
+    {
+        <FluentButton OnClick="OpenDeadLetter" Disabled="@(_busy || _checked.Count == 0)">Dead-letter (@_checked.Count)</FluentButton>
+    }
     @if (_busy)
     {
         <FluentSpinner AriaLabel="Working"/>
@@ -50,14 +54,59 @@
                   OnReceive="ReceiveAsync" OnCancel="@(() => _showPanel = false)"/>
 }
 
+@if (_confirmDeadLetter)
+{
+    <ConfirmDialog Title="@($"Dead-letter {Plural(_checked.Count)}?")" ConfirmText="Dead-letter" Busy="_busy"
+                   ConfirmDisabled="@(DeadLetterTextError is not null)" OnConfirm="DeadLetterAsync"
+                   OnCancel="@(() => _confirmDeadLetter = false)">
+        <p>
+            The selected messages move to the dead-letter queue of <strong>@Entity</strong> with this reason and
+            description. This page holds their locks, so it does not matter where they stand in the queue.
+        </p>
+        @if (!string.IsNullOrWhiteSpace(ForwardDeadLetteredMessagesTo))
+        {
+            <p>
+                This entity forwards its dead-lettered messages to <strong>@ForwardDeadLetteredMessagesTo</strong>,
+                so they will be there and not on the Dead-letter tab.
+            </p>
+        }
+        <div class="dead-letter-fields">
+            <label class="native-field">
+                <span class="required">Reason</span>
+                <input type="text" class="dead-letter-reason" required aria-required="true"
+                       maxlength="@WriteGuard.MaxDeadLetterTextLength" @bind="_deadLetterReason" @bind:event="oninput"/>
+            </label>
+            <label class="native-field">
+                <span>Description (optional)</span>
+                <textarea class="dead-letter-description" rows="3" maxlength="@WriteGuard.MaxDeadLetterTextLength"
+                          @bind="_deadLetterDescription" @bind:event="oninput"></textarea>
+            </label>
+        </div>
+        @if (DeadLetterTextError is { } textError)
+        {
+            <p class="field-error" role="alert">@textError</p>
+        }
+    </ConfirmDialog>
+}
+
 @code {
+
+    /// <summary>
+    /// A row is looked at again this long after its lock ran out, so that the handle already sees it as expired.
+    /// </summary>
+    private static readonly TimeSpan ExpiryMargin = TimeSpan.FromMilliseconds(100);
+
     private readonly CancellationTokenSource _leaving = new();
     private readonly HashSet<long> _checked = [];
     private IReceivedBatch? _batch;
     private IReadOnlyList<ReceivedMessage> _rows = [];
     private IReadOnlyList<SettleOutcome> _problems = [];
     private ReceiveOptions? _lastOptions;
+    private CancellationTokenSource? _expiryWatch;
     private bool _showPanel;
+    private bool _confirmDeadLetter;
+    private string _deadLetterReason = WriteGuard.DefaultDeadLetterReason;
+    private string _deadLetterDescription = "";
     private bool _busy;
     private bool _gone;
     private string? _working;
@@ -78,6 +127,13 @@
     [Parameter] public int? MaxDeliveryCount { get; set; }
 
     /// <summary>
+    /// Where the entity forwards its dead-lettered messages, for the dead-letter dialog; null or empty when it
+    /// does not.
+    /// </summary>
+    [Parameter]
+    public string? ForwardDeadLetteredMessagesTo { get; set; }
+
+    /// <summary>
     /// Sequence number of the received message shown in the detail panel.
     /// </summary>
     [Parameter]
@@ -90,6 +146,8 @@
     /// </summary>
     [Parameter]
     public EventCallback OnChanged { get; set; }
+
+    private string? DeadLetterTextError => WriteGuard.DeadLetterTextError(_deadLetterReason, _deadLetterDescription);
 
     private string Target => SubQueue == SubQueueKind.Main ? Entity.ToString() : $"the dead-letter queue of {Entity}";
 
@@ -120,7 +178,9 @@
 
             _info = received == 0
                 ? $"No messages received within {options.MaxWait.TotalSeconds:0} s."
-                : $"Received {Plural(received)}.";
+                : options.Mode == ReceiveKind.ReceiveAndDelete
+                    ? $"Received and removed {Plural(received)}. They exist only on this page now."
+                    : $"Received {Plural(received)}.";
         });
     }
 
@@ -134,6 +194,36 @@
     {
         return SettleAsync("Abandoning", "Abandoned", ReceivedStatus.Abandoned,
             (batch, selected, cancellationToken) => batch.AbandonAsync(selected, cancellationToken));
+    }
+
+    private void OpenDeadLetter()
+    {
+        _deadLetterReason = WriteGuard.DefaultDeadLetterReason;
+        _deadLetterDescription = "";
+        _confirmDeadLetter = true;
+    }
+
+    private async Task DeadLetterAsync()
+    {
+        if (_batch is not { } batch || _checked.Count == 0 || DeadLetterTextError is not null)
+        {
+            return;
+        }
+
+        long[] selected = [.. _checked.Order()];
+        string reason = _deadLetterReason;
+        string? description = string.IsNullOrWhiteSpace(_deadLetterDescription) ? null : _deadLetterDescription;
+        await RunAsync($"Dead-lettering {Plural(selected.Length)}", async cancellationToken =>
+        {
+            HeldDeadLetterResult result =
+                await batch.DeadLetterAsync(selected, reason, description, cancellationToken);
+            Report("Dead-lettered", ReceivedStatus.DeadLettered, selected.Length, result.Outcomes);
+            if (result.ForwardedTo is { } target && result.Outcomes.Any(outcome => outcome.Status == ReceivedStatus.DeadLettered))
+            {
+                _info += $" {Entity} forwards its dead-lettered messages to {target}, so they are there and not on the Dead-letter tab.";
+            }
+        });
+        _confirmDeadLetter = false;
     }
 
     private Task SettleAsync(string working, string done, ReceivedStatus expected,
@@ -220,6 +310,54 @@
     {
         _rows = _batch?.Messages ?? [];
         _checked.IntersectWith(_rows.Where(row => row.Status == ReceivedStatus.Locked).Select(row => row.SequenceNumber));
+        WatchExpiry();
+    }
+
+    /// <summary>
+    /// One wait for the lock that runs out first; when it has, the rows are taken again and the next one is
+    /// waited for.
+    /// </summary>
+    private void WatchExpiry()
+    {
+        _expiryWatch?.Cancel();
+        _expiryWatch?.Dispose();
+        _expiryWatch = null;
+        DateTimeOffset? earliest = _rows
+            .Where(row => row.Status == ReceivedStatus.Locked && row.LockedUntil is not null)
+            .Min(row => row.LockedUntil);
+        if (earliest is null || _gone)
+        {
+            return;
+        }
+
+        _expiryWatch = CancellationTokenSource.CreateLinkedTokenSource(_leaving.Token);
+        _ = ExpireAsync(earliest.Value, _expiryWatch.Token);
+    }
+
+    private async Task ExpireAsync(DateTimeOffset lockedUntil, CancellationToken cancellationToken)
+    {
+        try
+        {
+            TimeSpan wait = lockedUntil - DateTimeOffset.UtcNow + ExpiryMargin;
+            await Task.Delay(wait > ExpiryMargin ? wait : ExpiryMargin, cancellationToken);
+            await InvokeAsync(() =>
+            {
+                // The view may have gone, or taken its rows again, while this was queued.
+                if (_gone || cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                TakeRows();
+                StateHasChanged();
+            });
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
     }
 
     private void Toggle((long SequenceNumber, bool IsChecked) change)
@@ -252,6 +390,7 @@
 
         _gone = true;
         await _leaving.CancelAsync();
+        _expiryWatch?.Dispose();
         _leaving.Dispose();
         if (_batch is not null)
         {

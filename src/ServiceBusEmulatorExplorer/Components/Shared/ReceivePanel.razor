@@ -1,23 +1,47 @@
 @using System.Globalization
 
-<ConfirmDialog Title="Receive messages" ConfirmText="Receive" ConfirmDisabled="@(Error is not null)"
+<ConfirmDialog Title="Receive messages" ConfirmText="@(Deleting ? "Receive and delete" : "Receive")"
+               ConfirmDisabled="@(Error is not null)"
                OnConfirm="ConfirmAsync" OnCancel="OnCancel">
     <p>
         Receives the next messages of <strong>@Target</strong>. Service Bus hands out the next ones; which
         messages are received cannot be chosen.
     </p>
-    <p class="receive-lock-note">
-        The messages stay on the entity, locked for @LockText. While this page holds them, no other consumer
-        receives them. Complete, abandon or dead-letter them here; leaving Receive mode or this page releases the
-        rest.
-    </p>
-    <p class="receive-delivery-note">
-        Every receive counts as a delivery. @DeliveryText
-    </p>
+    <fieldset class="receive-mode-choice">
+        <legend>Receive mode</legend>
+        <label>
+            <input type="radio" name="receive-mode" value="PeekLock" checked="@(!Deleting)"
+                   @onchange="@(() => _mode = ReceiveKind.PeekLock)"/>
+            PeekLock
+        </label>
+        <label>
+            <input type="radio" name="receive-mode" value="ReceiveAndDelete" checked="@Deleting"
+                   @onchange="@(() => _mode = ReceiveKind.ReceiveAndDelete)"/>
+            ReceiveAndDelete
+        </label>
+    </fieldset>
+    @if (Deleting)
+    {
+        <p class="receive-delete-note">
+            <strong>The messages are removed from @Target as they are received.</strong> Afterwards they exist
+            only on this page, where they can still be read and copied. This cannot be undone.
+        </p>
+    }
+    else
+    {
+        <p class="receive-lock-note">
+            The messages stay on the entity, locked for @LockText. While this page holds them, no other consumer
+            receives them. Complete, abandon or dead-letter them here; leaving Receive mode or this page releases
+            the rest.
+        </p>
+        <p class="receive-delivery-note">
+            Every receive counts as a delivery. @DeliveryText
+        </p>
+    }
     <div class="dead-letter-fields receive-fields">
         <label class="native-field">
             <span>Number of messages</span>
-            <input type="number" class="receive-count" min="1" max="@WriteGuard.MaxReceiveCount" step="1"
+            <input type="number" class="receive-count" min="1" max="@MaxCount" step="1"
                    @bind="_count" @bind:event="oninput"/>
         </label>
         <label class="native-field">
@@ -35,6 +59,7 @@
 @code {
     private string _count = "1";
     private string _wait = "10";
+    private ReceiveKind _mode = ReceiveKind.PeekLock;
 
     /// <summary>
     /// What the panel names as the source: the entity, or its dead-letter queue.
@@ -54,7 +79,8 @@
     [Parameter] public int? MaxDeliveryCount { get; set; }
 
     /// <summary>
-    /// The values of the previous receive, shown again when the panel is reopened.
+    /// The number and wait of the previous receive, shown again when the panel is reopened. The mode is not:
+    /// the panel always opens on the one that removes nothing.
     /// </summary>
     [Parameter]
     public ReceiveOptions? Initial { get; set; }
@@ -62,6 +88,15 @@
     [Parameter] public EventCallback<ReceiveOptions> OnReceive { get; set; }
 
     [Parameter] public EventCallback OnCancel { get; set; }
+
+    private bool Deleting => _mode == ReceiveKind.ReceiveAndDelete;
+
+    /// <summary>
+    /// Removed messages hold no lock, so only a receive under a lock counts the messages already held.
+    /// </summary>
+    private int HeldForMode => Deleting ? 0 : Held;
+
+    private int MaxCount => Math.Max(1, WriteGuard.MaxReceiveCount - HeldForMode);
 
     private string LockText => LockDuration is { } duration
         ? $"{Span(duration)}, the entity's lock duration"
@@ -81,7 +116,7 @@
             }
 
             return int.TryParse(_wait, NumberStyles.None, CultureInfo.InvariantCulture, out int wait)
-                ? WriteGuard.ReceiveOptionsError(count, TimeSpan.FromSeconds(wait), Held)
+                ? WriteGuard.ReceiveOptionsError(count, TimeSpan.FromSeconds(wait), HeldForMode)
                 : "The wait must be a whole number of seconds.";
         }
     }
@@ -104,7 +139,7 @@
 
         return OnReceive.InvokeAsync(new ReceiveOptions
         {
-            Mode = ReceiveKind.PeekLock,
+            Mode = _mode,
             MaxMessages = int.Parse(_count, CultureInfo.InvariantCulture),
             MaxWait = TimeSpan.FromSeconds(int.Parse(_wait, CultureInfo.InvariantCulture))
         });

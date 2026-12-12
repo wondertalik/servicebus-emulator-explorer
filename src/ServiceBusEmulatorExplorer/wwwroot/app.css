@@ -481,3 +481,21 @@ body[data-theme="dark"] .mode-switch {
 .received-status[data-status="Failed"] {
     color: var(--colorPaletteRedForeground1, #b10e1c);
 }
+
+.receive-mode-choice {
+    display: flex;
+    gap: 1.25rem;
+    margin: 0 0 0.75rem;
+    padding: 0;
+    border: 0;
+}
+
+.receive-mode-choice legend {
+    padding: 0;
+    margin-block-end: 0.25rem;
+    font-size: 0.875rem;
+}
+
+body[data-theme="dark"] .receive-mode-choice input {
+    color-scheme: dark;
+}

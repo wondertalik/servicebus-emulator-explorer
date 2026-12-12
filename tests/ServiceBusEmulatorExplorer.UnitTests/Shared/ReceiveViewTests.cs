@@ -9,7 +9,7 @@ using static ServiceBusEmulatorExplorer.UnitTests.ReceivedMessages;
 
 namespace ServiceBusEmulatorExplorer.UnitTests.Shared;
 
-public sealed class ReceiveViewTests : ExplorerComponentTest
+public sealed class ReceiveViewTests(ITestContextAccessor testContextAccessor) : ExplorerComponentTest
 {
     private static readonly EntityAddress Orders = EntityAddress.ForQueue("orders");
 
@@ -248,6 +248,197 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
         _changed.ShouldBe(0);
     }
 
+    [Fact]
+    public async Task DeadLetter_asks_for_a_reason_without_the_front_of_queue_rule_and_names_the_forwarding_target()
+    {
+        IReceivedBatch batch = await ViewWithAsync(Received(7), Received(8));
+        batch.DeadLetterAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<string>(), Arg.Any<string?>(),
+            Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            _rows = [Received(7), Received(8, ReceivedStatus.DeadLettered)];
+            return new HeldDeadLetterResult([new SettleOutcome(8, ReceivedStatus.DeadLettered)], "orders-failed");
+        });
+        await CheckAsync(8);
+
+        await ClickAsync(View, "Dead-letter (1)");
+        IRenderedComponent<ConfirmDialog> dialog = View.FindComponent<ConfirmDialog>();
+        string text = dialog.Find(".dialog-body").TextContent;
+        string title = dialog.Instance.Title;
+        string reason = dialog.Find("input.dead-letter-reason").GetAttribute("value")!;
+        await View.InvokeAsync(() => dialog.Find("input.dead-letter-reason").Input("ValidationFailed"));
+        await View.InvokeAsync(() => dialog.Find("textarea.dead-letter-description").Input("price is missing"));
+        await ClickAsync(dialog, "Dead-letter");
+
+        title.ShouldBe("Dead-letter 1 message?");
+        reason.ShouldBe(WriteGuard.DefaultDeadLetterReason);
+        text.ShouldNotContain("front of the queue");
+        text.ShouldContain("orders-failed");
+        await batch.Received(1).DeadLetterAsync(
+            Arg.Is<IReadOnlyCollection<long>>(selected => selected.SequenceEqual(new long[] { 8 })),
+            "ValidationFailed", "price is missing", Arg.Any<CancellationToken>());
+        View.FindComponents<ConfirmDialog>().ShouldBeEmpty();
+        string result = View.Find(".receive-result").TextContent;
+        result.ShouldContain("Dead-lettered 1 message.");
+        result.ShouldContain("forwards its dead-lettered messages to orders-failed");
+        View.FindAll(".received-status").Select(status => status.TextContent).ShouldBe(["Locked", "Dead-lettered"]);
+    }
+
+    [Fact]
+    public async Task DeadLetter_sends_no_description_when_the_field_is_empty_and_cannot_be_confirmed_without_a_reason()
+    {
+        IReceivedBatch batch = await ViewWithAsync(Received(7));
+        batch.DeadLetterAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<string>(), Arg.Any<string?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new HeldDeadLetterResult([new SettleOutcome(7, ReceivedStatus.DeadLettered)], null));
+        await CheckAsync(7);
+        await ClickAsync(View, "Dead-letter (1)");
+        IRenderedComponent<ConfirmDialog> dialog = View.FindComponent<ConfirmDialog>();
+
+        await View.InvokeAsync(() => dialog.Find("input.dead-letter-reason").Input("  "));
+        string error = dialog.Find(".field-error").TextContent;
+        bool? disabled = Buttons(dialog, "Dead-letter").ShouldHaveSingleItem().Instance.Disabled;
+        await View.InvokeAsync(() => dialog.Find("input.dead-letter-reason").Input("TestReason"));
+        await ClickAsync(dialog, "Dead-letter");
+
+        error.ShouldContain("reason is required");
+        disabled.ShouldBe(true);
+        await batch.Received(1).DeadLetterAsync(Arg.Any<IReadOnlyCollection<long>>(), "TestReason", null,
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void DeadLetter_is_not_offered_for_messages_received_from_the_dead_letter_queue()
+    {
+        UseRenderer();
+
+        IRenderedComponent<ReceiveView> view = Render<ReceiveView>(parameters => parameters
+            .Add(component => component.Entity, Orders)
+            .Add(component => component.SubQueue, SubQueueKind.DeadLetter));
+
+        Buttons(view, "Complete (0)").ShouldHaveSingleItem();
+        Buttons(view, "Dead-letter (0)").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Receive_and_delete_warns_names_its_button_and_shows_the_messages_as_removed()
+    {
+        IReceivedBatch batch = Batch(() => _rows);
+        Messages.ReceiveAsync(Orders, SubQueueKind.Main, Arg.Any<ReceiveOptions>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                _rows = [Received(7, ReceivedStatus.Removed), Received(8, ReceivedStatus.Removed)];
+                return batch;
+            });
+        IRenderedComponent<ReceiveView> view = RenderView();
+        await ClickAsync(view, "Receive messages");
+        IRenderedComponent<ReceivePanel> panel = view.FindComponent<ReceivePanel>();
+        bool lockedByDefault = panel.Find("input[value='PeekLock']").HasAttribute("checked");
+
+        await view.InvokeAsync(() => panel.Find("input[value='ReceiveAndDelete']").Change("ReceiveAndDelete"));
+        string text = panel.Find(".dialog-body").TextContent;
+        await view.InvokeAsync(() => panel.Find("input.receive-count").Input("2"));
+        await ClickAsync(panel, "Receive and delete");
+
+        lockedByDefault.ShouldBeTrue();
+        text.ShouldContain("removed from");
+        text.ShouldContain("cannot be undone");
+        text.ShouldNotContain("locked for");
+        await Messages.Received(1).ReceiveAsync(Orders, SubQueueKind.Main,
+            new ReceiveOptions
+            {
+                Mode = ReceiveKind.ReceiveAndDelete, MaxMessages = 2, MaxWait = TimeSpan.FromSeconds(10)
+            },
+            Arg.Any<CancellationToken>());
+        view.Find(".receive-result").TextContent.ShouldContain("Received and removed 2 messages.");
+        view.FindAll(".received-status").Select(status => status.TextContent).ShouldBe(["Removed", "Removed"]);
+        view.FindAll("input.select-received").ShouldBeEmpty();
+        view.FindAll(".locked-until").ShouldBeEmpty();
+        await view.InvokeAsync(() => view.Find("button[title='Show message 7']").Click());
+        _opened.ShouldNotBeNull().SequenceNumber.ShouldBe(7);
+    }
+
+    [Fact]
+    public async Task The_panel_opens_in_peek_lock_again_after_a_receive_and_delete()
+    {
+        IReceivedBatch batch = Batch(() => []);
+        Messages.ReceiveAsync(Orders, SubQueueKind.Main, Arg.Any<ReceiveOptions>(), Arg.Any<CancellationToken>())
+            .Returns(batch);
+        IRenderedComponent<ReceiveView> view = RenderView();
+        await ClickAsync(view, "Receive messages");
+        IRenderedComponent<ReceivePanel> panel = view.FindComponent<ReceivePanel>();
+        await view.InvokeAsync(() => panel.Find("input[value='ReceiveAndDelete']").Change("ReceiveAndDelete"));
+        await ClickAsync(panel, "Receive and delete");
+
+        await ClickAsync(view, "Receive messages");
+
+        view.FindComponent<ReceivePanel>().Find("input[value='PeekLock']").HasAttribute("checked").ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task The_number_of_messages_is_capped_by_the_locked_messages_already_held()
+    {
+        await ViewWithAsync(Received(7), Received(8), Received(9, ReceivedStatus.Completed));
+
+        await ClickAsync(View, "Receive messages");
+        IRenderedComponent<ReceivePanel> panel = View.FindComponent<ReceivePanel>();
+        await View.InvokeAsync(() => panel.Find("input.receive-count").Input("99"));
+
+        panel.Find("input.receive-count").GetAttribute("max").ShouldBe("98");
+        panel.Find(".field-error").TextContent.ShouldContain("at most 98");
+        await View.InvokeAsync(() => panel.Find("input[value='ReceiveAndDelete']").Change("ReceiveAndDelete"));
+        panel.FindAll(".field-error").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_lock_that_runs_out_turns_its_row_to_lock_expired_and_takes_its_check_mark()
+    {
+        DateTimeOffset lockedUntil = DateTimeOffset.UtcNow.AddMilliseconds(600);
+        IReceivedBatch batch = Batch(() =>
+        [
+            Received(7) with
+            {
+                LockedUntil = lockedUntil,
+                Status = DateTimeOffset.UtcNow >= lockedUntil ? ReceivedStatus.LockExpired : ReceivedStatus.Locked
+            },
+            Received(8) with { LockedUntil = DateTimeOffset.UtcNow.AddMinutes(5) }
+        ]);
+        Messages.ReceiveAsync(Orders, SubQueueKind.Main, Arg.Any<ReceiveOptions>(), Arg.Any<CancellationToken>())
+            .Returns(batch);
+        await ReceiveAsync(RenderView());
+        await CheckAsync(7, 8);
+        Buttons(View, "Complete (2)").ShouldHaveSingleItem();
+
+        View.WaitForAssertion(() =>
+            View.FindAll(".received-status").Select(status => status.TextContent)
+                .ShouldBe(["Lock expired", "Locked"]), TimeSpan.FromSeconds(5));
+
+        View.FindAll("input.select-received").ShouldHaveSingleItem();
+        Buttons(View, "Complete (1)").ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task Nothing_is_rendered_for_a_lock_that_runs_out_after_the_view_was_disposed()
+    {
+        DateTimeOffset lockedUntil = DateTimeOffset.UtcNow.AddMilliseconds(300);
+        int asked = 0;
+        IReceivedBatch batch = Batch(() =>
+        {
+            asked++;
+            return [Received(7) with { LockedUntil = lockedUntil }];
+        });
+        Messages.ReceiveAsync(Orders, SubQueueKind.Main, Arg.Any<ReceiveOptions>(), Arg.Any<CancellationToken>())
+            .Returns(batch);
+        await ReceiveAsync(RenderView());
+        int renders = View.RenderCount;
+
+        await DisposeComponentsAsync();
+        int askedAtDispose = asked;
+        await Task.Delay(TimeSpan.FromMilliseconds(700), testContextAccessor.Current.CancellationToken);
+
+        asked.ShouldBe(askedAtDispose);
+        View.RenderCount.ShouldBe(renders);
+    }
+
     private IRenderedComponent<ReceiveView>? _view;
 
     private ReceivedMessage? _opened;
@@ -262,6 +453,7 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
             .Add(view => view.SubQueue, SubQueueKind.Main)
             .Add(view => view.LockDuration, TimeSpan.FromMinutes(1))
             .Add(view => view.MaxDeliveryCount, 3)
+            .Add(view => view.ForwardDeadLetteredMessagesTo, "orders-failed")
             .Add(view => view.OnSelect, message => _opened = message)
             .Add(view => view.OnChanged, () => _changed++));
         return _view;

@@ -377,6 +377,7 @@
     {
         return @<ReceiveView @key="@($"{Entity}-{subQueue}-receive")" Entity="Entity" SubQueue="subQueue"
                              LockDuration="_properties?.LockDuration" MaxDeliveryCount="_properties?.MaxDeliveryCount"
+                             ForwardDeadLetteredMessagesTo="@_properties?.ForwardDeadLetteredMessagesTo"
                              Selected="_receivedOpen?.SequenceNumber"
                              OnSelect="@(message => _receivedOpen = message)" OnChanged="CountAsync"/>;
     }

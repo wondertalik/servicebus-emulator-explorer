@@ -813,7 +813,7 @@ Plan: [`plan.md`](plan.md), "Implementation Plan: Phase 11".
   - Depends: 56. Size: L (split the grid's tests into their own commit if the review asks).
   - Commit: `feat: receive mode on the explorer page`
 
-- [ ] **Task 59: Dead-letter, ReceiveAndDelete and lock expiry in the UI**
+- [x] **Task 59: Dead-letter, ReceiveAndDelete and lock expiry in the UI**
   - Acceptance:
     - Dead-letter on the checked Locked rows with phase 10's dialog fields and validation, without the front-of-queue line; names the forwarding target; not offered on the Dead-letter tab.
     - The panel offers ReceiveAndDelete with its warning; the button reads "Receive and delete"; the rows show Removed, have no checkbox and can be opened and copied.
