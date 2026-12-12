@@ -334,7 +334,8 @@ h1:focus {
     font-size: 0.875rem;
 }
 
-.native-field input {
+.native-field input,
+.native-field textarea {
     padding: 0.35rem 0.5rem;
     border: 1px solid var(--colorNeutralStroke1, #d1d1d1);
     border-radius: 4px;
@@ -405,4 +406,19 @@ h1:focus {
 
 .fluent-layout-item[area="content"] .parent-topic + h1 {
     margin-block-start: 0.125rem;
+}
+
+.dead-letter-fields {
+    display: grid;
+    gap: 0.75rem;
+    margin-block-start: 0.75rem;
+}
+
+.native-field textarea {
+    resize: vertical;
+}
+
+.field-error {
+    margin-block: 0.5rem 0;
+    color: var(--colorPaletteRedForeground1, #b10e1c);
 }

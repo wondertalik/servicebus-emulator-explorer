@@ -5,6 +5,7 @@ using NSubstitute;
 using ServiceBusEmulatorExplorer.Components.Pages;
 using ServiceBusEmulatorExplorer.Components.Shared;
 using ServiceBusEmulatorExplorer.Models;
+using ServiceBusEmulatorExplorer.Services;
 
 namespace ServiceBusEmulatorExplorer.UnitTests.Pages;
 
@@ -15,11 +16,13 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
     private static readonly EntityAddress EventsAll = EntityAddress.ForSubscription("events", "all");
 
     [Fact]
-    public void ReadOnly_mode_renders_no_send_purge_or_resend_control()
+    public void ReadOnly_mode_renders_no_send_purge_resend_or_dead_letter_control()
     {
         UseReadOnlyMode();
         Messages.PeekAsync(Orders, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
             .Returns([Summary(3)]);
+        Messages.PeekAsync(Orders, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(1)]);
 
         UseRenderer();
         IRenderedComponent<Explorer> page =
@@ -27,9 +30,9 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
         IRenderedComponent<Topic> topic =
             Render<Topic>(parameters => parameters.Add(component => component.TopicName, "events"));
 
-        page.WaitForAssertion(() => page.FindAll("button.link-button").Count.ShouldBe(1));
-        ButtonTexts(page)
-            .ShouldNotContain(text => text.StartsWith("Send") || text == "Purge" || text.StartsWith("Re-send"));
+        page.WaitForAssertion(() => page.FindAll("button.link-button").Count.ShouldBe(2));
+        ButtonTexts(page).ShouldNotContain(text =>
+            text.StartsWith("Send") || text == "Purge" || text.StartsWith("Re-send") || text.StartsWith("Dead-letter"));
         page.FindAll("input.select-message").ShouldBeEmpty();
         ButtonTexts(topic).ShouldNotContain("Send to topic");
     }
@@ -99,7 +102,7 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
     }
 
     [Fact]
-    public void Session_entity_disables_purge_and_resend_and_says_why()
+    public void Session_entity_disables_purge_resend_and_dead_letter_and_says_why()
     {
         Entities.GetPropertiesAsync(Orders, Arg.Any<CancellationToken>()).Returns(new EntityProperties
         {
@@ -115,7 +118,8 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
         {
             Buttons(page, "Purge").ShouldAllBe(button => button.Instance.Disabled == true);
             Buttons(page, "Re-send selected (0)").ShouldAllBe(button => button.Instance.Disabled == true);
-            page.FindAll("span[title*='requires sessions']").Count.ShouldBe(3);
+            Buttons(page, "Dead-letter selected (0)").ShouldHaveSingleItem().Instance.Disabled.ShouldBe(true);
+            page.FindAll("span[title*='requires sessions']").Count.ShouldBe(4);
             page.FindAll("input.select-message").ShouldBeEmpty();
             ButtonTexts(page).ShouldContain("Send message");
         });
@@ -405,6 +409,162 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
         });
     }
 
+    [Fact]
+    public async Task Messages_tab_offers_a_checkbox_for_active_messages_only()
+    {
+        Messages.PeekAsync(Orders, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(1), Summary(2, "Scheduled"), Summary(3, "Deferred"), Summary(4)]);
+
+        IRenderedComponent<Explorer> page = RenderOrders();
+
+        page.WaitForAssertion(() => page.FindAll("input.select-message")
+            .Select(box => box.GetAttribute("aria-label")).ShouldBe(["Select message 1", "Select message 4"]));
+        Buttons(page, "Dead-letter selected (0)").ShouldHaveSingleItem().Instance.Disabled.ShouldBe(true);
+        await page.InvokeAsync(() => page.Find("input[aria-label='Select message 1']").Change(true));
+        Buttons(page, "Dead-letter selected (1)").ShouldHaveSingleItem().Instance.Disabled.ShouldBe(false);
+    }
+
+    [Fact]
+    public async Task DeadLetter_confirmation_states_the_rule_and_sends_the_reason_and_description()
+    {
+        Messages.PeekAsync(Orders, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(1), Summary(2), Summary(3)]);
+        Messages.DeadLetterAsync(Orders, Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<string>(),
+                Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(new DeadLetterResult([
+                new DeadLetterOutcome(1, DeadLetterStatus.DeadLettered),
+                new DeadLetterOutcome(2, DeadLetterStatus.NotFound)
+            ], [], null));
+        IRenderedComponent<Explorer> page = await OrdersWithCheckedAsync(1, 2);
+
+        await ClickAsync(page, "Dead-letter selected (2)");
+        IRenderedComponent<ConfirmDialog> dialog = page.FindComponent<ConfirmDialog>();
+        dialog.Instance.Title.ShouldBe("Dead-letter 2 messages?");
+        dialog.Find(".dialog-body").TextContent.ShouldContain("Only the messages at the front of the queue");
+        dialog.Find("input.dead-letter-reason").GetAttribute("value").ShouldBe("DeadLetteredByExplorer");
+        await page.InvokeAsync(() => dialog.Find("input.dead-letter-reason").Input("ValidationFailed"));
+        await page.InvokeAsync(() => dialog.Find("textarea.dead-letter-description").Input("price is missing"));
+        Messages.ClearReceivedCalls();
+        await ClickAsync(page, "Dead-letter", inDialog: true);
+
+        await Messages.Received(1).DeadLetterAsync(Orders,
+            Arg.Is<IReadOnlyCollection<long>>(selected => selected.Order().SequenceEqual(new long[] { 1, 2 })),
+            "ValidationFailed", "price is missing", Arg.Any<CancellationToken>());
+        page.WaitForAssertion(() =>
+        {
+            page.FindComponents<ConfirmDialog>().ShouldBeEmpty();
+            page.Find(".action-result").TextContent.ShouldContain("Dead-lettered 1 of 2 messages on orders.");
+            page.FindAll(".dead-letter-outcomes li").Select(item => item.TextContent.Trim()).ShouldBe(
+                ["Message 1: dead-lettered", "Message 2: not found in the queue; nothing changed"]);
+        });
+        await Messages.Received().PeekAsync(Orders, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>());
+        await Messages.Received().CountAsync(Orders, Arg.Any<CancellationToken>());
+        Buttons(page, "Dead-letter selected (0)").ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task DeadLetter_sends_no_description_when_the_field_is_left_empty()
+    {
+        Messages.PeekAsync(Orders, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()).Returns([Summary(1)]);
+        Messages.DeadLetterAsync(Orders, Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<string>(),
+                Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(new DeadLetterResult([new DeadLetterOutcome(1, DeadLetterStatus.DeadLettered)], [], null));
+        IRenderedComponent<Explorer> page = await OrdersWithCheckedAsync(1);
+
+        await ClickAsync(page, "Dead-letter selected (1)");
+        await ClickAsync(page, "Dead-letter", inDialog: true);
+
+        await Messages.Received(1).DeadLetterAsync(Orders, Arg.Any<IReadOnlyCollection<long>>(),
+            "DeadLetteredByExplorer", null, Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("  ", 0, "The dead-letter reason is required.")]
+    [InlineData("x", 4097, "The dead-letter description is 4097 characters; at most 4096 are allowed.")]
+    public async Task DeadLetter_confirmation_shows_an_invalid_text_and_cannot_be_confirmed(string reason,
+        int descriptionLength, string error)
+    {
+        Messages.PeekAsync(Orders, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()).Returns([Summary(1)]);
+        IRenderedComponent<Explorer> page = await OrdersWithCheckedAsync(1);
+        await ClickAsync(page, "Dead-letter selected (1)");
+        IRenderedComponent<ConfirmDialog> dialog = page.FindComponent<ConfirmDialog>();
+        dialog.FindAll(".field-error").ShouldBeEmpty();
+
+        await page.InvokeAsync(() => dialog.Find("input.dead-letter-reason").Input(reason));
+        await page.InvokeAsync(() =>
+            dialog.Find("textarea.dead-letter-description").Input(new string('d', descriptionLength)));
+
+        dialog.Find(".field-error").TextContent.ShouldBe(error);
+        Buttons(dialog, "Dead-letter").ShouldHaveSingleItem().Instance.Disabled.ShouldBe(true);
+        Buttons(dialog, "Cancel").ShouldHaveSingleItem().Instance.Disabled.ShouldBe(false);
+    }
+
+    [Fact]
+    public async Task DeadLetter_refused_by_the_service_shows_why_and_keeps_the_selection()
+    {
+        Messages.PeekAsync(Orders, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(1), Summary(2)]);
+        Messages.DeadLetterAsync(Orders, Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<string>(),
+                Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns<DeadLetterResult>(_ => throw new WriteRefusedException(WriteRefusal.NotAtFront,
+                "Only the messages at the front of orders can be dead-lettered. 1 message is in front."));
+        IRenderedComponent<Explorer> page = await OrdersWithCheckedAsync(2);
+        await ClickAsync(page, "Dead-letter selected (1)");
+        Messages.ClearReceivedCalls();
+
+        await ClickAsync(page, "Dead-letter", inDialog: true);
+
+        page.WaitForAssertion(() =>
+        {
+            page.FindComponents<ConfirmDialog>().ShouldBeEmpty();
+            page.Find(".action-result").TextContent.ShouldContain("1 message is in front.");
+        });
+        Buttons(page, "Dead-letter selected (1)").ShouldHaveSingleItem();
+        page.Find("input[aria-label='Select message 2']").HasAttribute("checked").ShouldBeTrue();
+        await Messages.DidNotReceive().PeekAsync(Arg.Any<EntityAddress>(), Arg.Any<SubQueueKind>(), Arg.Any<long?>(),
+            Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task DeadLetter_says_where_forwarded_dead_letters_go_and_which_messages_were_put_back()
+    {
+        Entities.GetPropertiesAsync(Orders, Arg.Any<CancellationToken>()).Returns(new EntityProperties
+        {
+            Kind = EntityKind.Queue, Status = "Active", DefaultMessageTimeToLive = TimeSpan.FromHours(1),
+            RequiresSession = false, ForwardDeadLetteredMessagesTo = "orders-failed"
+        });
+        Messages.PeekAsync(Orders, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()).Returns([Summary(1)]);
+        Messages.DeadLetterAsync(Orders, Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<string>(),
+                Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(new DeadLetterResult([new DeadLetterOutcome(1, DeadLetterStatus.DeadLettered)], [7],
+                "orders-failed"));
+        IRenderedComponent<Explorer> page = await OrdersWithCheckedAsync(1);
+
+        await ClickAsync(page, "Dead-letter selected (1)");
+        page.FindComponent<ConfirmDialog>().Find(".dialog-body").TextContent.ShouldContain("orders-failed");
+        await ClickAsync(page, "Dead-letter", inDialog: true);
+
+        page.WaitForAssertion(() =>
+        {
+            string result = page.Find(".action-result").TextContent;
+            result.ShouldContain("orders forwards its dead-lettered messages to orders-failed");
+            result.ShouldContain("1 message not selected (7) came out of the receive and went back at once");
+        });
+    }
+
+    private async Task<IRenderedComponent<Explorer>> OrdersWithCheckedAsync(params long[] sequenceNumbers)
+    {
+        IRenderedComponent<Explorer> page = RenderOrders();
+        page.WaitForAssertion(() => page.FindAll("input.select-message").ShouldNotBeEmpty());
+        foreach (long sequenceNumber in sequenceNumbers)
+        {
+            await page.InvokeAsync(() =>
+                page.Find($"input[aria-label='Select message {sequenceNumber}']").Change(true));
+        }
+
+        return page;
+    }
+
     private IRenderedComponent<Explorer> RenderOrders()
     {
         UseRenderer();
@@ -444,9 +604,9 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
             .ToList();
     }
 
-    private static MessageSummary Summary(long sequenceNumber)
+    private static MessageSummary Summary(long sequenceNumber, string state = "Active")
     {
-        return new MessageSummary(sequenceNumber, $"message-{sequenceNumber}", DateTimeOffset.UtcNow, 0, "Active", 12,
+        return new MessageSummary(sequenceNumber, $"message-{sequenceNumber}", DateTimeOffset.UtcNow, 0, state, 12,
             "subject");
     }
 }

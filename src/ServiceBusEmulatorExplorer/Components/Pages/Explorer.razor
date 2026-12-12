@@ -39,6 +39,15 @@
     <FluentMessageBar Intent="@(_actionWarning ? MessageBarIntent.Warning : MessageBarIntent.Success)" AllowDismiss="false"
                       Class="action-result">
         @_actionInfo
+        @if (_deadLetterOutcomes is { Count: > 0 })
+        {
+            <ul class="resend-outcomes dead-letter-outcomes">
+                @foreach (DeadLetterOutcome outcome in _deadLetterOutcomes)
+                {
+                    <li>Message @outcome.SequenceNumber: @Describe(outcome)</li>
+                }
+            </ul>
+        }
         @if (_resendOutcomes is { Count: > 0 })
         {
             <ul class="resend-outcomes">
@@ -63,7 +72,9 @@
                 <MessageGrid @key="@($"{Entity}-main")" @ref="_mainGrid" Entity="Entity" SubQueue="SubQueueKind.Main"
                              Selected="@SelectedIn(SubQueueKind.Main)"
                              OnSelect="@(message => Select(SubQueueKind.Main, message))"
-                             OnPeekedFromStart="CountAsync" Actions="@Actions(SubQueueKind.Main)"/>
+                             OnPeekedFromStart="CountAsync" Actions="@Actions(SubQueueKind.Main)"
+                             Selectable="@CanReceive" CanCheck="@(message => message.State == "Active")"
+                             OnCheckedChanged="@(selection => _checkedMain = selection)"/>
             </FluentTab>
             <FluentTab Id="tab-dead-letter" Header="@($"Dead-letter ({Display(_counts?.DeadLetter)})")">
                 <MessageGrid @key="@($"{Entity}-dead-letter")" @ref="_deadLetterGrid" Entity="Entity"
@@ -104,6 +115,45 @@
         else
         {
             <p>Messages that are not dead-lettered are not touched.</p>
+        }
+    </ConfirmDialog>
+}
+
+@if (_confirmDeadLetter)
+{
+    <ConfirmDialog Title="@($"Dead-letter {Plural(_checkedMain.Count)}?")" ConfirmText="Dead-letter" Busy="_busy"
+                   ConfirmDisabled="@(DeadLetterTextError is not null)" OnConfirm="DeadLetterAsync"
+                   OnCancel="@(() => _confirmDeadLetter = false)">
+        <p>
+            The selected messages move to the dead-letter queue of <strong>@Entity</strong> with this reason and
+            description. Re-send on the Dead-letter tab brings them back.
+        </p>
+        <p>
+            Only the messages at the front of the queue can be dead-lettered. If other messages are in front of the
+            selected ones, nothing is changed and the result says so.
+        </p>
+        @if (!string.IsNullOrWhiteSpace(_properties?.ForwardDeadLetteredMessagesTo))
+        {
+            <p>
+                This entity forwards its dead-lettered messages to
+                <strong>@_properties.ForwardDeadLetteredMessagesTo</strong>, so they will be there and not on the
+                Dead-letter tab.
+            </p>
+        }
+        <div class="dead-letter-fields">
+            <label class="native-field">
+                <span>Reason</span>
+                <input type="text" class="dead-letter-reason" @bind="_deadLetterReason" @bind:event="oninput"/>
+            </label>
+            <label class="native-field">
+                <span>Description (optional)</span>
+                <textarea class="dead-letter-description" rows="3" @bind="_deadLetterDescription"
+                          @bind:event="oninput"></textarea>
+            </label>
+        </div>
+        @if (DeadLetterTextError is { } textError)
+        {
+            <p class="field-error" role="alert">@textError</p>
         }
     </ConfirmDialog>
 }
@@ -155,19 +205,23 @@
     private MessageGrid? _mainGrid;
     private MessageGrid? _deadLetterGrid;
     private IReadOnlyCollection<long> _checked = [];
+    private IReadOnlyCollection<long> _checkedMain = [];
     private bool? _requiresSession;
     private EntityProperties? _properties;
     private EmulatorError? _propertiesError;
     private bool _showSend;
     private SubQueueKind? _confirmPurge;
     private bool _confirmResend;
-
+    private bool _confirmDeadLetter;
+    private string _deadLetterReason = WriteGuard.DefaultDeadLetterReason;
+    private string _deadLetterDescription = "";
     private bool _resendNewMessageIds;
     private bool _busy;
     private string? _actionInfo;
     private bool _actionWarning;
     private EmulatorError? _actionError;
     private IReadOnlyList<ResendOutcome>? _resendOutcomes;
+    private IReadOnlyList<DeadLetterOutcome>? _deadLetterOutcomes;
 
     [Parameter] public string? QueueName { get; set; }
 
@@ -228,12 +282,14 @@
         _countError = null;
         _counting = false;
         _checked = [];
+        _checkedMain = [];
         _requiresSession = null;
         _properties = null;
         _propertiesError = null;
         _showSend = false;
         _confirmPurge = null;
         _confirmResend = false;
+        _confirmDeadLetter = false;
         _busy = false;
         ClearActionResult();
         await LoadPropertiesAsync(Entity, _entityWork.Token);
@@ -271,7 +327,7 @@
         }
 
         string? sessionReason = _requiresSession == true
-            ? "This entity requires sessions; purge and re-send need a session-aware receive."
+            ? "This entity requires sessions; purge, re-send and dead-letter need a session-aware receive."
             : null;
         return @<span class="toolbar-actions">
                    <span title="@(sessionReason ?? $"Remove every message from {PurgeTargetName(subQueue)}")">
@@ -279,6 +335,15 @@
                            Purge
                        </FluentButton>
                    </span>
+                   @if (subQueue == SubQueueKind.Main)
+                   {
+                       <span title="@(sessionReason ?? "Move the selected messages to the dead-letter queue")">
+                           <FluentButton Disabled="@(!CanReceive || _busy || _checkedMain.Count == 0)"
+                                         OnClick="OpenDeadLetterConfirmation">
+                               Dead-letter selected (@_checkedMain.Count)
+                           </FluentButton>
+                       </span>
+                   }
                    @if (subQueue == SubQueueKind.DeadLetter)
                    {
                        <span title="@(sessionReason ?? "Send copies of the selected messages back and remove them here")">
@@ -374,6 +439,71 @@
         _confirmResend = false;
     }
 
+    private void OpenDeadLetterConfirmation()
+    {
+        _deadLetterReason = WriteGuard.DefaultDeadLetterReason;
+        _deadLetterDescription = "";
+        _confirmDeadLetter = true;
+    }
+
+    /// <summary>
+    /// What is wrong with the reason or the description as typed; null when both can be sent.
+    /// </summary>
+    private string? DeadLetterTextError
+    {
+        get
+        {
+            try
+            {
+                WriteGuard.ValidateDeadLetterText(_deadLetterReason, _deadLetterDescription);
+                return null;
+            }
+            catch (WriteRefusedException refused)
+            {
+                return refused.Message;
+            }
+        }
+    }
+
+    /// <summary>
+    /// A refusal changes nothing in the queue, so the tabs are not reloaded and the selection stays for another try.
+    /// </summary>
+    private async Task DeadLetterAsync()
+    {
+        long[] selected = [.. _checkedMain];
+        string reason = _deadLetterReason;
+        string? description = string.IsNullOrWhiteSpace(_deadLetterDescription) ? null : _deadLetterDescription;
+        await RunActionAsync(async cancellationToken =>
+        {
+            DeadLetterResult result =
+                await Messages.DeadLetterAsync(Entity, selected, reason, description, cancellationToken);
+            _deadLetterOutcomes = result.Outcomes;
+            string summary = result switch
+            {
+                { Error: { } error } =>
+                    $"Dead-lettering stopped on an error: {result.DeadLettered} of {Plural(result.Outcomes.Count)} dead-lettered on {Entity} ({error}).",
+                { Cancelled: true } =>
+                    $"Dead-lettering stopped: {result.DeadLettered} of {Plural(result.Outcomes.Count)} dead-lettered on {Entity}.",
+                _ => $"Dead-lettered {result.DeadLettered} of {Plural(result.Outcomes.Count)} on {Entity}."
+            };
+            if (result.ForwardedTo is { } target && result.DeadLettered > 0)
+            {
+                summary += $" {Entity} forwards its dead-lettered messages to {target}: look for them there.";
+            }
+
+            if (result.Released.Count > 0)
+            {
+                summary +=
+                    $" The queue changed in that moment: {Plural(result.Released.Count)} not selected ({string.Join(", ", result.Released)}) came out of the receive and went back at once, which raises the delivery count by one.";
+            }
+
+            _actionInfo = summary;
+            _actionWarning = result.Cancelled || result.Error is not null || result.Released.Count > 0 ||
+                             result.DeadLettered != result.Outcomes.Count;
+        }, reloadAfterRefusal: false);
+        _confirmDeadLetter = false;
+    }
+
     private async Task SentAsync(string description)
     {
         _showSend = false;
@@ -385,7 +515,7 @@
     /// <summary>
     /// Runs a confirmed write, shows its result or error, then reloads both tabs and the counts.
     /// </summary>
-    private async Task RunActionAsync(Func<CancellationToken, Task> action)
+    private async Task RunActionAsync(Func<CancellationToken, Task> action, bool reloadAfterRefusal = true)
     {
         CancellationToken cancellationToken = _entityWork.Token;
         ClearActionResult();
@@ -402,6 +532,10 @@
         {
             _actionInfo = refused.Message;
             _actionWarning = true;
+            if (!reloadAfterRefusal)
+            {
+                return;
+            }
         }
         catch (Exception exception)
         {
@@ -419,6 +553,7 @@
     private async Task ReloadAsync()
     {
         _checked = [];
+        _checkedMain = [];
         if (_mainGrid is not null)
         {
             await _mainGrid.ReloadAsync();
@@ -438,6 +573,7 @@
         _actionWarning = false;
         _actionError = null;
         _resendOutcomes = null;
+        _deadLetterOutcomes = null;
     }
 
     private string PurgeCountText(SubQueueKind subQueue)
@@ -472,6 +608,18 @@
             ResendStatus.NotProcessed when outcome.Error is { } reason => $"not processed: {reason}",
             ResendStatus.NotProcessed => "not processed: the re-send was stopped first; it stays dead-lettered",
             _ => $"failed, it stays dead-lettered ({outcome.Error})"
+        };
+    }
+
+    private static string Describe(DeadLetterOutcome outcome)
+    {
+        return outcome.Status switch
+        {
+            DeadLetterStatus.DeadLettered => "dead-lettered",
+            DeadLetterStatus.NotFound => "not found in the queue; nothing changed",
+            DeadLetterStatus.NotProcessed when outcome.Error is { } reason => $"not processed: {reason}",
+            DeadLetterStatus.NotProcessed => "not processed: the action was stopped first; it stays active",
+            _ => $"failed: {outcome.Error}"
         };
     }
 

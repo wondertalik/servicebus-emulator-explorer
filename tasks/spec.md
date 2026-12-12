@@ -952,10 +952,10 @@ Service Bus cannot receive one chosen active message; a receive hands out the ne
 
 - The Messages tab shows the checkbox column the Dead-letter tab has. Rows that are scheduled or deferred have no checkbox. The selection survives paging.
 - A **Dead-letter** button next to Purge, enabled when at least one message is checked.
-- The confirmation names the entity and the number of messages, has the fields Reason (filled with the default) and Description, and says in one line that only the messages at the front of the queue can be dead-lettered. When the entity forwards dead-lettered messages it names the target. An invalid reason or description is shown at the field and Confirm stays disabled.
+- The confirmation names the entity and the number of messages, has the fields Reason (filled with the default) and Description, and says in one line that only the messages at the front of the queue can be dead-lettered. When the entity forwards dead-lettered messages it names the target. An invalid reason or description is shown under the fields as it is typed, and Confirm stays disabled.
 - A refusal by the service is shown with its text, and the selection is kept.
 - After the action: the list of outcomes (as after a re-send), both grids peek from the start, the counts are read again.
-- Hidden in read-only mode. On a session-enabled entity the checkboxes and the button are not offered, with the tooltip purge and re-send use.
+- Hidden in read-only mode. On a session-enabled entity there are no checkboxes and the button is disabled, with the tooltip purge and re-send use.
 
 ### D5 MCP tool `dead_letter_message`
 

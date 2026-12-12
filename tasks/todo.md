@@ -693,7 +693,7 @@ Plan: [`plan.md`](plan.md), "Implementation Plan: Phase 10". Issue #21.
   - Depends: 49. Size: M.
   - Commit: `feat: dead-letter the messages at the front of a queue`
 
-- [ ] **Task 51: Dead-letter action in the UI**
+- [x] **Task 51: Dead-letter action in the UI** (bUnit green; the browser check is done at checkpoint P)
   - Acceptance:
     - The Messages tab has checkboxes; scheduled and deferred rows cannot be checked. The selection survives paging, as on the Dead-letter tab.
     - A **Dead-letter** button, enabled when something is selected, opens a confirmation naming the entity and the count, with Reason (default `DeadLetteredByExplorer`), Description (optional) and one line saying that only the messages at the front of the queue can be dead-lettered.
