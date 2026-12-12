@@ -930,7 +930,7 @@ Service Bus cannot receive one chosen active message; a receive hands out the ne
 ### D2 The pass
 
 - After the check the service receives as many messages as were selected, in batches of at most 100, and calls the broker's dead-letter operation on each selected one with the reason and description.
-- The queue can change between the check and the receive, for example when a consumer of the developer's application takes a message in that moment. A received message that was not selected is put back at once and listed in the result as released; on Azure Service Bus that raises its delivery count by one. This is the only way the action touches an unselected message.
+- The queue can change between the check and the receive, for example when a consumer of the developer's application takes a message in that moment. A received message that was not selected is put back at once and listed in the result as released; on Azure Service Bus that raises its delivery count by one, and a message at its last allowed delivery is then dead-lettered by the broker. This is the only way the action touches an unselected message.
 - A selected message that the receive does not return is reported as not found when a peek at its sequence number no longer finds it, and as not processed otherwise.
 - An empty receive while a peek still finds a selected message is retried (the emulator lags after heavy work), up to the stall limit purge and re-send use.
 - Cancellation (leaving the page, a client that disconnects) is honoured before a batch is received. A received batch is finished on its own timeout, so no message is left locked.
@@ -977,6 +977,7 @@ Service Bus cannot receive one chosen active message; a receive hands out the ne
 ```
 src/ServiceBusEmulatorExplorer/
 ├── Services/MessageSelector.cs          # was DeadLetterSelector; selects on either sub-queue
+├── Services/MessageService.DeadLetter.cs  # the dead-letter pass, a part of MessageService
 ├── Mcp/Models/DeadLetterToolResult.cs   # result of dead_letter_message
 tests/ServiceBusEmulatorExplorer.IntegrationTests/
 ├── Messages/DeadLetterActionTests.cs

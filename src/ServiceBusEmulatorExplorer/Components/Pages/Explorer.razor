@@ -423,6 +423,12 @@
 
     private async Task ResendAsync()
     {
+        if (_busy)
+        {
+            // A second click while the first run is under way: the dialog stays as it is.
+            return;
+        }
+
         long[] selected = [.. _checked];
         await RunActionAsync(async cancellationToken =>
         {
@@ -451,27 +457,20 @@
     /// <summary>
     /// What is wrong with the reason or the description as typed; null when both can be sent.
     /// </summary>
-    private string? DeadLetterTextError
-    {
-        get
-        {
-            try
-            {
-                WriteGuard.ValidateDeadLetterText(_deadLetterReason, _deadLetterDescription);
-                return null;
-            }
-            catch (WriteRefusedException refused)
-            {
-                return refused.Message;
-            }
-        }
-    }
+    private string? DeadLetterTextError =>
+        WriteGuard.DeadLetterTextError(_deadLetterReason, _deadLetterDescription);
 
     /// <summary>
     /// A refusal changes nothing in the queue, so the tabs are not reloaded and the selection stays for another try.
     /// </summary>
     private async Task DeadLetterAsync()
     {
+        if (_busy)
+        {
+            // A second click while the first run is under way: the dialog stays as it is.
+            return;
+        }
+
         long[] selected = [.. _checkedMain];
         string reason = _deadLetterReason;
         string? description = string.IsNullOrWhiteSpace(_deadLetterDescription) ? null : _deadLetterDescription;

@@ -7,6 +7,18 @@ using ServiceBusEmulatorExplorer.Models;
 
 namespace ServiceBusEmulatorExplorer.Services;
 
+/// <summary>
+/// What can be wrong with a dead-letter reason or description.
+/// </summary>
+public enum DeadLetterTextProblem
+{
+    ReasonMissing,
+
+    ReasonTooLong,
+
+    DescriptionTooLong
+}
+
 public enum WriteRefusal
 {
     ReadOnly,
@@ -85,47 +97,80 @@ public sealed class WriteGuard(IOptions<ExplorerOptions> explorer, IEntityServic
         EnsureWritable();
         if (await entities.GetRequiresSessionAsync(entity, cancellationToken))
         {
-            throw new WriteRefusedException(
-                WriteRefusal.SessionEntity,
-                $"{entity} requires sessions; purge, re-send and dead-letter need a session-aware receive, which the explorer does not do.");
+            throw SessionRefusal(entity);
         }
+    }
+
+    private static WriteRefusedException SessionRefusal(EntityAddress entity)
+    {
+        return new WriteRefusedException(
+            WriteRefusal.SessionEntity,
+            $"{entity} requires sessions; purge, re-send and dead-letter need a session-aware receive, which the explorer does not do.");
     }
 
     /// <summary>
     /// Read-only mode and the texts first, so that neither needs a call to the emulator; then the session rule.
+    /// Returns the entity's properties, which that rule had to read, so the caller does not read them again.
     /// </summary>
-    public async Task EnsureCanDeadLetterAsync(EntityAddress entity, string? reason, string? description,
-        CancellationToken cancellationToken)
+    public async Task<EntityProperties> EnsureCanDeadLetterAsync(EntityAddress entity, string? reason,
+        string? description, CancellationToken cancellationToken)
     {
         EnsureWritable();
         ValidateDeadLetterText(reason, description);
-        await EnsureCanReceiveAsync(entity, cancellationToken);
+        EntityProperties properties = await entities.GetPropertiesAsync(entity, cancellationToken);
+        if (properties.RequiresSession == true)
+        {
+            throw SessionRefusal(entity);
+        }
+
+        return properties;
     }
 
     /// <summary>
-    /// Checks a dead-letter reason and description. The refusal names the field and the limit, never the value.
+    /// What is wrong with a dead-letter reason and description, if anything. The one place that holds the rules.
     /// </summary>
-    public static void ValidateDeadLetterText(string? reason, string? description)
+    public static DeadLetterTextProblem? CheckDeadLetterText(string? reason, string? description)
     {
         if (string.IsNullOrWhiteSpace(reason))
         {
-            throw new WriteRefusedException(
-                WriteRefusal.InvalidDeadLetterReason,
-                "The dead-letter reason is required.");
+            return DeadLetterTextProblem.ReasonMissing;
         }
 
         if (reason.Length > MaxDeadLetterTextLength)
         {
-            throw new WriteRefusedException(
-                WriteRefusal.InvalidDeadLetterReason,
-                $"The dead-letter reason is {reason.Length} characters; at most {MaxDeadLetterTextLength} are allowed.");
+            return DeadLetterTextProblem.ReasonTooLong;
         }
 
-        if (description is { Length: > MaxDeadLetterTextLength })
+        return description is { Length: > MaxDeadLetterTextLength }
+            ? DeadLetterTextProblem.DescriptionTooLong
+            : null;
+    }
+
+    /// <summary>
+    /// The problem of <see cref="CheckDeadLetterText"/> as a sentence, or null. It names the field and the limit,
+    /// never the value.
+    /// </summary>
+    public static string? DeadLetterTextError(string? reason, string? description)
+    {
+        return CheckDeadLetterText(reason, description) switch
         {
-            throw new WriteRefusedException(
-                WriteRefusal.InvalidDeadLetterReason,
-                $"The dead-letter description is {description.Length} characters; at most {MaxDeadLetterTextLength} are allowed.");
+            DeadLetterTextProblem.ReasonMissing => "The dead-letter reason is required.",
+            DeadLetterTextProblem.ReasonTooLong =>
+                $"The dead-letter reason is {reason!.Length} characters; at most {MaxDeadLetterTextLength} are allowed.",
+            DeadLetterTextProblem.DescriptionTooLong =>
+                $"The dead-letter description is {description!.Length} characters; at most {MaxDeadLetterTextLength} are allowed.",
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// Refuses a dead-letter reason or description that <see cref="CheckDeadLetterText"/> finds a problem with.
+    /// </summary>
+    public static void ValidateDeadLetterText(string? reason, string? description)
+    {
+        if (DeadLetterTextError(reason, description) is { } error)
+        {
+            throw new WriteRefusedException(WriteRefusal.InvalidDeadLetterReason, error);
         }
     }
 

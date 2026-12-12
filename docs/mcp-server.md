@@ -280,7 +280,7 @@ Result: `entity`, `deadLettered` (the number moved), `notFound`, `scanned`, `mat
 | `failed` | The broker refused to dead-letter it; it stays active, and `error` names the cause. After a timeout `error` says instead that the outcome is not known: peek the dead-letter queue before trying again |
 | `notProcessed` | The message was not changed: the call was stopped or stopped on an error before it, or it was not received although it is still in the queue; `error` says which. Call again |
 
-`released` is not empty only when the queue changed between the check and the receive, so that the broker handed out a message that was not selected. That message goes back at once; on Azure Service Bus this raises its delivery count by one. The call then receives nothing more, so the message is not taken a second time: the selected messages it had not reached are `notProcessed`. The same holds after a `failed` message.
+`released` is not empty only when the queue changed between the check and the receive, so that the broker handed out a message that was not selected. That message goes back at once; on Azure Service Bus this raises its delivery count by one, and a message that was at its last allowed delivery (the entity's max delivery count) is then dead-lettered by the broker. The call then receives nothing more, so the message is not taken a second time: the selected messages it had not reached are `notProcessed`. The same holds after a `failed` message.
 
 The reason and the description are shown by `peek_messages` with `subQueue` `dead-letter` (`deadLetterReason`, `deadLetterErrorDescription`). `resend_dead_letter` brings the message back.
 
@@ -315,7 +315,7 @@ A call the client gives up on (it disconnects) stops the tool: `purge` stops bet
 
 ## Limits
 
-- **Large queues.** `dead_letter_message` peeks all active messages of the entity, with their bodies, to find matches, whatever the selector. `resend_dead_letter` peeks the whole dead-letter queue to find matches, and a kept message ID re-peeks the whole queue every half second for up to 10 seconds per message. All are unbounded by design; on a very large queue they take long. `list_entities` counts at most 1000 messages per sub-queue.
+- **Large queues.** `dead_letter_message` peeks all active messages of the entity, with their bodies, to find matches, whatever the selector, and its front-of-queue check peeks past every scheduled or deferred message in front of the selected ones (it stops only after 1000 active messages that were not selected). `resend_dead_letter` peeks the whole dead-letter queue to find matches, and a kept message ID re-peeks the whole queue every half second for up to 10 seconds per message. All are unbounded by design; on a very large queue they take long. `list_entities` counts at most 1000 messages per sub-queue.
 - **10 seconds per kept-ID message.** With `newMessageId` false on a queue with duplicate detection, each message can take up to 10 seconds while its copy is looked for, and dead letters are received one at a time. Messages the call holds are locked for the entity's lock duration (a minute by default); when a call outlasts that, a held message comes round again, the call ends, and the messages it did not reach are `notProcessed`. Select fewer messages per call then.
 - **The emulator's limits apply:** 256 KB per message, a time to live of at most an hour, no persistence across a restart, and duplicate detection windows of at most 5 minutes.
 - **Tools only.** No resources, prompts or notifications; the endpoint is stateless.

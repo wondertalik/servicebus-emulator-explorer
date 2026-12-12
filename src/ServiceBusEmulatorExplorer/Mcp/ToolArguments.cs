@@ -195,25 +195,21 @@ public static class ToolArguments
     /// </summary>
     public static (string Reason, string? Description) DeadLetterText(string? reason, string? description)
     {
-        if (reason is not null && string.IsNullOrWhiteSpace(reason))
+        string given = reason ?? WriteGuard.DefaultDeadLetterReason;
+        switch (WriteGuard.CheckDeadLetterText(given, description))
         {
-            throw new ToolArgumentException(nameof(reason),
-                $"reason must not be empty; leave it out for the default {WriteGuard.DefaultDeadLetterReason}.");
+            case DeadLetterTextProblem.ReasonMissing:
+                throw new ToolArgumentException(nameof(reason),
+                    $"reason must not be empty; leave it out for the default {WriteGuard.DefaultDeadLetterReason}.");
+            case DeadLetterTextProblem.ReasonTooLong:
+                throw new ToolArgumentException(nameof(reason),
+                    $"reason is {given.Length} characters; at most {WriteGuard.MaxDeadLetterTextLength} are allowed.");
+            case DeadLetterTextProblem.DescriptionTooLong:
+                throw new ToolArgumentException(nameof(description),
+                    $"description is {description!.Length} characters; at most {WriteGuard.MaxDeadLetterTextLength} are allowed.");
         }
 
-        if (reason is { Length: > WriteGuard.MaxDeadLetterTextLength })
-        {
-            throw new ToolArgumentException(nameof(reason),
-                $"reason is {reason.Length} characters; at most {WriteGuard.MaxDeadLetterTextLength} are allowed.");
-        }
-
-        if (description is { Length: > WriteGuard.MaxDeadLetterTextLength })
-        {
-            throw new ToolArgumentException(nameof(description),
-                $"description is {description.Length} characters; at most {WriteGuard.MaxDeadLetterTextLength} are allowed.");
-        }
-
-        return (reason ?? WriteGuard.DefaultDeadLetterReason,
+        return (given,
             string.IsNullOrWhiteSpace(description) ? null : description);
     }
 

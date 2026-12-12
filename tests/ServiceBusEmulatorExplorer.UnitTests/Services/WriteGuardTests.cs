@@ -106,6 +106,34 @@ public sealed class WriteGuardTests(ITestContextAccessor testContextAccessor)
     }
 
     [Fact]
+    public async Task Dead_letter_guard_reads_the_properties_once_and_refuses_a_session_entity()
+    {
+        CancellationToken cancellationToken = testContextAccessor.Current.CancellationToken;
+        EntityAddress orders = EntityAddress.ForQueue("orders");
+        EntityAddress carts = EntityAddress.ForQueue("carts");
+        EntityProperties plain = new()
+        {
+            Kind = EntityKind.Queue, Status = "Active", DefaultMessageTimeToLive = TimeSpan.FromHours(1),
+            RequiresSession = false, ForwardDeadLetteredMessagesTo = "orders-failed"
+        };
+        _entities.GetPropertiesAsync(orders, Arg.Any<CancellationToken>()).Returns(plain);
+        _entities.GetPropertiesAsync(carts, Arg.Any<CancellationToken>())
+            .Returns(plain with { RequiresSession = true });
+        WriteGuard guard = Guard(false);
+
+        EntityProperties read = await guard.EnsureCanDeadLetterAsync(orders, "TestReason", null, cancellationToken);
+
+        read.ForwardDeadLetteredMessagesTo.ShouldBe("orders-failed");
+        (await RefusalAsync(() => guard.EnsureCanDeadLetterAsync(carts, "TestReason", null, cancellationToken)))
+            .ShouldBe(WriteRefusal.SessionEntity);
+        // An invalid text is refused before the emulator is asked anything.
+        (await RefusalAsync(() => guard.EnsureCanDeadLetterAsync(carts, " ", null, cancellationToken)))
+            .ShouldBe(WriteRefusal.InvalidDeadLetterReason);
+        await _entities.Received(2).GetPropertiesAsync(Arg.Any<EntityAddress>(), Arg.Any<CancellationToken>());
+        await _entities.DidNotReceive().GetRequiresSessionAsync(Arg.Any<EntityAddress>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task WriteGuard_refuses_every_write_in_read_only_mode()
     {
         CancellationToken cancellationToken = testContextAccessor.Current.CancellationToken;

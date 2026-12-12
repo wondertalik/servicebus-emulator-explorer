@@ -150,7 +150,7 @@ These actions are hidden, and refused by the explorer itself, when `EXPLORER_REA
 - **Dead-letter** selected messages from the Messages tab, with a reason and description you type (each at most 4096 characters). It is there to test your dead-letter handling and the re-send without writing a client.
   - Only the messages at the front of the queue can be dead-lettered. Service Bus hands out messages in order and cannot receive one chosen message, so the selected messages must be the first active ones. If others are in front, nothing is changed and the result says how many: select them too, or receive or purge them first.
   - Scheduled and deferred messages have no checkbox, and do not count as being in front.
-  - The explorer receives exactly as many messages as you selected. If your running app changes the queue in that moment, a message you did not select can come out of the receive: it goes back at once, the result lists it, and on Azure Service Bus its delivery count is one higher.
+  - The explorer receives exactly as many messages as you selected. If your running app changes the queue in that moment, a message you did not select can come out of the receive: it goes back at once, the result lists it, and on Azure Service Bus its delivery count is one higher. If that was its last allowed delivery (the entity's max delivery count), the broker dead-letters it.
   - For a subscription only that subscription's copy is dead-lettered. If the entity forwards its dead-lettered messages, the result says where they went.
 - **Re-send** selected messages from the Dead-letter tab.
   - Each copy is sent first, and the dead-lettered message is removed only after that, so a failed send keeps it.
