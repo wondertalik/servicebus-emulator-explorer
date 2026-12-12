@@ -827,13 +827,13 @@ Plan: [`plan.md`](plan.md), "Implementation Plan: Phase 11".
 #### Checkpoint S
 - [ ] Success criteria 1 to 7 of the spec pass against the local stack, in a browser
 - [ ] Closing the browser tab with a locked message: the message is receivable again after at most the lock duration
-- [ ] R37 to R45 retired or recorded
-- [ ] Full suite, format check and code inspection green
+- [x] R37 to R45 retired or recorded
+- [x] Full suite, format check and code inspection green
 - [ ] Maintainer review
 
 ### Phase 11d: Documentation
 
-- [ ] **Task 60: README, project page, screenshots, spec structure**
+- [x] **Task 60: README, project page, screenshots, spec structure**
   - Acceptance:
     - README: Receive mode under the actions, with its effect on delivery counts and on consumers, the lock duration, what read-only mode hides; the out-of-scope list (Defer, renewal, sessions).
     - `site/index.html`: feature list in step with the README.

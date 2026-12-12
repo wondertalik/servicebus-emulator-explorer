@@ -1053,7 +1053,7 @@ None.
 
 ## Phase 11: Receive mode
 
-Status: specified, not planned and not built. No issue yet.
+Status: built in tasks 54 to 60 of `tasks/plan.md` (outcomes recorded there); not yet released. No issue yet.
 
 ### Objective
 
@@ -1132,10 +1132,15 @@ src/ServiceBusEmulatorExplorer/
 ├── Services/MessageService.Receive.cs      # the receive and the handle, a part of MessageService
 ├── Models/ReceiveResults.cs                # received message, status, outcomes, receive options
 ├── Components/Shared/ReceiveView.razor     # Receive mode of a tab; owns the handle
-├── Components/Shared/ReceivePanel.razor    # mode, number, wait
+├── Components/Shared/ReceivePanel.razor    # side panel: mode, number, wait
 ├── Components/Shared/ReceivedGrid.razor    # received rows with status and lock time
 tests/ServiceBusEmulatorExplorer.IntegrationTests/
 ├── Messages/ReceiveModeTests.cs
+tests/ServiceBusEmulatorExplorer.UnitTests/
+├── ReceivedMessages.cs                     # test rows and a substituted handle
+├── Services/ReceivedBatchTests.cs
+├── Shared/ReceiveViewTests.cs
+├── Pages/ExplorerReceiveModeTests.cs
 ```
 
 `Explorer.razor` gains the switch and the Receive mode view; `IMessageService`, `WriteGuard` and `MessageDetailPanel` are extended. No new package and no new configuration key.

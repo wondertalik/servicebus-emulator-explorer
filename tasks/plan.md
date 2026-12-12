@@ -656,6 +656,18 @@ Measured on emulator 2.0.1, queue `dead-letter-action` (lock 1 minute, max deliv
 - Blazor keeps a disconnected circuit for `CircuitOptions.DisconnectedCircuitRetentionPeriod`, which the explorer does not set (framework default, 3 minutes). That is longer than the sample entities' 1-minute lock: when the browser vanishes without closing the page, the lock usually runs out before the release runs. A page that is closed or left ends its circuit at once. The spec's R4 already says both.
 - Kept as tests (`ReceiveModeTests`, three `Emulator_…` cases): ReceiveAndDelete, the delivery count after an abandon, a held message against a second receiver and a peek. The 50-second hold and the expiry were measured once and not kept: they would add two minutes to every run. The handle's behaviour on a lost lock is a unit test in task 57.
 
+### Outcomes (tasks 56 to 60)
+
+- R40: the release is covered by bUnit (the view disposes its handle on leaving the mode, the tab, the entity and the page) and by the integration test that disposes a handle and receives the message again at once. In a browser, switching to Peek mode released a held message and it was received again with delivery count 2. **Open:** the closed-browser-tab check of checkpoint S was not run.
+- R41 retired, with a different test than planned: the two bUnit tests use real, short locks (0.3 to 0.6 seconds) and not a fake time provider, because the view reads the clock through the handle. One asserts the row turns to Lock expired and loses its check mark, the other that nothing renders and the handle is not asked after disposal. In a browser a 1-minute lock on `orders` turned its row to Lock expired on its own.
+- R42 retired: busy flag in the view, semaphore in the handle, both tested.
+- R43 retired: no new entity; the tests share `dead-letter-action`.
+- R44 retired: Peek-mode actions are not rendered in Receive mode; the README names the effect on consumers.
+- R45 retired: `Explorer.razor` gained the select, the view and the mode state only.
+- Browser checks on `orders` (lock 1 minute, max delivery count 3) with messages sent for the check: receive, read, complete; abandon by switching mode; ReceiveAndDelete of 3 of 5; dead-letter of a held message with reason and description, seen on the Dead-letter tab; lock expiry; `orders-sessions` disables the select with its title.
+- After the browser check the maintainer asked for two changes, both in the spec: the mode switch is the same Fluent select as Page size (it was a native select), and the receive options open in a side panel at the right edge (they were a modal dialog).
+- The README's older screenshots were taken before the Mode select existed and do not show it; only `receive-mode.png` was taken in this phase.
+
 ## Outside this plan
 
 - Defer, lock renewal, session-aware receive, an MCP tool for receiving: out of scope in the spec.
