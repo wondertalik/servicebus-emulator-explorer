@@ -243,6 +243,26 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task A_dead_letter_opens_in_the_detail_panel_from_the_dead_letter_tab()
+    {
+        Messages.PeekAsync(Queue, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(3)]);
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders/dead-letter");
+        page.WaitForAssertion(() => page.Find("button[title='Show message 3']"));
+
+        await page.InvokeAsync(() => page.Find("button[title='Show message 3']").Click());
+
+        page.WaitForAssertion(() =>
+        {
+            IRenderedComponent<MessageDetailPanel> panel = page.FindComponent<MessageDetailPanel>();
+            panel.Instance.SequenceNumber.ShouldBe(3);
+            panel.Instance.SubQueue.ShouldBe(SubQueueKind.DeadLetter);
+        });
+        Services.GetRequiredService<BunitNavigationManager>().Uri.ShouldEndWith("/queues/orders/dead-letter?message=3");
+        await Messages.Received().GetDetailAsync(Queue, SubQueueKind.DeadLetter, 3, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task Opening_a_message_puts_its_number_in_the_address_without_a_history_entry()
     {
         BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();

@@ -518,6 +518,18 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task The_panel_speaks_of_one_removed_message_in_the_singular()
+    {
+        await ViewWithAsync(Received(7, ReceivedStatus.Removed), Received(9));
+
+        await ClickAsync(View, "Receive messages");
+
+        string text = string.Join(' ', View.FindComponent<ReceivePanel>().Find(".receive-clear-note").TextContent
+            .Split((char[]?) null, StringSplitOptions.RemoveEmptyEntries));
+        text.ShouldContain("The 1 removed message shown now will be cleared");
+    }
+
+    [Fact]
     public async Task The_panel_has_no_note_on_clearing_when_the_page_shows_no_removed_message()
     {
         await ViewWithAsync(Received(7));

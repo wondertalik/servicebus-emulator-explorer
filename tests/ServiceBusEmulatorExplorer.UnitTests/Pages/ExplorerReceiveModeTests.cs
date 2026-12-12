@@ -173,6 +173,38 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Closing_a_received_message_takes_the_detail_panel_away_and_keeps_the_rows()
+    {
+        IRenderedComponent<Explorer> page = RenderOrders();
+        IReceivedBatch batch = await ReceiveAsync(page, Received(7), Received(8));
+        await page.InvokeAsync(() => page.Find("button[title='Show message 8']").Click());
+        IRenderedComponent<MessageDetailPanel> panel = page.FindComponent<MessageDetailPanel>();
+
+        await page.InvokeAsync(() => panel.Instance.OnClose.InvokeAsync());
+
+        page.FindComponents<MessageDetailPanel>().ShouldBeEmpty();
+        page.Find(".explorer-layout").ClassList.ShouldNotContain("with-detail");
+        page.FindAll(".received-status").Count.ShouldBe(2);
+        await batch.DidNotReceive().DisposeAsync();
+    }
+
+    [Fact]
+    public async Task The_panel_names_a_lock_duration_of_whole_minutes_in_minutes()
+    {
+        Entities.GetPropertiesAsync(Orders, Arg.Any<CancellationToken>()).Returns(new EntityProperties
+        {
+            Kind = EntityKind.Queue, Status = "Active", DefaultMessageTimeToLive = TimeSpan.FromHours(1),
+            RequiresSession = false, LockDuration = TimeSpan.FromMinutes(5), MaxDeliveryCount = 5
+        });
+        IRenderedComponent<Explorer> page = RenderOrders();
+        await SwitchAsync(page, "receive");
+
+        await ClickAsync(page, "Receive messages");
+
+        page.FindComponent<ReceivePanel>().Find(".side-panel-body").TextContent.ShouldContain("locked for 5 minutes");
+    }
+
+    [Fact]
     public async Task Entering_receive_mode_takes_an_open_message_out_of_the_address()
     {
         UseRenderer();
