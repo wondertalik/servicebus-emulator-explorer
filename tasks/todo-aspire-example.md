@@ -5,7 +5,8 @@ One commit per reviewed task, on `docs/aspire-example`.
 
 ### Phase 1: Runs
 
-- [ ] **Task 1: The format script finds only the root solution**
+- [x] **Task 1: The format script finds only the root solution**
+  - Outcome: the lookup now runs `find "$REPO_ROOT" -maxdepth 1`, sorted, with `REPO_ROOT` taken from the script's own location as in `inspect-code.sh`. From `src/`, from a folder holding a dummy `examples/tmp/Dummy.slnx`, and from the root it uses `ServiceBusEmulatorExplorer.slnx`; `-s` still picks the given file. Before the fix a run from `src/` exited 1 with no message at all: the "no solution" error was printed inside `$(...)` and swallowed. It now goes to stderr and names the folder searched. The CI format check (`scripts/format-csharp.sh && git diff --exit-code`) formats the same 3 projects and stays clean. shellcheck is not installed, so it was not run.
   - Acceptance:
     - Without `-s`, `scripts/format-csharp.sh` uses only a `.sln`/`.slnx` in the repository root, whatever the
       current directory; the error message for "none found" still names `-s`.
