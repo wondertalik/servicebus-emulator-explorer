@@ -66,12 +66,12 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
 
         IRenderedComponent<ReceiveView> view = page.FindComponent<ReceiveView>();
         (view.Instance.Entity, view.Instance.SubQueue).ShouldBe((Orders, SubQueueKind.Main));
-        // The Dead-letter tab is not open: it keeps its peeked list.
-        page.FindComponents<MessageGrid>().ShouldHaveSingleItem().Instance.SubQueue.ShouldBe(SubQueueKind.DeadLetter);
+        // No peeked list in either tab: the other tab's list would show for a moment when that tab is opened.
+        page.FindComponents<MessageGrid>().ShouldBeEmpty();
         ButtonTexts(page).ShouldContain("Receive messages");
         ButtonTexts(page).ShouldContain("Send message");
         ButtonTexts(page).ShouldNotContain(text => text.StartsWith("Dead-letter selected"));
-        ButtonTexts(page).Count(text => text == "Purge").ShouldBe(1);
+        ButtonTexts(page).ShouldNotContain("Purge");
         Navigation.Uri.ShouldBe(address);
         await Messages.DidNotReceive().ReceiveAsync(Arg.Any<EntityAddress>(), Arg.Any<SubQueueKind>(),
             Arg.Any<ReceiveOptions>(), Arg.Any<CancellationToken>());

@@ -78,7 +78,7 @@
                 {
                     @ReceiveViewOf(SubQueueKind.Main)
                 }
-                else
+                else if (!_receiveMode)
                 {
                     <MessageGrid @key="@($"{Entity}-main")" @ref="_mainGrid" Entity="Entity" SubQueue="SubQueueKind.Main"
                                  Selected="@SelectedIn(SubQueueKind.Main)"
@@ -93,7 +93,7 @@
                 {
                     @ReceiveViewOf(SubQueueKind.DeadLetter)
                 }
-                else
+                else if (!_receiveMode)
                 {
                     <MessageGrid @key="@($"{Entity}-dead-letter")" @ref="_deadLetterGrid" Entity="Entity"
                                  SubQueue="SubQueueKind.DeadLetter"
@@ -370,7 +370,8 @@
     }
 
     /// <summary>
-    /// In Receive mode the open tab shows what this page received; the other tab keeps its peeked list.
+    /// In Receive mode the open tab shows what this page received. The other tab is empty until it is opened: a
+    /// peeked list there would show for a moment before the tab's own Receive mode view replaces it.
     /// </summary>
     private bool Receiving(SubQueueKind subQueue)
     {

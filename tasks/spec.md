@@ -1077,7 +1077,7 @@ Everything not named here stays as it is. Peek mode is the explorer as it is tod
 
 ### R1 The mode switch
 
-- The explorer toolbar gets a switch with two values: **Peek mode** (default) and **Receive mode**. It is the same select component as a grid's Page size selector, without a visible label; "Mode" is its accessible name (maintainer's decisions after the browser check). It applies to the tab that is open, Messages or Dead-letter, so dead letters can be received too.
+- The explorer toolbar gets a switch with two values: **Peek mode** (default) and **Receive mode**. It is the same select component as a grid's Page size selector, without a visible label; "Mode" is its accessible name (maintainer's decisions after the browser check). It applies to the tab that is open, Messages or Dead-letter, so dead letters can be received too. In Receive mode neither tab shows a peeked list: the open tab shows what the page received, and the other tab is empty until it is opened.
 - Not rendered in read-only mode. On a session-enabled entity Receive mode is disabled, with the tooltip purge and re-send use.
 - The mode is not in the URL and is not stored: opening a link never receives anything. In Receive mode an open message does not set `?message=`, because the link could not restore it.
 - In Receive mode the grid shows only the messages this page received, not a peek. The actions of Peek mode (Purge, Re-send, the front-of-queue Dead-letter, Peek from start, paging) are not shown; Send and Refresh of the counts stay.
