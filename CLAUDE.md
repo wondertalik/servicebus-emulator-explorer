@@ -34,6 +34,10 @@ docker compose down
 docker build -f src/ServiceBusEmulatorExplorer/Dockerfile -t servicebus-emulator-explorer:local .
 docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build   # + explorer on :8390
 docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
+
+dotnet build examples/aspire/AspireExample.slnx --configuration Release   # the Aspire example (own solution)
+scripts/format-csharp.sh -s examples/aspire/AspireExample.slnx            # format the example
+(cd examples/aspire && aspire run)                                         # run it (Docker; see examples/aspire/README.md)
 ```
 
 - The plain `docker compose` commands above are for the maintainer; agents follow the compose rule under Boundaries.
@@ -43,6 +47,10 @@ docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
 ## Structure
 
 - `src/ServiceBusEmulatorExplorer/`: the only app project (listed at the solution root, no `src` solution folder).
+- `examples/aspire/`: an Aspire AppHost (emulator, sample sender, the explorer in image, Dockerfile or source mode)
+  with its own solution and `Directory.Packages.props`; not in `ServiceBusEmulatorExplorer.slnx`. Its
+  `AddServiceBusExplorer` function (between the `// <explorer>` markers) and the block in `docs/aspire.md` are the
+  same text: change them together. Release-please updates the image tag in both and ignores example-only commits.
 - `Mcp/` in the app project: the MCP server; tools are thin (validate, call the services, map).
 - `docs/mcp-server.md`: tool reference and client setup; keep it in step with tool parameters and result fields.
 - `scripts/inspect-code.sh`: ReSharper inspections;

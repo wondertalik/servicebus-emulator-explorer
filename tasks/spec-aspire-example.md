@@ -159,7 +159,7 @@ The AppHost reads these from its `appsettings.json` (committed, no secrets) and 
 
 - `release-please-config.json`:
   - adds `examples/aspire/AspireExample.AppHost/AppHost.cs` to `extra-files`, as `{"type": "generic", "path": ...}`,
-    so the tag on the marked line follows each release;
+    and `docs/aspire.md`, so the tag on the marked line follows each release in both;
   - adds `"exclude-paths": ["examples/aspire"]` to the `.` package. A commit that touches only files under
     `examples/aspire` then neither starts a release nor appears in the changelog. A commit that also touches
     another file still counts.

@@ -12,6 +12,7 @@
     "version.txt",
     "README.md",
     "site/index.html",
+    "docs/aspire.md",
     {
       "type": "generic",
       "path": "examples/aspire/AspireExample.AppHost/AppHost.cs"

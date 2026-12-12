@@ -133,7 +133,9 @@ One commit per reviewed task, on `docs/aspire-example`.
   - Depends: Checkpoint A. Size: XS.
   - Commit: `ci: keep the aspire example current`
 
-- [ ] **Task 7: Docs**
+- [x] **Task 7: Docs**
+  - Outcome: `docs/aspire.md` (endpoint table, the `AddServiceBusExplorer` function and its call in run mode, why `WithReference` is not enough, health, port and a fixed one for MCP, read-only, MCP with a secret parameter, persistent emulator and its cleanup and repeated messages, connections, other AppHost languages); `examples/aspire/README.md` (prerequisites, licence note, what the dashboard shows, settings, mode commands, cleanup, build, "last run with Aspire 17.0.1"); a short "Use it with Aspire" section in the README after the compose section; `CLAUDE.md` Structure and Commands. The block in the doc and the function between the markers are identical (`diff` of both extracts). `docs/aspire.md` carries the tag with the release marker, so it was added to release-please's `extra-files`; the simulated update changes only that line, as in the README. Checked by a run: with MCP on and no token the parameter shows `ValueMissing` and the explorer waits (the dashboard's own prompt was not looked at, and the docs do not claim it). Aspire's SQL Server sets `ACCEPT_EULA=Y` (source, v17.0.1), as the licence note says. Relative links and anchors resolve; config guard and agent-config verifier clean. `site/` unchanged.
+  - Changed from the plan: `release-please-config.json` gains `docs/aspire.md` (part of the release settings approved for Task 6).
   - Acceptance:
     - `docs/aspire.md`:
       - the endpoint table;
