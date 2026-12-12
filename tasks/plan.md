@@ -568,3 +568,90 @@ Written for one session at a time. If split: 51 and 52 can run in parallel after
 ## Open questions
 
 None.
+
+---
+
+# Implementation Plan: Phase 11, Receive mode
+
+Requirements: [`spec.md`](spec.md), "Phase 11: Receive mode". Tasks: [`todo.md`](todo.md), section "Phase 11".
+
+## Overview
+
+Add the portal's Receive mode to the explorer page: a switch next to Peek mode, a panel to receive the next messages in PeekLock or ReceiveAndDelete, and Complete, Abandon and Dead-letter on the locked ones. The page that received the messages holds their locks over one open receiver and lets go of them when it goes away. The work is 7 tasks (54 to 60): the spec, a spike against the emulator, the service in two slices, the UI in two slices, then README, project page and screenshots. No package, setting, base image, workflow or MCP change; the tool list stays at six.
+
+## Architecture decisions
+
+- **A handle, not a pass.** `IMessageService.ReceiveAsync(entity, subQueue, options, ct)` returns an `IReceivedBatch` (`IAsyncDisposable`). It owns one `ServiceBusReceiver` and the `ServiceBusReceivedMessage` objects, and exposes models only. Complete, Abandon and Dead-letter take sequence numbers and return one outcome per message. Purge, re-send and the phase 10 dead-letter keep their per-operation receivers and are not touched.
+- **Receiving again goes through the handle** (`ReceiveMoreAsync`), so the held messages and the new ones share one receiver and one AMQP link.
+- **Prefetch stays 0** on that receiver, set explicitly: with a prefetch the broker would lock messages the page never showed.
+- **Dispose releases.** `DisposeAsync` abandons every message still locked and closes the receiver, on its own timeout and without throwing. A failed abandon is logged with the sequence number only; the lock then runs out by itself.
+- **ReceiveAndDelete uses the same handle type** with nothing to settle: its messages have the status Removed from the start and its receiver is closed before the method returns.
+- **Lock state comes from the message.** `LockedUntil` is copied into the model; the handle reports Lock expired when the broker answers `MessageLockLost`, and the UI turns a row on its own when the time has passed.
+- **Dead-letter reuses phase 10's rules**: `WriteGuard.ValidateDeadLetterText`, the default reason, the forwarding target from the entity's properties. Failure texts name the failure reason or the exception type, never the exception's message.
+- **`WriteGuard` is the gate.** `EnsureCanReceiveAsync` already refuses read-only mode and session entities; it gains the check of number and wait (`WriteRefusal.InvalidReceiveOptions`), and the two refusal texts that list the write actions name receiving too.
+- **One component owns the handle.** `Explorer.razor` is already large, so Receive mode is its own component, `ReceiveView.razor` (panel, grid, actions, the handle). The explorer renders it instead of the tab's `MessageGrid` while the mode is on, keyed by entity and sub-queue: a tab switch, an entity change, the switch back to Peek mode and leaving the page all dispose the component, and its `DisposeAsync` disposes the handle. No separate release code per case.
+- **The detail panel takes a message.** `MessageDetailPanel` loads by peeking today; it gets an optional `Detail` parameter and then shows that without a call, so a removed message can still be read.
+- **One timer for lock expiry**, set to the earliest `LockedUntil` among the locked rows, disposed with the view. No timer per row and no polling.
+- **Nothing in the URL, nothing stored.** The mode is a field of the page. `?message=` is not set in Receive mode.
+
+## Dependency graph
+
+```
+Spec section "Phase 11"; plan and tasks committed with it                                   [54]
+             ── Checkpoint R: maintainer approves the spec and its decisions ──
+    └── Spike: ReceiveAndDelete, delivery counts, a held receiver, circuit retention        [55]
+            └── Service: PeekLock receive, Complete, Abandon, release on dispose            [56]
+                    ├── Service: Dead-letter on held messages, ReceiveAndDelete, lock lost  [57]
+                    └── UI: switch, panel, received grid, detail, Complete and Abandon      [58]
+                            └── UI: Dead-letter, ReceiveAndDelete, lock expiry   (needs 57) [59]
+             ── Checkpoint S: every success criterion against the local stack ──
+README, project page, screenshots, spec structure lines                                     [60]
+             ── Checkpoint T: merge ──
+```
+
+## Phases
+
+### Phase 11a: Spec and spike (tasks 54–55)
+Nothing is built before checkpoint R. The spike answers the spec's open questions; an answer that contradicts the spec goes to the maintainer and into the spec before task 56.
+
+### Phase 11b: Service (tasks 56–57)
+The handle with its integration tests. After 56 a locked message can be received, completed, abandoned and released from a test.
+
+### Phase 11c: UI (tasks 58–59)
+After 58 the main path works in a browser: receive in PeekLock, read, complete or abandon, leave. 59 adds the rest.
+
+### Phase 11d: Documentation (task 60)
+README and the project page change together; screenshots in light and dark.
+
+## Parallelization
+
+Written for one session at a time. If split: 57 and 58 can run in parallel after 56 (57 touches the service and its tests, 58 the components); 59 needs both.
+
+## Risks and mitigations
+
+| # | Risk | Impact | Mitigation | Retired in |
+|---|---|---|---|---|
+| R37 | Emulator 2.0.1 does not support ReceiveAndDelete, or behaves differently from Azure | High | Spike first. If it fails, ReceiveAndDelete is replaced by receive-then-complete under the same name in the UI, after the maintainer agrees | 55 |
+| R38 | Delivery counts after an abandon or an expired lock differ from Azure on the main sub-queue (they do in the dead-letter sub-queue) | Medium | The spike records the values; the panel's text and the spec say what the emulator does and what Azure does | 55 |
+| R39 | A receiver that stays open for minutes is closed by the SDK or the emulator (idle link), and settling then fails | Medium | Spike: hold a lock for most of the lock duration, then complete. If the link drops, the outcome is Lock expired with its text, which is already a specified state | 55 |
+| R40 | The release does not run when the page goes away: Blazor disposes components of a dead circuit late, or `DisposeAsync` is cut short | Medium | The release is fire-and-finish on its own timeout, independent of the circuit; bUnit test disposes the view and asserts the handle was disposed; browser check at checkpoint S (close the tab, the message is back after at most the lock duration). The lock's own expiry is the fallback and the spec says so | 58 |
+| R41 | The expiry timer renders after the component was disposed, or navigates during teardown (the fault fixed in #14) | Medium | Timer disposed first in `DisposeAsync`; callbacks check a disposed flag before `InvokeAsync`; bUnit test with a fake time provider | 59 |
+| R42 | Two receives on one handle overlap (double click), or an action runs while a receive waits | Low | The view's busy flag disables Receive and the actions; the handle serializes its calls with a semaphore | 56, 58 |
+| R43 | The fixture is at the emulator's limit of 50 queues and topics | Medium | The tests share `dead-letter-action` (emptied first by every test) with phase 10's, in one sequential collection. No new entity; the expiry case is a unit test with a substituted client | 56 |
+| R44 | A held lock makes other tests or the developer's own purge look broken (a purge skips locked messages) | Low | Peek-mode actions are not shown in Receive mode; README names the effect on consumers | 58, 60 |
+| R45 | `Explorer.razor` grows past what one task can review | Low | The view is its own component; the explorer gains the switch and one `@if` | 58 |
+
+## Outside this plan
+
+- Defer, lock renewal, session-aware receive, an MCP tool for receiving: out of scope in the spec.
+- An issue for the phase, the branch and the release: the maintainer's.
+
+## Order and commits
+
+- A feature branch made by the maintainer (suggested `feat/receive-mode`). One commit per task after review.
+- The edits already in `tasks/spec.md`, `tasks/plan.md` and `tasks/todo.md` (uncommitted on `main`) move to that branch and are committed in task 54.
+- One pull request for the phase.
+
+## Open questions
+
+- None for the maintainer beyond checkpoint R. The spec's five open questions are answered by task 55.

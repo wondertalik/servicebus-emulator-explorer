@@ -27,6 +27,7 @@ It is distributed as a Docker image, `ghcr.io/wondertalik/servicebus-emulator-ex
 - As a developer, I re-send selected dead-lettered messages back to their entity after fixing a bug.
 - As a developer, I purge a queue or its dead-letter queue to get back to a clean state.
 - As a developer, I dead-letter the messages at the front of a queue or subscription with a reason I choose, so I can test my dead-letter handling and the re-send without writing a client (phase 10).
+- As a developer, I switch to Receive mode, receive the next messages of a queue or subscription under a lock or by removing them, and complete, abandon or dead-letter the locked ones (phase 11).
 - As a developer, I add the image to my compose file, set a few environment variables and it works; compose shows the container healthy.
 - As a team sharing an emulator, we set `EXPLORER_READONLY=true` so nobody sends, moves or deletes messages by accident.
 
@@ -64,7 +65,7 @@ Nothing is hardcoded. Every setting has a key in `appsettings.json`, and can be 
 | `Emulator:AmqpPort` | `EMULATOR_AMQP_PORT` | `5672` | Data plane: peek, send, receive |
 | `Emulator:HttpPort` | `EMULATOR_HTTP_PORT` | `5300` | Admin API and the emulator's `/health`. Same variable name the emulator uses for this port. |
 | `Explorer:HttpPort` | `EXPLORER_HTTP_PORT` | `8390` | Port the explorer listens on. Was `8080` before 1.1.0; changed because 8080 is taken on many development machines. |
-| `Explorer:ReadOnly` | `EXPLORER_READONLY` | `false` | Hides send, re-send, dead-letter and purge |
+| `Explorer:ReadOnly` | `EXPLORER_READONLY` | `false` | Hides send, re-send, dead-letter, purge and Receive mode |
 | `Explorer:RefreshSeconds` | `EXPLORER_REFRESH_SECONDS` | `5` | Auto-refresh interval for counts (when auto-refresh is switched on in the UI) |
 
 Sources, lowest to highest precedence:
@@ -172,7 +173,7 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
 - **Purge**: queue or dead-letter queue. Confirmation naming the entity, the sub-queue and the current peek-based count (with its `+` when capped). Receives and completes in batches of 100, with a 2-second receive wait, until a receive comes back empty; shows the number removed and recounts. Scheduled and deferred messages cannot be received this way and stay. A cancellation (leaving the page) stops it, closes the receiver and reports what was removed so far; messages received but not completed come back when their lock is released.
 - **Dead-letter** (phase 10): the selected messages at the front of a queue or subscription are moved to its dead-letter queue with a reason and description; see "Phase 10" below.
 - **Session-enabled entities**: re-send, purge and dead-letter need a receive, which requires a session there. They are disabled with a tooltip explaining why, and the service refuses them. Peek works; send works with a session ID.
-- All senders and receivers are created per operation over the single `ServiceBusClient` and disposed afterwards.
+- All senders and receivers are created per operation over the single `ServiceBusClient` and disposed afterwards. Phase 11 adds one exception: a receive in Receive mode keeps its receiver until its messages are settled or released.
 
 ### F7 Entity properties (task 22a)
 - A read-only Properties section on the queue explorer page, the subscription explorer page and the topic page, showing what the admin API reports for that entity:
@@ -1049,6 +1050,165 @@ Never:
 ### Open questions for the plan
 
 None.
+
+## Phase 11: Receive mode
+
+Status: specified, not planned and not built. No issue yet.
+
+### Objective
+
+Give the explorer the Receive Mode of the Azure portal's Service Bus Explorer: a developer receives the next messages of a queue or subscription, under a lock or by removing them, and then settles the locked ones by hand. It lets them consume single messages, see what a consumer would get next, and test how their application behaves when a message is locked, abandoned or gone, without a hand-written client.
+
+User stories:
+- As a developer, I switch the explorer to Receive mode, receive the next message under a lock, read it, and complete it, abandon it or dead-letter it.
+- As a developer, I receive and delete the next N messages to take them off a queue without purging it.
+- As a developer, I see until when each received message is locked, and I am told when a lock expired before I acted.
+- As a developer, I leave the page or switch back to Peek mode and the messages I did not settle are available again at once.
+
+Out of scope for this phase:
+- Defer. A deferred message can only be received by its sequence number, and deferred-message retrieval stays out of scope, so the explorer would create messages it cannot receive again.
+- Lock renewal. A lock lasts the entity's lock duration (1 minute on the sample entities, at most 5 minutes) and is not extended.
+- Choosing which messages are received. Service Bus hands out the next ones; a receive cannot name a message.
+- Session-enabled entities, scheduled and deferred messages (no session-aware receive, as before).
+- Re-sending a received message, and export.
+- An MCP tool. A lock held between two tool calls would need state on the server per client; agents keep `peek_messages`, `purge` and `dead_letter_message`.
+
+Everything not named here stays as it is. Peek mode is the explorer as it is today and stays the default.
+
+### R1 The mode switch
+
+- The explorer toolbar gets a switch with two values: **Peek mode** (default) and **Receive mode**. It applies to the tab that is open, Messages or Dead-letter, so dead letters can be received too.
+- Not rendered in read-only mode. On a session-enabled entity Receive mode is disabled, with the tooltip purge and re-send use.
+- The mode is not in the URL and is not stored: opening a link never receives anything. In Receive mode an open message does not set `?message=`, because the link could not restore it.
+- In Receive mode the grid shows only the messages this page received, not a peek. The actions of Peek mode (Purge, Re-send, the front-of-queue Dead-letter, Peek from start, paging) are not shown; Send and Refresh of the counts stay.
+- Switching back to Peek mode, switching the tab, opening another entity and leaving the page end the receive (R4). Switching away while locked messages are held needs no confirmation: nothing is lost.
+
+### R2 Receiving
+
+- **Receive messages** opens a panel with:
+  - Receive mode: **PeekLock** (default) or **ReceiveAndDelete**.
+  - Number of messages: 1 to 100, default 1.
+  - Max wait: 1 to 60 seconds, default 10.
+- The panel says, for PeekLock, that the messages are locked for the entity's lock duration (the value is shown) and that every receive counts as a delivery: a message received as often as the entity's max delivery count without being completed is dead-lettered by the broker. For ReceiveAndDelete it says that the messages are removed from the entity and exist only on this page afterwards, and the Receive button reads "Receive and delete".
+- The receive returns what arrived within the wait: possibly fewer messages than asked for, or none. None is not an error: the page says "No messages received within {n} s".
+- Invalid values are shown under the fields as they are typed and Receive stays disabled. The service checks the same limits in `WriteGuard`.
+- Receiving again keeps the locked messages already held and adds the new ones; rows that were settled or whose lock expired are cleared. At most 100 locked messages are held, and the number field is capped accordingly.
+- A receive that is cancelled (the user leaves while it waits) releases what it had already received.
+- ReceiveAndDelete is destructive and is the only confirmation in this phase: the panel's own button, with its text, is that confirmation; there is no second dialog.
+
+### R3 Received messages and their actions
+
+- Grid columns as in Peek mode, plus **Status** and, for PeekLock, **Locked until** (shown through the time setting). Status is one of: Locked, Completed, Abandoned, Dead-lettered, Lock expired, Removed (ReceiveAndDelete), Failed.
+- A row opens the detail panel with the body and properties of the received message itself, so it also works after the message was removed. Copy works as in Peek mode.
+- Rows with status Locked have a checkbox. Actions on the selection:
+  - **Complete**: removes the messages.
+  - **Abandon**: releases the locks; the messages are available again at once.
+  - **Dead-letter**: the dialog of phase 10 (reason with its default, description, the limits of D3, the forwarding target when there is one), without the front-of-queue line: a locked message can be dead-lettered wherever it stands. Not offered on the Dead-letter tab.
+- Each action reports one outcome per message and updates the row's status; the counts are read again. When the broker reports the lock as lost, the row becomes Lock expired and the text says the message is back on the entity; nothing else in the selection is affected.
+- A lock that runs out while the page is idle turns the row to Lock expired and removes its checkbox without a call to the broker. The time is taken from the message's `LockedUntil`.
+- No action is retried. After a timeout the row is Failed and the text says that the outcome is not known.
+
+### R4 Holding and releasing locks
+
+- A receive in PeekLock keeps its `ServiceBusReceiver` open, over the single AMQP connection, until every message it holds is settled or released. This is the one exception to "receivers are created per operation and disposed afterwards" in F4; it adds an AMQP link, not a connection.
+- The held messages belong to the explorer page that received them. Another browser tab, another user and the MCP server do not see them as held; to them they are locked messages that a receive skips and a peek still shows.
+- Ending the receive (R1), and disposing the page for any reason, abandons every message still locked and closes the receiver. This runs on its own timeout, not on the caller's cancellation, so leaving the page does not leave messages locked. If it fails, the locks expire on their own after the lock duration.
+- When the browser disappears without leaving the page (closed laptop, lost network), the release happens when Blazor disposes the circuit; until then the locks expire by themselves. When the explorer process stops, the locks expire by themselves.
+- Peek-based counts do not change while messages are held: a locked message is still an active message.
+- Effect on the developer's application: a held message is not delivered to its consumers until it is settled, released or its lock expires. The panel says so in one line.
+
+### R5 Service
+
+- `IMessageService` gains one method that receives and returns a handle (`IReceivedBatch`, `IAsyncDisposable`): the received messages as models, and Complete, Abandon and Dead-letter by sequence number. Receiving again goes through the handle, over the same receiver. Disposing the handle releases what is still locked. ReceiveAndDelete returns a handle with nothing to settle.
+- Every call passes `WriteGuard`: refused in read-only mode, on a session-enabled entity, and for a count, wait, reason or description outside the limits. New refusals name the argument and the limit, never a value.
+- The page holds the handle and disposes it; no state lives in a singleton, and nothing about a receive is stored on the server beyond the page's lifetime.
+- Logs: entity, sub-queue, receive mode, numbers and outcome. No body, property value, reason or description, at any level.
+
+### Project structure additions
+
+```
+src/ServiceBusEmulatorExplorer/
+├── Services/IReceivedBatch.cs              # handle over the held messages
+├── Services/MessageService.Receive.cs      # the receive and the handle, a part of MessageService
+├── Models/ReceiveResults.cs                # received message, status, outcomes, receive options
+├── Components/Shared/ReceiveView.razor     # Receive mode of a tab; owns the handle
+├── Components/Shared/ReceivePanel.razor    # mode, number, wait
+├── Components/Shared/ReceivedGrid.razor    # received rows with status and lock time
+tests/ServiceBusEmulatorExplorer.IntegrationTests/
+├── Messages/ReceiveModeTests.cs
+```
+
+`Explorer.razor` gains the switch and the Receive mode view; `IMessageService`, `WriteGuard` and `MessageDetailPanel` are extended. No new package and no new configuration key.
+
+### Testing strategy
+
+| Level | What |
+|---|---|
+| Unit | `WriteGuard`: count and wait at and outside the limits, read-only, session entity. The handle with a substituted client: lock lost on complete, abandon and dead-letter; a timeout; dispose abandons only what is still locked and closes the receiver; dispose after a failed abandon does not throw; cancellation during the receive releases what arrived |
+| Component (bUnit) | The switch (default Peek, absent in read-only mode, disabled on a session entity); the panel's defaults, texts and validation; the grid's statuses and checkboxes; each action's outcome; a row turning to Lock expired; the handle disposed on mode switch, tab switch and page dispose; Peek-mode actions absent in Receive mode; the URL unchanged |
+| Integration | Against the emulator, on an entity the fixture already has (it is at the limit of 50 queues and topics), emptied by every test first |
+
+Integration cases that must exist:
+- PeekLock, then Complete: the message is gone, and the others are untouched.
+- PeekLock, then Abandon: the message can be received again at once, with its delivery count raised as the emulator does it (the test records the value).
+- PeekLock, then Dead-letter: a peek of the dead-letter queue shows the reason and description.
+- PeekLock, then dispose: a second receive right after gets the same message.
+- A message held by one handle is not returned by a second receive, and is still peeked and counted.
+- ReceiveAndDelete removes exactly the messages it returned.
+- Receive on an empty queue returns nothing after the wait, without an error.
+- Receive from the dead-letter sub-queue, then Complete.
+- Refused on a session-enabled queue and in read-only mode.
+- A log-capturing test at Trace: no body, property value, reason or description in any line.
+
+The existing tests pass unchanged, and the MCP tool list stays at six tools.
+
+### Boundaries (additions)
+
+Always:
+- Release every held lock when the page that holds it goes away, on a timeout of its own.
+- Keep Peek mode the default, and keep a receive behind an explicit click: no link, reload or auto-refresh receives.
+
+Ask first:
+- Lock renewal, Defer, or holding locks anywhere but in the page (a server-side store, an MCP tool).
+- Raising the cap of 100 held messages.
+
+Never:
+- Receive on page load or as a side effect of another action.
+- Open a second AMQP connection for a receive.
+- Put a body, property value, reason or description of a received message into a log line or an exception message.
+
+### Success criteria
+
+1. On `orders`, a sent message is received in PeekLock, shows Locked with its lock time, and Complete removes it; the Messages count drops by one.
+2. A received message that is abandoned, or left behind by switching to Peek mode, is in the peeked list again at once.
+3. A received message that is dead-lettered with a reason is on the Dead-letter tab with that reason.
+4. ReceiveAndDelete with number 3 on a queue of 5 leaves 2, and the 3 can still be read on the page.
+5. A lock left to run out shows Lock expired, and the message is active again.
+6. With `EXPLORER_READONLY=true` the switch is not rendered and the service refuses a receive. On `orders-sessions` Receive mode is disabled and the service refuses it.
+7. No log line contains message content, and every test, the format check and the code inspection pass.
+8. README and the project page describe Receive mode, its effect on delivery counts and on consumers; the screenshots show it in light and dark.
+
+### Decisions
+
+| Topic | Decision |
+|---|---|
+| Default | Peek mode; Receive mode is chosen per visit and never stored or linked |
+| Receive modes | PeekLock (default) and ReceiveAndDelete |
+| Actions on locked messages | Complete, Abandon, Dead-letter; no Defer |
+| Locks | Held by the page over one open receiver; not renewed; abandoned when the page lets go |
+| Number and wait | 1 to 100 messages, default 1; wait 1 to 60 seconds, default 10 |
+| Peek-mode actions in Receive mode | Not shown, so a purge or a re-send never meets the page's own locks |
+| Confirmation | None for PeekLock; for ReceiveAndDelete the panel's button and text |
+| MCP | No tool in this phase |
+| Release | A feature: next minor version |
+
+### Open questions for the plan
+
+- ReceiveAndDelete has not been used against emulator 2.0.1 by this project: verify it by experiment before anything is built on it.
+- What delivery count the emulator shows after an abandon and after an expired lock on the main sub-queue (it does not count abandons in the dead-letter sub-queue), so the panel's text says what really happens.
+- Which fixture entity the integration tests use, given the limit of 50, and whether one with a short lock duration is needed for the expiry case or a substituted client is enough.
+- How the page learns that a lock ran out: one timer for the earliest lock, not one per row.
+- How long Blazor keeps a disconnected circuit by default, and whether that is ever shorter than a lock.
 
 ## Open Questions
 
