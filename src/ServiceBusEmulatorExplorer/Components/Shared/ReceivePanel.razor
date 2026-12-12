@@ -1,6 +1,6 @@
 @using System.Globalization
 
-<aside class="side-panel" role="dialog" aria-labelledby="@_titleId">
+<aside class="side-panel" role="dialog" aria-labelledby="@_titleId" @onkeydown="CloseOnEscapeAsync">
     <div class="side-panel-header">
         <h2 id="@_titleId">Receive messages</h2>
         <button type="button" class="side-panel-close" aria-label="Close" title="Close" @onclick="OnCancel">
@@ -12,6 +12,13 @@
             Receives the next messages of <strong>@Target</strong>. Service Bus hands out the next ones; which
             messages are received cannot be chosen.
         </p>
+        @if (Removed > 0)
+        {
+            <p class="receive-clear-note">
+                The @(Removed == 1 ? "1 removed message" : $"{Removed} removed messages") shown now will be cleared
+                from this page by the next receive, and exist nowhere else. Copy what you still need first.
+            </p>
+        }
         <fieldset class="receive-mode-choice">
             <legend>Receive mode</legend>
             <label>
@@ -46,7 +53,7 @@
         <div class="dead-letter-fields receive-fields">
             <label class="native-field">
                 <span>Number of messages</span>
-                <input type="number" class="receive-count" min="1" max="@MaxCount" step="1"
+                <input type="number" class="receive-count" min="1" max="@MaxCount" step="1" @ref="_countInput"
                        @bind="_count" @bind:event="oninput"/>
             </label>
             <label class="native-field">
@@ -61,7 +68,7 @@
         }
     </div>
     <div class="side-panel-actions">
-        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="ConfirmAsync" Disabled="@(Error is not null)">
+        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="ConfirmAsync" Disabled="@(Busy || Error is not null)">
             @(Deleting ? "Receive and delete" : "Receive")
         </FluentButton>
         <FluentButton OnClick="OnCancel">Close</FluentButton>
@@ -70,6 +77,7 @@
 
 @code {
     private readonly string _titleId = $"panel-{Guid.NewGuid():N}";
+    private ElementReference _countInput;
     private string _count = "1";
     private string _wait = "10";
     private ReceiveKind _mode = ReceiveKind.PeekLock;
@@ -86,6 +94,18 @@
     /// </summary>
     [Parameter]
     public int Held { get; set; }
+
+    /// <summary>
+    /// Removed messages the page shows now; the next receive clears them, and the panel says so.
+    /// </summary>
+    [Parameter]
+    public int Removed { get; set; }
+
+    /// <summary>
+    /// True while the page runs an action: a receive cannot start, so the button is off.
+    /// </summary>
+    [Parameter]
+    public bool Busy { get; set; }
 
     [Parameter] public TimeSpan? LockDuration { get; set; }
 
@@ -143,9 +163,23 @@
         }
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // Keyboard users land in the panel, and Escape then reaches it.
+            await _countInput.FocusAsync();
+        }
+    }
+
+    private Task CloseOnEscapeAsync(KeyboardEventArgs args)
+    {
+        return args.Key == "Escape" ? OnCancel.InvokeAsync() : Task.CompletedTask;
+    }
+
     private Task ConfirmAsync()
     {
-        if (Error is not null)
+        if (Busy || Error is not null)
         {
             return Task.CompletedTask;
         }

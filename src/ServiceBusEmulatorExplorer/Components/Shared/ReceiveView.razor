@@ -2,6 +2,7 @@
 @inject IMessageService Messages
 @inject ILogger<ReceiveView> Logger
 @inject IOptions<EmulatorOptions> EmulatorSettings
+@inject TimeProvider Time
 
 <div class="toolbar receive-toolbar">
     <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@(() => _showPanel = true)" Disabled="_busy">
@@ -49,7 +50,8 @@
 
 @if (_showPanel)
 {
-    <ReceivePanel Target="@Target" Held="@_rows.Count(row => row.Status == ReceivedStatus.Locked)"
+    <ReceivePanel Target="@Target" Held="@_rows.Count(row => row.Status is ReceivedStatus.Locked or ReceivedStatus.Failed)"
+                  Removed="@_rows.Count(row => row.Status == ReceivedStatus.Removed)" Busy="_busy"
                   LockDuration="LockDuration" MaxDeliveryCount="MaxDeliveryCount" Initial="_lastOptions"
                   OnReceive="ReceiveAsync" OnCancel="@(() => _showPanel = false)"/>
 }
@@ -153,6 +155,12 @@
 
     private Task ReceiveAsync(ReceiveOptions options)
     {
+        if (_busy)
+        {
+            // The panel stays open: nothing was started, and its button is off until the action ends.
+            return Task.CompletedTask;
+        }
+
         _showPanel = false;
         _lastOptions = options;
         return RunAsync($"Waiting up to {options.MaxWait.TotalSeconds:0} s for messages", async cancellationToken =>
@@ -213,6 +221,8 @@
         long[] selected = [.. _checked.Order()];
         string reason = _deadLetterReason;
         string? description = string.IsNullOrWhiteSpace(_deadLetterDescription) ? null : _deadLetterDescription;
+        // The dialog has done its part; the toolbar shows the progress, as for the other actions.
+        _confirmDeadLetter = false;
         await RunAsync($"Dead-lettering {Plural(selected.Length)}", async cancellationToken =>
         {
             HeldDeadLetterResult result =
@@ -223,7 +233,6 @@
                 _info += $" {Entity} forwards its dead-lettered messages to {target}, so they are there and not on the Dead-letter tab.";
             }
         });
-        _confirmDeadLetter = false;
     }
 
     private Task SettleAsync(string working, string done, ReceivedStatus expected,
@@ -310,6 +319,15 @@
     {
         _rows = _batch?.Messages ?? [];
         _checked.IntersectWith(_rows.Where(row => row.Status == ReceivedStatus.Locked).Select(row => row.SequenceNumber));
+        if (_confirmDeadLetter && _checked.Count == 0)
+        {
+            // Every ticked message lost its lock while the dialog was open: there is nothing left to confirm.
+            _confirmDeadLetter = false;
+            _info = "The locks of the selected messages ran out; nothing was dead-lettered.";
+            _warning = true;
+            _problems = [];
+        }
+
         WatchExpiry();
     }
 
@@ -322,8 +340,10 @@
         _expiryWatch?.Cancel();
         _expiryWatch?.Dispose();
         _expiryWatch = null;
+        // Only locks still ahead: a row that stays locked past its time must not be waited for again and again.
+        DateTimeOffset now = Time.GetUtcNow();
         DateTimeOffset? earliest = _rows
-            .Where(row => row.Status == ReceivedStatus.Locked && row.LockedUntil is not null)
+            .Where(row => row.Status == ReceivedStatus.Locked && row.LockedUntil > now)
             .Min(row => row.LockedUntil);
         if (earliest is null || _gone)
         {
@@ -338,8 +358,8 @@
     {
         try
         {
-            TimeSpan wait = lockedUntil - DateTimeOffset.UtcNow + ExpiryMargin;
-            await Task.Delay(wait > ExpiryMargin ? wait : ExpiryMargin, cancellationToken);
+            TimeSpan wait = lockedUntil - Time.GetUtcNow() + ExpiryMargin;
+            await Task.Delay(wait > ExpiryMargin ? wait : ExpiryMargin, Time, cancellationToken);
             await InvokeAsync(() =>
             {
                 // The view may have gone, or taken its rows again, while this was queued.

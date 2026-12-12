@@ -9,7 +9,7 @@ using static ServiceBusEmulatorExplorer.UnitTests.ReceivedMessages;
 
 namespace ServiceBusEmulatorExplorer.UnitTests.Shared;
 
-public sealed class ReceiveViewTests(ITestContextAccessor testContextAccessor) : ExplorerComponentTest
+public sealed class ReceiveViewTests : ExplorerComponentTest
 {
     private static readonly EntityAddress Orders = EntityAddress.ForQueue("orders");
 
@@ -423,51 +423,119 @@ public sealed class ReceiveViewTests(ITestContextAccessor testContextAccessor) :
     [Fact]
     public async Task A_lock_that_runs_out_turns_its_row_to_lock_expired_and_takes_its_check_mark()
     {
-        DateTimeOffset lockedUntil = DateTimeOffset.UtcNow.AddMilliseconds(600);
-        IReceivedBatch batch = Batch(() =>
-        [
-            Received(7) with
-            {
-                LockedUntil = lockedUntil,
-                Status = DateTimeOffset.UtcNow >= lockedUntil ? ReceivedStatus.LockExpired : ReceivedStatus.Locked
-            },
-            Received(8) with { LockedUntil = DateTimeOffset.UtcNow.AddMinutes(5) }
-        ]);
-        Messages.ReceiveAsync(Orders, SubQueueKind.Main, Arg.Any<ReceiveOptions>(), Arg.Any<CancellationToken>())
-            .Returns(batch);
-        await ReceiveAsync(RenderView());
+        await ViewWithLocksAsync();
         await CheckAsync(7, 8);
         Buttons(View, "Complete (2)").ShouldHaveSingleItem();
 
+        Time.Advance(TimeSpan.FromSeconds(61));
+
         View.WaitForAssertion(() =>
             View.FindAll(".received-status").Select(status => status.TextContent)
-                .ShouldBe(["Lock expired", "Locked"]), TimeSpan.FromSeconds(5));
-
+                .ShouldBe(["Lock expired", "Locked"]));
         View.FindAll("input.select-received").ShouldHaveSingleItem();
         Buttons(View, "Complete (1)").ShouldHaveSingleItem();
+        Time.Timers.ShouldBe(1);
     }
 
     [Fact]
     public async Task Nothing_is_rendered_for_a_lock_that_runs_out_after_the_view_was_disposed()
     {
-        DateTimeOffset lockedUntil = DateTimeOffset.UtcNow.AddMilliseconds(300);
         int asked = 0;
         IReceivedBatch batch = Batch(() =>
         {
             asked++;
-            return [Received(7) with { LockedUntil = lockedUntil }];
+            return [Received(7)];
         });
         Messages.ReceiveAsync(Orders, SubQueueKind.Main, Arg.Any<ReceiveOptions>(), Arg.Any<CancellationToken>())
             .Returns(batch);
         await ReceiveAsync(RenderView());
         int renders = View.RenderCount;
+        int timers = Time.Timers;
 
         await DisposeComponentsAsync();
         int askedAtDispose = asked;
-        await Task.Delay(TimeSpan.FromMilliseconds(700), testContextAccessor.Current.CancellationToken);
+        Time.Advance(TimeSpan.FromMinutes(2));
 
+        timers.ShouldBe(1);
+        Time.Timers.ShouldBe(0);
         asked.ShouldBe(askedAtDispose);
         View.RenderCount.ShouldBe(renders);
+    }
+
+    [Fact]
+    public async Task A_lock_that_already_ran_out_but_still_shows_as_locked_is_not_waited_for()
+    {
+        await ViewWithAsync(Received(7) with { LockedUntil = Time.GetUtcNow().AddSeconds(-5) });
+
+        Time.Timers.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task The_dead_letter_dialog_closes_when_the_locks_of_all_ticked_messages_ran_out()
+    {
+        IReceivedBatch batch = await ViewWithLocksAsync();
+        await CheckAsync(7);
+        await ClickAsync(View, "Dead-letter (1)");
+
+        Time.Advance(TimeSpan.FromSeconds(61));
+
+        View.WaitForAssertion(() => View.FindComponents<ConfirmDialog>().ShouldBeEmpty());
+        View.Find(".receive-result").TextContent.ShouldContain("ran out; nothing was dead-lettered");
+        await batch.DidNotReceiveWithAnyArgs().DeadLetterAsync(null!, null!, null, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task The_panels_receive_button_is_off_while_an_action_runs()
+    {
+        IReceivedBatch batch = await ViewWithAsync(Received(7));
+        TaskCompletionSource<IReadOnlyList<SettleOutcome>> completing = new();
+        batch.CompleteAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(completing.Task);
+        await ClickAsync(View, "Receive messages");
+        await CheckAsync(7);
+
+        Task click = ClickAsync(View, "Complete (1)");
+        bool? whileRunning = Buttons(View.FindComponent<ReceivePanel>(), "Receive").Single().Instance.Disabled;
+        completing.SetResult([new SettleOutcome(7, ReceivedStatus.Completed)]);
+        await click;
+
+        whileRunning.ShouldBe(true);
+        Buttons(View.FindComponent<ReceivePanel>(), "Receive").Single().Instance.Disabled.ShouldBe(false);
+        await batch.DidNotReceiveWithAnyArgs().ReceiveMoreAsync(null!, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task The_panel_says_that_removed_messages_on_the_page_are_cleared_by_the_next_receive()
+    {
+        await ViewWithAsync(Received(7, ReceivedStatus.Removed), Received(8, ReceivedStatus.Removed), Received(9));
+
+        await ClickAsync(View, "Receive messages");
+
+        string text = string.Join(' ', View.FindComponent<ReceivePanel>().Find(".receive-clear-note").TextContent
+            .Split((char[]?) null, StringSplitOptions.RemoveEmptyEntries));
+        text.ShouldContain("2 removed messages");
+        text.ShouldContain("cleared from this page");
+    }
+
+    [Fact]
+    public async Task The_panel_has_no_note_on_clearing_when_the_page_shows_no_removed_message()
+    {
+        await ViewWithAsync(Received(7));
+
+        await ClickAsync(View, "Receive messages");
+
+        View.FindComponent<ReceivePanel>().FindAll(".receive-clear-note").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Escape_closes_the_side_panel()
+    {
+        IRenderedComponent<ReceiveView> view = RenderView();
+        await ClickAsync(view, "Receive messages");
+
+        await view.InvokeAsync(() => view.Find("aside.side-panel").KeyDown("Escape"));
+
+        view.FindComponents<ReceivePanel>().ShouldBeEmpty();
     }
 
     private IRenderedComponent<ReceiveView>? _view;
@@ -493,6 +561,28 @@ public sealed class ReceiveViewTests(ITestContextAccessor testContextAccessor) :
     /// <summary>
     /// A view that has received these messages; returns the handle that holds them.
     /// </summary>
+    /// <summary>
+    /// Message 7 locked for one more minute and message 8 for five; the handle reports 7 as expired once the
+    /// clock has passed its lock.
+    /// </summary>
+    private async Task<IReceivedBatch> ViewWithLocksAsync()
+    {
+        DateTimeOffset first = Time.GetUtcNow().AddMinutes(1);
+        IReceivedBatch batch = Batch(() =>
+        [
+            Received(7) with
+            {
+                LockedUntil = first,
+                Status = Time.GetUtcNow() >= first ? ReceivedStatus.LockExpired : ReceivedStatus.Locked
+            },
+            Received(8) with { LockedUntil = first.AddMinutes(4) }
+        ]);
+        Messages.ReceiveAsync(Orders, SubQueueKind.Main, Arg.Any<ReceiveOptions>(), Arg.Any<CancellationToken>())
+            .Returns(batch);
+        await ReceiveAsync(RenderView());
+        return batch;
+    }
+
     private async Task<IReceivedBatch> ViewWithAsync(params ReceivedMessage[] received)
     {
         IReceivedBatch batch = Batch(() => _rows);

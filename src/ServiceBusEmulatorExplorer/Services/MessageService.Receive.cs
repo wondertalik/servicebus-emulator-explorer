@@ -80,9 +80,8 @@ public sealed partial class MessageService
                 DateTimeOffset now = DateTimeOffset.UtcNow;
                 lock (_held)
                 {
-                    WriteGuard.ValidateReceiveOptions(options,
-                        _held.Count(held => held.StatusAt(now) == ReceivedStatus.Locked));
-                    _held.RemoveAll(held => held.StatusAt(now) != ReceivedStatus.Locked);
+                    WriteGuard.ValidateReceiveOptions(options, _held.Count(held => held.MayBeLockedAt(now)));
+                    _held.RemoveAll(held => !held.MayBeLockedAt(now));
                 }
 
                 IReadOnlyList<ServiceBusReceivedMessage> received;
@@ -199,7 +198,7 @@ public sealed partial class MessageService
 
                 logger.LogInformation(
                     "{Action} held messages of {Entity} {SubQueue}: {Done} of {Count} done", action, entity, subQueue,
-                    outcomes.Count(outcome => outcome.Status == done), sequenceNumbers.Count);
+                    outcomes.Count(outcome => outcome.Status == done), outcomes.Count);
                 return outcomes;
             }
             finally
@@ -316,6 +315,15 @@ public sealed partial class MessageService
             public ReceivedStatus StatusAt(DateTimeOffset now)
             {
                 return Status == ReceivedStatus.Locked && LockedUntil <= now ? ReceivedStatus.LockExpired : Status;
+            }
+
+            /// <summary>
+            /// True while the broker may still hold the lock: the message is locked, or an action on it failed and
+            /// its lock time has not passed. Such a message is kept, so that letting go of the handle releases it.
+            /// </summary>
+            public bool MayBeLockedAt(DateTimeOffset now)
+            {
+                return Status is ReceivedStatus.Locked or ReceivedStatus.Failed && LockedUntil > now;
             }
         }
     }

@@ -180,7 +180,7 @@ The Mode select of a queue or subscription switches between Peek mode (the defau
   - **Complete** removes them.
   - **Abandon** releases them; they are available again at once.
   - **Dead-letter** moves them to the dead-letter queue with a reason and description. Unlike the Peek mode action, they need not be at the front of the queue. It is not offered on the Dead-letter tab.
-- **ReceiveAndDelete** removes the messages from the entity as they are received. They then exist only on the page, where you can still read and copy them. This cannot be undone.
+- **ReceiveAndDelete** removes the messages from the entity as they are received. They then exist only on the page, where you can still read and copy them, until the next receive clears them or you leave the mode. This cannot be undone. If you leave the page while such a receive still waits, a message that arrives in that moment is removed without being shown.
 - Things to know while the page holds messages:
   - Your application's consumers do not get a locked message until you settle it, release it or its lock runs out.
   - Every receive raises the delivery count by one, also when the message is abandoned or its lock runs out. A message received as often as the entity's max delivery count without being completed is dead-lettered by the broker.

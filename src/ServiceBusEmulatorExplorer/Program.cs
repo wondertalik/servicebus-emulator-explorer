@@ -21,6 +21,7 @@ builder.Services.AddFluentUIComponents();
 builder.Services.AddEmulatorClients();
 builder.Services.AddSingleton<IEntityService, EntityService>();
 builder.Services.AddSingleton<WriteGuard>();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IMessageService, MessageService>();
 builder.Services.AddScoped<EntityCountState>();
 builder.Services.AddScoped<BrowserScript>();

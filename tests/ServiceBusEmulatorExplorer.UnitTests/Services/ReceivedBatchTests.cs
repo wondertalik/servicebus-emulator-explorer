@@ -200,6 +200,43 @@ public sealed class ReceivedBatchTests
     }
 
     [Fact]
+    public async Task Receiving_again_keeps_a_message_whose_action_failed_so_that_dispose_still_releases_it()
+    {
+        ServiceBusReceivedMessage failing = Message(1);
+        _receiver.ReceiveMessagesAsync(Arg.Any<int>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>())
+            .Returns([failing], [Message(2)]);
+        _receiver.CompleteMessageAsync(failing, Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ServiceBusException("busy", ServiceBusFailureReason.ServiceBusy));
+        IReceivedBatch batch = await Service().ReceiveAsync(Orders, SubQueueKind.Main, One, CancellationToken);
+        await batch.CompleteAsync([1], CancellationToken);
+
+        await batch.ReceiveMoreAsync(One, CancellationToken);
+        IReadOnlyList<ReceivedMessage> held = batch.Messages;
+        await batch.DisposeAsync();
+
+        held.Select(message => (message.SequenceNumber, message.Status))
+            .ShouldBe([(1, ReceivedStatus.Failed), (2, ReceivedStatus.Locked)]);
+        await _receiver.Received(1).AbandonMessageAsync(failing, cancellationToken: Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Receiving_again_clears_a_failed_message_once_its_lock_time_has_passed()
+    {
+        ServiceBusReceivedMessage failing = Message(1, DateTimeOffset.UtcNow.AddSeconds(-1));
+        _receiver.ReceiveMessagesAsync(Arg.Any<int>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>())
+            .Returns([failing, Message(3)], [Message(2)]);
+        _receiver.CompleteMessageAsync(failing, Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ServiceBusException("busy", ServiceBusFailureReason.ServiceBusy));
+        await using IReceivedBatch batch =
+            await Service().ReceiveAsync(Orders, SubQueueKind.Main, One, CancellationToken);
+        await batch.CompleteAsync([1], CancellationToken);
+
+        await batch.ReceiveMoreAsync(One, CancellationToken);
+
+        batch.Messages.Select(message => message.SequenceNumber).ShouldBe([3, 2]);
+    }
+
+    [Fact]
     public async Task Receiving_again_is_refused_when_it_could_hold_more_than_100_locked_messages()
     {
         Hands([.. Enumerable.Range(1, 60).Select(index => Message(index))]);
