@@ -437,7 +437,7 @@ These cannot be done from the repository and are needed once. Workflows: `build-
 5. **Dry-run the image** once before the first release: Actions → release-please → Run workflow on `main` (job `image-dry-run` builds linux/amd64 and linux/arm64 without logging in or pushing).
 6. **Make the image public** after the first release: the first GHCR push creates the package as private. Package settings → Change visibility → Public. The package is linked to the repository through the `org.opencontainers.image.source` label.
 7. **Publish permission**: only the `image` job has `packages: write`, through the workflow's `GITHUB_TOKEN`; no personal token or secret is needed.
-8. **Dependabot**: `.github/dependabot.yml` turns on weekly version updates for NuGet, GitHub Actions and the Dockerfile base images. Dependabot alerts and security updates are separate repository settings (Settings → Code security) and are optional.
+8. **Dependabot**: `.github/dependabot.yml` turns on weekly version updates for NuGet, GitHub Actions, the Dockerfile base images and the .NET SDK in `global.json`. A pull request that raises the SDK is finished by hand: the lock files are regenerated and the Dockerfile's SDK image is raised to the same version. Dependabot alerts and security updates are separate repository settings (Settings → Code security) and are optional.
 
 ## Decisions
 

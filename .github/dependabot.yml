@@ -38,3 +38,12 @@ updates:
         update-types:
           - minor
           - patch
+
+  # global.json pins the SDK exactly. A pull request from here still needs the lock files regenerated
+  # (dotnet restore --force-evaluate) and the Dockerfile's SDK image raised to the same version.
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
