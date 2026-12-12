@@ -96,9 +96,9 @@ One commit per reviewed task, on `docs/aspire-example`.
   - Commit: `docs: explorer modes and settings in the aspire example`
 
 #### Checkpoint A: every mode runs
-- [ ] Spec manual steps 1-6 pass; the results are noted here
-- [ ] Explorer: `dotnet build ServiceBusEmulatorExplorer.slnx --configuration Release`, tests, format check and
-      `scripts/inspect-code.sh` pass unchanged
+- [x] Spec manual steps 1-6 pass (Tasks 2 and 4 above; step 6 in Task 2)
+- [x] Explorer: Release build 0 warnings, unit tests 680 passed, format check clean (Task 1),
+      `scripts/inspect-code.sh` no findings. The integration tests were not run: no explorer code changed
 - [ ] The maintainer reviews `AppHost.cs` and `Program.cs` of the sender
 
 ### Phase 2: Kept current
