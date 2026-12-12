@@ -41,9 +41,11 @@
         }
 
         // The page shows after three seconds at the latest, also when Fluent's script does not load.
-        const showPage = () => document.documentElement.dataset.explorerReady = "";
-        customElements.whenDefined("fluent-button").then(showPage);
-        setTimeout(showPage, 3000);
+        {
+            const showPage = () => document.documentElement.dataset.explorerReady = "";
+            customElements.whenDefined("fluent-button").then(showPage);
+            setTimeout(showPage, 3000);
+        }
     </script>
     <link rel="stylesheet" href="@Assets["_content/Microsoft.FluentUI.AspNetCore.Components/css/reboot.css"]"/>
     <link rel="stylesheet" href="@Assets["_content/Microsoft.FluentUI.AspNetCore.Components/css/default-fuib.css"]"/>

@@ -365,6 +365,36 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task A_selection_made_in_peek_mode_is_gone_after_a_visit_to_receive_mode()
+    {
+        Messages.PeekAsync(Orders, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(1)]);
+        Messages.PeekAsync(Orders, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(3)]);
+        IRenderedComponent<Explorer> page = RenderOrders();
+        page.WaitForAssertion(() => page.Find("input[aria-label='Select message 3']"));
+        await page.InvokeAsync(() => page.Find("input[aria-label='Select message 1']").Change(true));
+        await page.InvokeAsync(() => page.Find("input[aria-label='Select message 3']").Change(true));
+        ButtonTexts(page).ShouldContain("Dead-letter selected (1)");
+        ButtonTexts(page).ShouldContain("Re-send selected (1)");
+
+        await SwitchModeAsync(page, "Receive mode");
+        await SwitchModeAsync(page, "Peek mode");
+        page.WaitForAssertion(() => page.Find("input[aria-label='Select message 3']"));
+
+        // The lists are peeked anew without ticks, so no action may still count the old ones.
+        page.Find("input[aria-label='Select message 1']").HasAttribute("checked").ShouldBe(false);
+        ButtonTexts(page).ShouldContain("Dead-letter selected (0)");
+        ButtonTexts(page).ShouldContain("Re-send selected (0)");
+    }
+
+    private static Task SwitchModeAsync(IRenderedComponent<Explorer> page, string option)
+    {
+        return page.InvokeAsync(() =>
+            page.FindComponent<FluentSelect<string, string>>().Instance.ValueChanged.InvokeAsync(option));
+    }
+
+    [Fact]
     public async Task Send_dialog_refuses_invalid_json_without_calling_the_service()
     {
         IRenderedComponent<Explorer> page = RenderOrders();

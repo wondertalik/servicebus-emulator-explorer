@@ -400,6 +400,9 @@
 
         _receiveMode = receive;
         _receivedOpen = null;
+        // The peeked lists go away in Receive mode and come back without ticks.
+        _checked = [];
+        _checkedMain = [];
         ClearActionResult();
         if (receive && Message is not null)
         {
