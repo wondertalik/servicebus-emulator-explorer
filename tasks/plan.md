@@ -666,7 +666,7 @@ Measured on emulator 2.0.1, queue `dead-letter-action` (lock 1 minute, max deliv
 - R45 retired: `Explorer.razor` gained the select, the view and the mode state only.
 - Browser checks on `orders` (lock 1 minute, max delivery count 3) with messages sent for the check: receive, read, complete; abandon by switching mode; ReceiveAndDelete of 3 of 5; dead-letter of a held message with reason and description, seen on the Dead-letter tab; lock expiry; `orders-sessions` disables the select with its title.
 - After the browser check the maintainer asked for two changes, both in the spec: the mode switch is the same Fluent select as Page size (it was a native select), and the receive options open in a side panel at the right edge (they were a modal dialog).
-- The README's older screenshots were taken before the Mode select existed and do not show it; only `receive-mode.png` was taken in this phase.
+- The README's explorer-page screenshots (`queue-message-detail`, `dead-letter-dialog`, `send-dialog`, `dead-letter-reason`) were retaken with the Mode select, on the same sample orders.
 
 ## Outside this plan
 

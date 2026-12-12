@@ -1053,7 +1053,7 @@ None.
 
 ## Phase 11: Receive mode
 
-Status: built in tasks 54 to 60 of `tasks/plan.md` (outcomes recorded there); not yet released. No issue yet.
+Status: built in tasks 54 to 60 of `tasks/plan.md` (outcomes recorded there); not yet released. Issue #29.
 
 ### Objective
 
