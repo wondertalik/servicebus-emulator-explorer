@@ -25,6 +25,7 @@ PROFILE="Built-in: Reformat & Apply Syntax Style"
 
 # ReSharper CLI is pinned as a local tool in .config/dotnet-tools.json
 JB=(dotnet jb)
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # Function to print colored output
 print_color() {
@@ -102,13 +103,15 @@ find_solution_file() {
         return 0
     fi
     
-    local solution_file=$(find . \( -name "*.sln" -o -name "*.slnx" \) -type f | head -n 1)
+    # The repository root only, from any directory: solutions below it (examples/) are formatted with -s.
+    local solution_file=$(find "$REPO_ROOT" -maxdepth 1 \( -name "*.sln" -o -name "*.slnx" \) -type f | sort | head -n 1)
     if [[ -n "$solution_file" ]]; then
         echo "$solution_file"
         return 0
     fi
-    
-    print_color $RED "ERROR: No solution file found. Please specify -s/--solution PATH parameter."
+
+    # stderr: this function runs inside $(...), which would swallow the message.
+    print_color $RED "ERROR: No solution file found in $REPO_ROOT. Please specify -s/--solution PATH parameter." >&2
     exit 1
 }
 

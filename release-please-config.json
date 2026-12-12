@@ -1,14 +1,22 @@
 {
   "packages": {
     ".": {
-      "release-type": "simple"
+      "release-type": "simple",
+      "exclude-paths": [
+        "examples/aspire"
+      ]
     }
   },
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
   "extra-files": [
     "version.txt",
     "README.md",
-    "site/index.html"
+    "site/index.html",
+    "docs/aspire.md",
+    {
+      "type": "generic",
+      "path": "examples/aspire/AspireExample.AppHost/AppHost.cs"
+    }
   ],
   "changelog-sections": [
     {

@@ -41,6 +41,10 @@ Paste this service into the compose file that already runs your emulator, then o
 - The explorer starts even when the emulator is not up yet. The badge in the header and `/health/ready` show whether it can reach the emulator.
 - The image is published for linux/amd64 and linux/arm64. The tag is the release version; `latest` and `X.Y` tags also exist.
 
+## Use it with Aspire
+
+If [Aspire](https://aspire.dev) runs your emulator (`RunAsEmulator()`), add the explorer to the same AppHost: one function wires the image to the emulator's endpoints, and the explorer shows up in the dashboard. [`docs/aspire.md`](docs/aspire.md) has the function and its settings, and [`examples/aspire`](examples/aspire/README.md) is an AppHost you can run.
+
 ## Security
 
 There is no login. Anyone who can reach the port can read every message body. Unless `EXPLORER_READONLY=true`, they can also send, receive, dead-letter, re-send and purge messages.

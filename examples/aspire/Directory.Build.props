@@ -1,0 +1,10 @@
+<Project>
+
+  <!-- The repository's build settings: target framework, warnings as errors, code style, lock files -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+</Project>
