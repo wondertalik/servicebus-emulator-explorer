@@ -466,6 +466,32 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task DeadLetter_ignores_a_second_confirm_while_the_first_runs_and_keeps_the_dialog()
+    {
+        Messages.PeekAsync(Orders, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()).Returns([Summary(1)]);
+        TaskCompletionSource<DeadLetterResult> running = new();
+        Messages.DeadLetterAsync(Orders, Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<string>(),
+                Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(running.Task);
+        IRenderedComponent<Explorer> page = await OrdersWithCheckedAsync(1);
+        await ClickAsync(page, "Dead-letter selected (1)");
+        IRenderedComponent<ConfirmDialog> dialog = page.FindComponent<ConfirmDialog>();
+
+        // The second click arrives before the disabled button reached the browser.
+        Task first = page.InvokeAsync(() => dialog.Instance.OnConfirm.InvokeAsync());
+        await page.InvokeAsync(() => dialog.Instance.OnConfirm.InvokeAsync());
+
+        page.FindComponents<ConfirmDialog>().ShouldHaveSingleItem().Instance.Busy.ShouldBeTrue();
+        await Messages.Received(1).DeadLetterAsync(Orders, Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<string>(),
+            Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        running.SetResult(new DeadLetterResult([new DeadLetterOutcome(1, DeadLetterStatus.DeadLettered)], [], null));
+        await first;
+        page.WaitForAssertion(() => page.FindComponents<ConfirmDialog>().ShouldBeEmpty());
+        await Messages.Received(1).DeadLetterAsync(Orders, Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<string>(),
+            Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task DeadLetter_sends_no_description_when_the_field_is_left_empty()
     {
         Messages.PeekAsync(Orders, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()).Returns([Summary(1)]);
