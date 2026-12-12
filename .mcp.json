@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "servicebus-explorer": {
+      "type": "http",
+      "url": "http://localhost:${EXPLORER_HTTP_PORT:-8390}/mcp",
+      "headers": { "Authorization": "Bearer ${EXPLORER_MCP_TOKEN}" }
+    }
+  }
+}
