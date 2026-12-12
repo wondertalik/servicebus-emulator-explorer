@@ -151,7 +151,7 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
 
 ### F4 Actions (hidden when `EXPLORER_READONLY=true`)
 - **Write guard**: every write method in `IMessageService` passes one guard first. It refuses with a typed `WriteRefusedException` (reason `ReadOnly`, `SessionEntity`, `SessionIdRequired`, `TooLarge`, `InvalidTimeToLive` or `InvalidJson`) before the broker is called. The UI hides the controls in read-only mode and disables them on session entities, but the service refusal is what tests prove.
-- **Send**: target queue or topic (from a subscription's explorer: its topic); body, content type (default `application/json`), subject, message ID (optional), correlation ID, session ID (required on a session-enabled queue), application properties as key/value rows, optional time to live and optional scheduled enqueue time (UTC).
+- **Send**: target queue or topic (from a subscription's explorer: its topic); body, content type (default `application/json`), subject, message ID (optional), correlation ID, session ID (required on a session-enabled queue, and marked there with a red star; no other field of the form is required), application properties as key/value rows, optional time to live and optional scheduled enqueue time (UTC).
   - Refused before sending: more than 256 KB, counted as UTF-8 bytes of the body and the properties; a time to live of 0 or more than 1 hour (the emulator's maximum); a body that is not valid JSON when the content type is JSON (`application/json` or `+json`). A refusal by the broker is shown with its text.
   - A message sent to a topic reaches every subscription whose rules match; the dialog says so.
   - Since 1.1.0 (shared with `send_message`): a message sent without a message ID gets a new GUID from the explorer, so the sender learns the ID; the invalid-JSON refusal gives the line and byte of the error, not the parser's text, which can quote the body; and the log line of a send no longer contains the message ID, which an agent can later use as a selector.
@@ -952,7 +952,7 @@ Service Bus cannot receive one chosen active message; a receive hands out the ne
 
 - The Messages tab shows the checkbox column the Dead-letter tab has. Rows that are scheduled or deferred have no checkbox. The selection survives paging.
 - A **Dead-letter** button next to Purge, enabled when at least one message is checked.
-- The confirmation names the entity and the number of messages, has the fields Reason (filled with the default) and Description, and says in one line that only the messages at the front of the queue can be dead-lettered. When the entity forwards dead-lettered messages it names the target. An invalid reason or description is shown under the fields as it is typed, and Confirm stays disabled.
+- The confirmation names the entity and the number of messages, has the fields Reason (filled with the default, marked with a red star as required) and Description, and says in one line that only the messages at the front of the queue can be dead-lettered. When the entity forwards dead-lettered messages it names the target. An invalid reason or description is shown under the fields as it is typed, and Confirm stays disabled.
 - A refusal by the service is shown with its text, and the selection is kept.
 - After the action: the list of outcomes (as after a re-send), both grids peek from the start, the counts are read again.
 - Hidden in read-only mode. On a session-enabled entity there are no checkboxes and the button is disabled, with the tooltip purge and re-send use.

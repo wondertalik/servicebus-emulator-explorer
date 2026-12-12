@@ -442,6 +442,9 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
         dialog.Instance.Title.ShouldBe("Dead-letter 2 messages?");
         dialog.Find(".dialog-body").TextContent.ShouldContain("Only the messages at the front of the queue");
         dialog.Find("input.dead-letter-reason").GetAttribute("value").ShouldBe("DeadLetteredByExplorer");
+        // Only the reason is marked as required.
+        dialog.FindAll(".native-field .required").ShouldHaveSingleItem().TextContent.ShouldBe("Reason");
+        dialog.Find("input.dead-letter-reason").HasAttribute("required").ShouldBeTrue();
         await page.InvokeAsync(() => dialog.Find("input.dead-letter-reason").Input("ValidationFailed"));
         await page.InvokeAsync(() => dialog.Find("textarea.dead-letter-description").Input("price is missing"));
         Messages.ClearReceivedCalls();

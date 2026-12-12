@@ -334,6 +334,13 @@ h1:focus {
     font-size: 0.875rem;
 }
 
+/* The red star of a required field, as the Fluent fields show it. */
+.native-field .required::after {
+    content: "*" / "";
+    margin-inline-start: 0.25rem;
+    color: var(--colorPaletteRedForeground1, #b10e1c);
+}
+
 .native-field input,
 .native-field textarea {
     padding: 0.35rem 0.5rem;

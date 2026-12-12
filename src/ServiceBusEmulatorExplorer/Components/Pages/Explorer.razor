@@ -142,8 +142,8 @@
         }
         <div class="dead-letter-fields">
             <label class="native-field">
-                <span>Reason</span>
-                <input type="text" class="dead-letter-reason" maxlength="@WriteGuard.MaxDeadLetterTextLength"
+                <span class="required">Reason</span>
+                <input type="text" class="dead-letter-reason" required aria-required="true" maxlength="@WriteGuard.MaxDeadLetterTextLength"
                        @bind="_deadLetterReason" @bind:event="oninput"/>
             </label>
             <label class="native-field">
