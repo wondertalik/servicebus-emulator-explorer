@@ -40,7 +40,7 @@ Checkpoint A: first upload on the PR (paths, comment, checks)
         │
 Task 3: path fixes, only if Checkpoint A shows missing files
         │
-Task 4: badge, docs, tasks/spec.md line
+Task 4: badge, docs
         │
 Checkpoint B: merge; badge shows main; maintainer may require codecov/patch
 ```
@@ -66,7 +66,7 @@ Task 4 does not depend on Task 3, and can be done before it.
 ### Phase 3: Finish
 
 - [ ] Task 3 (only if needed): path fixes in `codecov.yml`
-- [ ] Task 4: README badge and coverage command, `CLAUDE.md` command, `tasks/spec.md` gate line
+- [x] Task 4: README badge and coverage command, `CLAUDE.md` command
 
 ### Checkpoint B: Complete
 

@@ -1,6 +1,6 @@
 # Spec: Code coverage with Codecov
 
-Status: specified; not yet planned. Kept apart from `tasks/spec.md`.
+Status: built on `ci/code-coverage` (see `todo-code-coverage.md`). Kept apart from `tasks/spec.md`, which this change does not touch.
 
 ## Assumptions
 
@@ -150,7 +150,7 @@ Follow the workflow's existing conventions:
   - Locally: both test projects, run with the coverage options, write a Cobertura file that names classes of the app and none of the test assemblies.
   - In CI, on the pull request of this change: the upload succeeds by OIDC, Codecov posts its comment, and `codecov/patch` and `codecov/project` appear.
 - The existing tests, the format check and the code inspection pass unchanged. A run without the coverage options behaves as before.
-- `tasks/spec.md` currently says "No coverage percentage gate" under Testing Strategy. Once this spec is accepted, that line no longer holds and should be brought in line.
+- `tasks/spec.md` says "No coverage percentage gate" under Testing Strategy. It is left as it is, at the maintainer's request; for coverage, this spec applies.
 
 ## Boundaries
 

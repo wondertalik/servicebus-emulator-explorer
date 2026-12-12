@@ -62,14 +62,14 @@ One commit per reviewed task, on `ci/code-coverage`.
   - Depends: Checkpoint A. Size: XS.
   - Commit: `ci: fix codecov paths`
 
-- [ ] **Task 4: Badge, docs and the spec's gate line**
+- [x] **Task 4: Badge and docs**
+  - Outcome: badge under the README title (the URL answers with an SVG; it reads "unknown" until `main` has a report). Coverage bullet and command in "Contributing"; the command, run as written, passes and writes the report. One line in `CLAUDE.md` Commands. Config guard clean. Done in the same PR as Tasks 1 and 2, at the maintainer's request.
   - Acceptance:
     - `README.md`: a Codecov badge for `main` under the title, linking to the repository on codecov.io. In "Contributing", the coverage command and one sentence: Codecov comments on pull requests and the changed lines need 80 % coverage.
     - `CLAUDE.md` Commands: the coverage command, one line.
-    - `tasks/spec.md` Testing Strategy: "No coverage percentage gate" is replaced by the patch gate, with a link to `tasks/spec-code-coverage.md`.
     - `site/` unchanged (no badge on the project page).
   - Verify: the README renders (badge image URL and link correct); `scripts/config-guard/check-config-secrets.sh` clean; the docs-only change rule would skip CI for this commit alone.
-  - Files: `README.md`, `CLAUDE.md`, `tasks/spec.md`
+  - Files: `README.md`, `CLAUDE.md` (`tasks/spec.md` is left untouched, at the maintainer's request)
   - Depends: 2 (the command matches the workflow). Size: S.
   - Commit: `docs: coverage badge and command`
 
