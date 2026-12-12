@@ -8,7 +8,7 @@
     <ResourcePreloader/>
     <link rel="icon" type="image/svg+xml" href="@Assets["favicon.svg"]"/>
     @* Until Fluent's script has defined its elements and set its colours, the prerendered page would show unstyled
-       on a white background. Only the theme's background shows until then. *@
+       on a white background. A placeholder on the theme's background shows until then. *@
     <style>
         html:not([data-explorer-ready]) body {
             background-color: #ffffff;
@@ -27,8 +27,71 @@
             color: #ffffff;
         }
 
-        html:not([data-explorer-ready]) body > * {
+        html:not([data-explorer-ready]) body > :not(.page-skeleton) {
             visibility: hidden;
+        }
+
+        /* The placeholder: grey bars in the page's shape, in the text colour so they fit both themes. It waits a
+           moment before it shows, so a fast load does not flicker. */
+        .page-skeleton {
+            position: fixed;
+            inset: 0;
+            display: grid;
+            align-content: start;
+            gap: 1rem;
+            padding: 0 1.5rem;
+            opacity: 0;
+            animation: page-skeleton-show 0.2s 0.15s forwards;
+        }
+
+        html[data-explorer-ready] .page-skeleton {
+            display: none;
+        }
+
+        .page-skeleton span {
+            display: block;
+            height: 2rem;
+            border-radius: 4px;
+            background: linear-gradient(90deg, color-mix(in srgb, currentColor 8%, transparent) 25%, color-mix(in srgb, currentColor 20%, transparent) 50%, color-mix(in srgb, currentColor 8%, transparent) 75%) 0 0 / 200% 100%;
+            animation: page-skeleton-shimmer 1.4s linear infinite;
+        }
+
+        .page-skeleton .skeleton-bar {
+            height: 2.5rem;
+            margin: 0 -1.5rem;
+            border-radius: 0;
+        }
+
+        .page-skeleton .skeleton-title {
+            width: 16rem;
+            height: 2.75rem;
+            margin-top: 0.5rem;
+        }
+
+        .page-skeleton .skeleton-short {
+            width: 22rem;
+        }
+
+        @@keyframes page-skeleton-show {
+            to {
+                opacity: 1;
+            }
+        }
+
+        @@keyframes page-skeleton-shimmer {
+            from {
+                background-position: 200% 0;
+            }
+
+            to {
+                background-position: 0 0;
+            }
+        }
+
+        @@media (prefers-reduced-motion: reduce) {
+            .page-skeleton span {
+                animation: none;
+            }
         }
     </style>
     <script>
@@ -56,6 +119,15 @@
 </head>
 
 <body>
+<div class="page-skeleton" aria-hidden="true">
+    <span class="skeleton-bar"></span>
+    <span class="skeleton-title"></span>
+    <span class="skeleton-short"></span>
+    <span></span>
+    <span></span>
+    <span></span>
+    <span></span>
+</div>
 <Routes @rendermode="InteractiveServer"/>
 <ReconnectModal/>
 <script src="@Assets["_framework/blazor.web.js"]"></script>
