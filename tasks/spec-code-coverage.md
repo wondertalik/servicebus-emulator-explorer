@@ -34,7 +34,7 @@ Out of scope:
 | Coverage collector | `Microsoft.Testing.Extensions.CodeCoverage`, the Microsoft.Testing.Platform extension. The VSTest form `--collect "XPlat Code Coverage"` does not work on this runner. coverlet and ReportGenerator are not used. |
 | Report format | Cobertura XML, which Codecov reads |
 | Service | [Codecov](https://codecov.io) |
-| Upload | `codecov/codecov-action` v5, signing in by OIDC |
+| Upload | `codecov/codecov-action` v7 (v7.1.1, the latest release; the docs still show v5), signing in by OIDC |
 | Configuration | `codecov.yml` at the repository root |
 
 Codecov has no current .NET example. Its only C# example (`codecov/example-csharp`, linked from its supported-languages page) uses OpenCover on AppVeyor with .NET Framework 4.5.2, and none of it applies. This setup follows the Microsoft.Testing.Platform and `codecov-action` documentation instead.
@@ -58,9 +58,10 @@ Codecov merges the reports of one commit, posts a comment on the pull request an
 
 - Only the `build-test` job of `build-and-test.yml` changes. No job is renamed and no job is added.
 - Its two test steps add the coverage options and write into `TestResults/unit` and `TestResults/integration`.
-- A step after them uploads both files with `codecov/codecov-action` v5: `files` with both paths, `disable_search: true`, `use_oidc: true`.
+- A step after them uploads both files with `codecov/codecov-action` v7: `files` with both paths, `disable_search: true`, `use_oidc: true`.
 - The upload signs in by OIDC: `build-test` gains `id-token: write`, and the workflow default stays `contents: read`. No upload token is stored. Pull requests from forks upload without a token, because the action names their branch `fork:branch`.
 - `fail_ci_if_error` is true on pushes to `main` and false on pull requests. A Codecov outage then does not block a pull request, but a missing report for `main` is noticed.
+- On pull requests the upload step also has `continue-on-error`: the action fetches its OIDC token in a step of its own that throws when no token is issued (possible on Dependabot pull requests), and `fail_ci_if_error` does not cover that step. Forks are not affected: the action skips OIDC for them and uploads tokenless.
 - The upload does not run when a test step failed.
 - A docs-only change still skips `build-test`, so it uploads nothing. Codecov's default `if_not_found: success` then passes the check.
 
@@ -130,7 +131,7 @@ Follow the workflow's existing conventions:
 ```yaml
       - name: Upload coverage to Codecov
         if: ${{ success() }}
-        uses: codecov/codecov-action@<commit sha> # v5.x.y
+        uses: codecov/codecov-action@<commit sha> # v7.x.y
         with:
           files: TestResults/unit/coverage.cobertura.xml,TestResults/integration/coverage.cobertura.xml
           disable_search: true

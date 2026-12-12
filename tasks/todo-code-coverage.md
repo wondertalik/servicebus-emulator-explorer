@@ -5,8 +5,8 @@ One commit per reviewed task, on `ci/code-coverage`.
 
 ### Before Task 2: maintainer
 
-- [ ] Sign in at codecov.io and install the Codecov GitHub App on this repository only. Check the permissions on the install screen.
-- [ ] On codecov.io, the repository's default branch is `main`.
+- [x] Sign in at codecov.io and install the Codecov GitHub App on this repository only. Check the permissions on the install screen.
+- [x] On codecov.io, the repository's default branch is `main`.
 
 ### Phase 1: Collect
 
@@ -30,11 +30,12 @@ One commit per reviewed task, on `ci/code-coverage`.
 
 ### Phase 2: Report
 
-- [ ] **Task 2: Upload both reports from `build-test` to Codecov by OIDC** (needs approval: CI change)
+- [x] **Task 2: Upload both reports from `build-test` to Codecov by OIDC** (approved)
+  - Outcome: `codecov/codecov-action` v7.1.1 (`303a32d`), not v5: v6 moved to Node 24 and v7 changed the account that signs the CLI; the inputs used here are unchanged. The settings path is `"$GITHUB_WORKSPACE/tests/CodeCoverage.config"` (an environment variable, not an expression in `run:`). Both YAML files parse; codecov.io/validate says "Valid!"; the workflow's unit-test command, run locally, writes the trx and the Cobertura report. The workflow comment on permissions now names the exception. Forks: the action skips OIDC itself and uploads tokenless as `fork:branch`. Its OIDC token is fetched in a separate `github-script` step that throws when no token is issued (possible on Dependabot PRs), which `fail_ci_if_error` does not cover, so the step has `continue-on-error` on pull requests.
   - Acceptance:
     - `build-test` declares `permissions: contents: read, id-token: write`. Workflow-level permissions are unchanged.
     - Both test steps add the coverage options from Task 1, with the settings path as `${{ github.workspace }}/tests/CodeCoverage.config`. The trx options and the result directories are unchanged.
-    - A step "Upload coverage to Codecov" after the integration tests uses `codecov/codecov-action` v5, pinned to the SHA of its latest v5 release with the version in a comment. It sets `files` to both reports, `disable_search: true`, `use_oidc: true`, and `fail_ci_if_error: ${{ github.event_name == 'push' }}`.
+    - A step "Upload coverage to Codecov" after the integration tests uses `codecov/codecov-action`, pinned to the commit SHA of its latest release with the version in a comment. It sets `files` to both reports, `disable_search: true`, `use_oidc: true`, and `fail_ci_if_error: ${{ github.event_name == 'push' }}`.
     - `codecov.yml` at the root holds exactly the spec's configuration.
     - No job is renamed. The `changes` job and the docs-only skip are unchanged.
   - Verify:

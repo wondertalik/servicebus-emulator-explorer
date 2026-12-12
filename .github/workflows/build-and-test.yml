@@ -6,7 +6,7 @@ on:
     branches:
       - main
 
-# Read-only by default; no job needs more.
+# Read-only by default; build-test adds id-token for the Codecov upload.
 permissions:
   contents: read
 
@@ -75,6 +75,10 @@ jobs:
     runs-on: ubuntu-24.04
     # Integration tests start SQL Server and the emulator once for the assembly (about 2 minutes on a laptop).
     timeout-minutes: 30
+    # id-token: the Codecov upload signs in with the job's OIDC token, so no upload token is stored.
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -106,15 +110,31 @@ jobs:
       - name: Code inspection (.cs and .razor)
         run: scripts/inspect-code.sh
 
+      # Coverage of the app assembly as Cobertura; the settings path must be absolute.
       - name: Unit tests
         run: >-
           dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --configuration Release --no-build
           --results-directory TestResults/unit --report-xunit-trx
+          --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
+          --coverage-settings "$GITHUB_WORKSPACE/tests/CodeCoverage.config"
 
       - name: Integration tests
         run: >-
           dotnet test tests/ServiceBusEmulatorExplorer.IntegrationTests --configuration Release --no-build
           --results-directory TestResults/integration --report-xunit-trx
+          --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
+          --coverage-settings "$GITHUB_WORKSPACE/tests/CodeCoverage.config"
+
+      # Codecov merges both reports. A failed upload fails the job on main only, so an outage does not block a PR;
+      # continue-on-error also covers a PR that gets no OIDC token (Dependabot), where the action's token step throws.
+      - name: Upload coverage to Codecov
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: TestResults/unit/coverage.cobertura.xml,TestResults/integration/coverage.cobertura.xml
+          disable_search: true
+          use_oidc: true
+          fail_ci_if_error: ${{ github.event_name == 'push' }}
 
       - name: Upload test results
         if: failure()
