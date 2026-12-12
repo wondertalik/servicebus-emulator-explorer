@@ -43,7 +43,7 @@ It is distributed as a Docker image, `ghcr.io/wondertalik/servicebus-emulator-ex
 
 | Area | Choice |
 |---|---|
-| Runtime | .NET 11, SDK pinned in `global.json` to `11.0.100` (`rollForward: latestFeature`) |
+| Runtime | .NET 11, SDK pinned in `global.json` to exactly `11.0.101` (`rollForward: disable`): a newer SDK patch changes the implicit package versions and breaks the locked restore, so the SDK, the lock files and the Dockerfile's SDK image move together |
 | UI | Blazor Web App, interactive server render mode |
 | Components | `Microsoft.FluentUI.AspNetCore.Components` 5.1.0 + `.Icons` 5.1.0 |
 | Service Bus | `Azure.Messaging.ServiceBus` 7.21.0: `ServiceBusAdministrationClient` on the emulator HTTP port, `ServiceBusClient` on AMQP |
@@ -269,7 +269,7 @@ scripts/config-guard/test-check-config-secrets.sh
 ```
 servicebus-emulator-explorer/
 ├── ServiceBusEmulatorExplorer.slnx        # Root solution; src/ is a directory on disk only (its project sits at the solution root, no solution folder); the test projects are in a solution folder named `Tests` (directory on disk stays `tests/`)
-├── global.json                            # SDK 11.0.100
+├── global.json                            # SDK 11.0.101, exact
 ├── Directory.Build.props                  # net11.0, nullable, warnings as errors, lock files, git hooks registration
 ├── Directory.Packages.props               # Central package versions, grouped by area
 ├── .editorconfig                          # Formatting rules
