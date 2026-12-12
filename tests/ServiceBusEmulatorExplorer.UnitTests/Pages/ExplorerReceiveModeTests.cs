@@ -20,8 +20,9 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
     {
         IRenderedComponent<Explorer> page = RenderOrders();
 
-        page.Find("select.mode-switch").GetAttribute("value").ShouldBe("peek");
-        page.Find("select.mode-switch").HasAttribute("disabled").ShouldBeFalse();
+        ModeSwitch(page).Instance.Value.ShouldBe("Peek mode");
+        ModeSwitch(page).Instance.Label.ShouldBe("Mode");
+        ModeSwitch(page).Instance.Disabled.ShouldBe(false);
         page.FindComponents<ReceiveView>().ShouldBeEmpty();
         page.FindComponents<MessageGrid>().Count.ShouldBe(2);
     }
@@ -36,7 +37,7 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
             Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, "orders"));
 
         page.WaitForAssertion(() => page.FindComponents<MessageGrid>().Count.ShouldBe(2));
-        page.FindAll("select.mode-switch").ShouldBeEmpty();
+        page.FindComponents<FluentSelect<string, string>>().ShouldBeEmpty();
     }
 
     [Fact]
@@ -50,9 +51,8 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
 
         IRenderedComponent<Explorer> page = RenderOrders();
 
-        AngleSharp.Dom.IElement modeSwitch = page.Find("select.mode-switch");
-        modeSwitch.HasAttribute("disabled").ShouldBeTrue();
-        modeSwitch.ParentElement!.GetAttribute("title").ShouldNotBeNull().ShouldContain("requires sessions");
+        ModeSwitch(page).Instance.Disabled.ShouldBe(true);
+        page.Find("span.mode-switch").GetAttribute("title").ShouldNotBeNull().ShouldContain("requires sessions");
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
 
         await ClickAsync(page, "Receive messages");
 
-        string text = page.FindComponent<ReceivePanel>().Find(".dialog-body").TextContent;
+        string text = page.FindComponent<ReceivePanel>().Find(".side-panel-body").TextContent;
         text.ShouldContain("30 seconds");
         text.ShouldContain("max delivery count 5");
     }
@@ -141,7 +141,7 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
         Navigation.NavigateTo("queues/orders");
         IRenderedComponent<Explorer> page =
             Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, "orders"));
-        page.WaitForAssertion(() => page.Find("select.mode-switch").HasAttribute("disabled").ShouldBeFalse());
+        page.WaitForAssertion(() => ModeSwitch(page).Instance.Disabled.ShouldBe(false));
         IReceivedBatch batch = await ReceiveAsync(page, Received(7));
 
         Navigation.NavigateTo("queues/invoices");
@@ -149,7 +149,7 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
 
         page.WaitForAssertion(() => page.FindComponents<MessageGrid>().Count.ShouldBe(2));
         page.FindComponents<ReceiveView>().ShouldBeEmpty();
-        page.Find("select.mode-switch").GetAttribute("value").ShouldBe("peek");
+        ModeSwitch(page).Instance.Value.ShouldBe("Peek mode");
         await batch.Received(1).DisposeAsync();
     }
 
@@ -179,7 +179,7 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
         IRenderedComponent<Explorer> page =
             Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, "orders"));
         page.Instance.Message.ShouldBe("3");
-        page.WaitForAssertion(() => page.Find("select.mode-switch").HasAttribute("disabled").ShouldBeFalse());
+        page.WaitForAssertion(() => ModeSwitch(page).Instance.Disabled.ShouldBe(false));
 
         await SwitchAsync(page, "receive");
 
@@ -206,7 +206,7 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
         IRenderedComponent<Explorer> page =
             Render<Explorer>(parameters => parameters.Add(explorer => explorer.QueueName, "orders"));
         page.WaitForAssertion(() => page.FindComponents<MessageGrid>().Count.ShouldBe(2));
-        page.WaitForAssertion(() => page.Find("select.mode-switch").ShouldNotBeNull());
+        page.WaitForAssertion(() => ModeSwitch(page).ShouldNotBeNull());
         return page;
     }
 
@@ -228,7 +228,13 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
 
     private static Task SwitchAsync(IRenderedComponent<Explorer> page, string mode)
     {
-        return page.InvokeAsync(() => page.Find("select.mode-switch").Change(mode));
+        string option = mode == "receive" ? "Receive mode" : "Peek mode";
+        return page.InvokeAsync(() => ModeSwitch(page).Instance.ValueChanged.InvokeAsync(option));
+    }
+
+    private static IRenderedComponent<FluentSelect<string, string>> ModeSwitch(IRenderedComponent<Explorer> page)
+    {
+        return page.FindComponent<FluentSelect<string, string>>();
     }
 
     private static async Task ClickAsync<T>(IRenderedComponent<T> component, string text)

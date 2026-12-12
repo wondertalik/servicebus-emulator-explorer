@@ -18,6 +18,37 @@ public sealed class ReceiveViewTests(ITestContextAccessor testContextAccessor) :
     private int _changed;
 
     [Fact]
+    public async Task The_receive_options_open_in_a_side_panel_that_closes_without_receiving()
+    {
+        IRenderedComponent<ReceiveView> view = RenderView();
+        await ClickAsync(view, "Receive messages");
+        IRenderedComponent<ReceivePanel> panel = view.FindComponent<ReceivePanel>();
+
+        string? label = panel.Find("aside.side-panel").GetAttribute("aria-labelledby");
+        string title = panel.Find("aside.side-panel h2").TextContent;
+        string? titleId = panel.Find("aside.side-panel h2").GetAttribute("id");
+        int backdrops = panel.FindAll(".dialog-backdrop").Count;
+        await ClickAsync(panel, "Close");
+
+        title.ShouldBe("Receive messages");
+        label.ShouldNotBeNull().ShouldBe(titleId);
+        backdrops.ShouldBe(0);
+        view.FindComponents<ReceivePanel>().ShouldBeEmpty();
+        await Messages.DidNotReceiveWithAnyArgs().ReceiveAsync(null!, default, null!, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task The_cross_of_the_side_panel_closes_it()
+    {
+        IRenderedComponent<ReceiveView> view = RenderView();
+        await ClickAsync(view, "Receive messages");
+
+        await view.InvokeAsync(() => view.Find("button.side-panel-close").Click());
+
+        view.FindComponents<ReceivePanel>().ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Panel_starts_with_one_message_and_ten_seconds_and_says_what_a_lock_means()
     {
         IRenderedComponent<ReceiveView> view = RenderView();
@@ -27,7 +58,7 @@ public sealed class ReceiveViewTests(ITestContextAccessor testContextAccessor) :
         IRenderedComponent<ReceivePanel> panel = view.FindComponent<ReceivePanel>();
         panel.Find("input.receive-count").GetAttribute("value").ShouldBe("1");
         panel.Find("input.receive-wait").GetAttribute("value").ShouldBe("10");
-        string text = string.Join(' ', panel.Find(".dialog-body").TextContent
+        string text = string.Join(' ', panel.Find(".side-panel-body").TextContent
             .Split((char[]?) null, StringSplitOptions.RemoveEmptyEntries));
         text.ShouldContain("next messages of orders");
         text.ShouldContain("locked for 1 minute, the entity's lock duration");
@@ -335,7 +366,7 @@ public sealed class ReceiveViewTests(ITestContextAccessor testContextAccessor) :
         bool lockedByDefault = panel.Find("input[value='PeekLock']").HasAttribute("checked");
 
         await view.InvokeAsync(() => panel.Find("input[value='ReceiveAndDelete']").Change("ReceiveAndDelete"));
-        string text = panel.Find(".dialog-body").TextContent;
+        string text = panel.Find(".side-panel-body").TextContent;
         await view.InvokeAsync(() => panel.Find("input.receive-count").Input("2"));
         await ClickAsync(panel, "Receive and delete");
 

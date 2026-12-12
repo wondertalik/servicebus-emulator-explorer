@@ -193,7 +193,7 @@ h1:focus {
 
 /* Fluent's reboot styles load after this file and zero heading top margins, so a section heading in the content
    needs the scoped rule; the detail panel and the dialogs keep their own heading spacing. */
-.fluent-layout-item[area="content"] h2:not(.message-detail h2, .dialog h2) {
+.fluent-layout-item[area="content"] h2:not(.message-detail h2, .dialog h2, .side-panel h2) {
     margin-block-start: 1.5rem;
 }
 
@@ -449,21 +449,6 @@ body[data-theme="dark"] .native-field input {
 }
 
 /* The Peek/Receive switch is a native select, sized like the Fluent buttons next to it. */
-.mode-switch {
-    box-sizing: border-box;
-    height: 32px;
-    padding: 0 0.5rem;
-    border: 1px solid var(--colorNeutralStroke1, #d1d1d1);
-    border-radius: 4px;
-    background: inherit;
-    color: inherit;
-    font: inherit;
-}
-
-body[data-theme="dark"] .mode-switch {
-    color-scheme: dark;
-}
-
 .receive-working {
     color: var(--colorNeutralForeground3, #616161);
     font-size: 0.875rem;
@@ -483,8 +468,8 @@ body[data-theme="dark"] .mode-switch {
 }
 
 .receive-mode-choice {
-    display: flex;
-    gap: 1.25rem;
+    display: grid;
+    gap: 0.5rem;
     margin: 0 0 0.75rem;
     padding: 0;
     border: 0;
@@ -498,4 +483,67 @@ body[data-theme="dark"] .mode-switch {
 
 body[data-theme="dark"] .receive-mode-choice input {
     color-scheme: dark;
+}
+
+/* A panel over the right edge of the page; the page behind it stays in view and is not dimmed. */
+.side-panel {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-end: 0;
+    z-index: 90;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: min(26rem, 100%);
+    padding: 1.25rem 1.5rem;
+    background: var(--colorNeutralBackground1, #ffffff);
+    color: var(--colorNeutralForeground1, #242424);
+    box-shadow: -8px 0 32px rgba(0, 0, 0, 0.25);
+}
+
+.side-panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.side-panel .side-panel-header h2 {
+    margin: 0;
+    font-size: 1.25rem;
+}
+
+.side-panel-close {
+    width: 2rem;
+    height: 2rem;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.side-panel-close:hover {
+    background: var(--colorNeutralBackground1Hover, #f5f5f5);
+}
+
+.side-panel-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding-block: 0.75rem;
+}
+
+.side-panel-body .receive-fields {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+}
+
+.side-panel-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-block-start: 1rem;
 }

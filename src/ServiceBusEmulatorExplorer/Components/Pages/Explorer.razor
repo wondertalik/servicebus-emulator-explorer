@@ -25,12 +25,10 @@
 @if (!Guard.ReadOnly)
 {
     <div class="toolbar">
-        <span title="@ModeTitle">
-            <select class="mode-switch" aria-label="Mode" disabled="@(!CanReceive || _busy)"
-                    value="@(_receiveMode ? "receive" : "peek")" @onchange="ChangeMode">
-                <option value="peek">Peek mode</option>
-                <option value="receive">Receive mode</option>
-            </select>
+        <span class="mode-switch" title="@ModeTitle">
+            <FluentSelect TOption="string" TValue="string" Items="Modes" Value="@(_receiveMode ? ReceiveModeName : PeekModeName)"
+                          ValueChanged="ChangeMode" OptionText="ModeName" OptionValue="ModeName"
+                          Label="Mode" LabelPosition="LabelPosition.Before" Disabled="@(!CanReceive || _busy)"/>
         </span>
         <FluentButton OnClick="@(() => _showSend = true)" Disabled="_busy">@SendLabel</FluentButton>
     </div>
@@ -228,6 +226,15 @@
 }
 
 @code {
+    private const string PeekModeName = "Peek mode";
+    private const string ReceiveModeName = "Receive mode";
+    private static readonly IReadOnlyList<string> Modes = [PeekModeName, ReceiveModeName];
+
+    private static string ModeName(string? mode)
+    {
+        return mode ?? PeekModeName;
+    }
+
     private readonly CancellationTokenSource _disposed = new();
     private CancellationTokenSource _entityWork = new();
     private EntityAddress? _shownEntity;
@@ -382,9 +389,9 @@
                              OnSelect="@(message => _receivedOpen = message)" OnChanged="CountAsync"/>;
     }
 
-    private void ChangeMode(ChangeEventArgs args)
+    private void ChangeMode(string? mode)
     {
-        bool receive = args.Value as string == "receive";
+        bool receive = mode == ReceiveModeName;
         if (receive == _receiveMode || (receive && !CanReceive))
         {
             return;

@@ -1,62 +1,75 @@
 @using System.Globalization
 
-<ConfirmDialog Title="Receive messages" ConfirmText="@(Deleting ? "Receive and delete" : "Receive")"
-               ConfirmDisabled="@(Error is not null)"
-               OnConfirm="ConfirmAsync" OnCancel="OnCancel">
-    <p>
-        Receives the next messages of <strong>@Target</strong>. Service Bus hands out the next ones; which
-        messages are received cannot be chosen.
-    </p>
-    <fieldset class="receive-mode-choice">
-        <legend>Receive mode</legend>
-        <label>
-            <input type="radio" name="receive-mode" value="PeekLock" checked="@(!Deleting)"
-                   @onchange="@(() => _mode = ReceiveKind.PeekLock)"/>
-            PeekLock
-        </label>
-        <label>
-            <input type="radio" name="receive-mode" value="ReceiveAndDelete" checked="@Deleting"
-                   @onchange="@(() => _mode = ReceiveKind.ReceiveAndDelete)"/>
-            ReceiveAndDelete
-        </label>
-    </fieldset>
-    @if (Deleting)
-    {
-        <p class="receive-delete-note">
-            <strong>The messages are removed from @Target as they are received.</strong> Afterwards they exist
-            only on this page, where they can still be read and copied. This cannot be undone.
-        </p>
-    }
-    else
-    {
-        <p class="receive-lock-note">
-            The messages stay on the entity, locked for @LockText. While this page holds them, no other consumer
-            receives them. Complete, abandon or dead-letter them here; leaving Receive mode or this page releases
-            the rest.
-        </p>
-        <p class="receive-delivery-note">
-            Every receive counts as a delivery. @DeliveryText
-        </p>
-    }
-    <div class="dead-letter-fields receive-fields">
-        <label class="native-field">
-            <span>Number of messages</span>
-            <input type="number" class="receive-count" min="1" max="@MaxCount" step="1"
-                   @bind="_count" @bind:event="oninput"/>
-        </label>
-        <label class="native-field">
-            <span>Max wait (seconds)</span>
-            <input type="number" class="receive-wait" min="@WriteGuard.MinReceiveWait.TotalSeconds"
-                   max="@WriteGuard.MaxReceiveWait.TotalSeconds" step="1" @bind="_wait" @bind:event="oninput"/>
-        </label>
+<aside class="side-panel" role="dialog" aria-labelledby="@_titleId">
+    <div class="side-panel-header">
+        <h2 id="@_titleId">Receive messages</h2>
+        <button type="button" class="side-panel-close" aria-label="Close" title="Close" @onclick="OnCancel">
+            <span aria-hidden="true">&#x2715;</span>
+        </button>
     </div>
-    @if (Error is { } error)
-    {
-        <p class="field-error" role="alert">@error</p>
-    }
-</ConfirmDialog>
+    <div class="side-panel-body">
+        <p>
+            Receives the next messages of <strong>@Target</strong>. Service Bus hands out the next ones; which
+            messages are received cannot be chosen.
+        </p>
+        <fieldset class="receive-mode-choice">
+            <legend>Receive mode</legend>
+            <label>
+                <input type="radio" name="receive-mode" value="PeekLock" checked="@(!Deleting)"
+                       @onchange="@(() => _mode = ReceiveKind.PeekLock)"/>
+                PeekLock
+            </label>
+            <label>
+                <input type="radio" name="receive-mode" value="ReceiveAndDelete" checked="@Deleting"
+                       @onchange="@(() => _mode = ReceiveKind.ReceiveAndDelete)"/>
+                ReceiveAndDelete
+            </label>
+        </fieldset>
+        @if (Deleting)
+        {
+            <p class="receive-delete-note">
+                <strong>The messages are removed from @Target as they are received.</strong> Afterwards they exist
+                only on this page, where they can still be read and copied. This cannot be undone.
+            </p>
+        }
+        else
+        {
+            <p class="receive-lock-note">
+                The messages stay on the entity, locked for @LockText. While this page holds them, no other consumer
+                receives them. Complete, abandon or dead-letter them here; leaving Receive mode or this page releases
+                the rest.
+            </p>
+            <p class="receive-delivery-note">
+                Every receive counts as a delivery. @DeliveryText
+            </p>
+        }
+        <div class="dead-letter-fields receive-fields">
+            <label class="native-field">
+                <span>Number of messages</span>
+                <input type="number" class="receive-count" min="1" max="@MaxCount" step="1"
+                       @bind="_count" @bind:event="oninput"/>
+            </label>
+            <label class="native-field">
+                <span>Max wait (seconds)</span>
+                <input type="number" class="receive-wait" min="@WriteGuard.MinReceiveWait.TotalSeconds"
+                       max="@WriteGuard.MaxReceiveWait.TotalSeconds" step="1" @bind="_wait" @bind:event="oninput"/>
+            </label>
+        </div>
+        @if (Error is { } error)
+        {
+            <p class="field-error" role="alert">@error</p>
+        }
+    </div>
+    <div class="side-panel-actions">
+        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="ConfirmAsync" Disabled="@(Error is not null)">
+            @(Deleting ? "Receive and delete" : "Receive")
+        </FluentButton>
+        <FluentButton OnClick="OnCancel">Close</FluentButton>
+    </div>
+</aside>
 
 @code {
+    private readonly string _titleId = $"panel-{Guid.NewGuid():N}";
     private string _count = "1";
     private string _wait = "10";
     private ReceiveKind _mode = ReceiveKind.PeekLock;
