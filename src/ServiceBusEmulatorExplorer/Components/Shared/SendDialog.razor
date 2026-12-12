@@ -110,7 +110,8 @@
         get
         {
             int bytes = WriteGuard.EncodedSize(new OutgoingMessage { Body = _body ?? "", ContentType = null });
-            return $"{bytes:N0} of {WriteGuard.MaxMessageBytes:N0} bytes (256 KB, the emulator's limit)";
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{bytes:N0} of {WriteGuard.MaxMessageBytes:N0} bytes (256 KB, the emulator's limit)");
         }
     }
 

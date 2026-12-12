@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
@@ -153,7 +154,8 @@ public sealed class WriteGuard(IOptions<ExplorerOptions> explorer, IEntityServic
         {
             throw new WriteRefusedException(
                 WriteRefusal.TooLarge,
-                $"The message is {size:N0} bytes; the emulator accepts at most {MaxMessageBytes:N0} bytes (256 KB).");
+                string.Create(CultureInfo.InvariantCulture,
+                    $"The message is {size:N0} bytes; the emulator accepts at most {MaxMessageBytes:N0} bytes (256 KB)."));
         }
 
         if (message.TimeToLive is { } timeToLive && (timeToLive <= TimeSpan.Zero || timeToLive > MaxTimeToLive))
