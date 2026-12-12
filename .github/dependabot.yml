@@ -5,12 +5,29 @@ version: 2
 updates:
   - package-ecosystem: nuget
     directory: /
+    # The Aspire example has its own versions and its own entry below.
+    exclude-paths:
+      - examples/**
     schedule:
       interval: weekly
     commit-message:
       prefix: deps
     groups:
       nuget-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  # The Aspire example (examples/aspire): its own Directory.Packages.props, so Aspire updates come apart from the
+  # explorer's. release-please ignores commits that touch only this folder (exclude-paths), so they release nothing.
+  - package-ecosystem: nuget
+    directory: /examples/aspire
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: deps
+    groups:
+      aspire-example-minor-and-patch:
         update-types:
           - minor
           - patch

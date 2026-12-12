@@ -113,8 +113,9 @@ One commit per reviewed task, on `docs/aspire-example`.
   - Depends: Checkpoint A. Size: S.
   - Commit: `ci: build the aspire example`
 
-- [ ] **Task 6: Release-please updates the image tag and skips example-only commits; Dependabot updates the
-      example** (needs approval: release and Dependabot settings)
+- [x] **Task 6: Release-please updates the image tag and skips example-only commits; Dependabot updates the
+      example** (approved)
+  - Outcome: `release-please-config.json` has `AppHost.cs` as a `generic` extra file and `"exclude-paths": ["examples/aspire"]` on the `.` package. The config validates against release-please's schema (ajv-cli, draft 7), but the schema allows unknown keys, so that proves little; the schema itself defines `exclude-paths` among the package options as an array of strings. Release-please's generic updater (`VERSION_REGEX`, first match on each line with `x-release-please-version`), simulated on `AppHost.cs`, changes only the tag line. `dependabot.yml`: a `nuget` entry for `/examples/aspire` (weekly, prefix `deps`, group `aspire-example-minor-and-patch`) and `exclude-paths: ["examples/**"]` on the root entry; the YAML parses. Whether GitHub accepts `exclude-paths` on a `nuget` entry shows when the file reaches the default branch (Checkpoint B).
   - Acceptance:
     - `release-please-config.json`: `extra-files` gains `{"type": "generic", "path":
       "examples/aspire/AspireExample.AppHost/AppHost.cs"}`, and the `.` package gains

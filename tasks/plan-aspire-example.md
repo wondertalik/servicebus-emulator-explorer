@@ -87,10 +87,10 @@ goes last, so that it copies the final code.
 
 ### Phase 1: Runs
 
-- [ ] Task 1: The format script finds only the root solution
-- [ ] Task 2: The example runs the emulator and the published explorer image
-- [ ] Task 3: The sender fills the emulator with sample messages
-- [ ] Task 4: Settings choose the explorer mode, read-only, MCP and a persistent emulator
+- [x] Task 1: The format script finds only the root solution
+- [x] Task 2: The example runs the emulator and the published explorer image
+- [x] Task 3: The sender fills the emulator with sample messages
+- [x] Task 4: Settings choose the explorer mode, read-only, MCP and a persistent emulator
 
 ### Checkpoint A: Every mode runs
 
@@ -100,8 +100,8 @@ goes last, so that it copies the final code.
 
 ### Phase 2: Kept current
 
-- [ ] Task 5: CI builds and format-checks the example (workflow `example-aspire.yml`)
-- [ ] Task 6: Release-please updates the image tag and skips example-only commits; Dependabot updates the example
+- [x] Task 5: CI builds and format-checks the example (workflow `example-aspire.yml`)
+- [x] Task 6: Release-please updates the image tag and skips example-only commits; Dependabot updates the example
 - [ ] Task 7: Docs: `docs/aspire.md`, the example README, the README section, `CLAUDE.md`
 
 ### Checkpoint B: Complete
