@@ -1,0 +1,78 @@
+# Todo: Code coverage with Codecov
+
+Spec: [`spec-code-coverage.md`](spec-code-coverage.md). Plan: [`plan-code-coverage.md`](plan-code-coverage.md).
+One commit per reviewed task, on `ci/code-coverage`.
+
+### Before Task 2: maintainer
+
+- [ ] Sign in at codecov.io and install the Codecov GitHub App on this repository only. Check the permissions on the install screen.
+- [ ] On codecov.io, the repository's default branch is `main`.
+
+### Phase 1: Collect
+
+- [x] **Task 1: Collect coverage locally as Cobertura, app assembly only** (approved)
+  - Outcome: 18.12.0 restores with no warning; only the test lock files changed. Unit: 596 passed, 83 % lines, one `<package>` (the app), 251 classes, no `obj/` or test files. Integration: 197 passed, 63 % lines, 351 s with coverage against about 343 s for the whole suite without it, so the overhead is negligible. Without the options all 793 pass; format check and inspection clean.
+  - Learned: `--coverage-settings` needs an **absolute path**, because a relative one is resolved from the test app's working directory. An XML comment containing `--` makes the file invalid, and the extension only says "doesn't exist or is invalid". The report's `filename`s are absolute paths, with no `<sources>`.
+  - Acceptance:
+    - `Microsoft.Testing.Extensions.CodeCoverage` 18.12.0 is in `Directory.Packages.props` (Tests group) and referenced by both test projects, and the lock files are regenerated.
+    - `tests/CodeCoverage.config` includes only `ServiceBusEmulatorExplorer.dll` and excludes sources under `obj/`.
+    - Both test projects, run with `--coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml --coverage-settings tests/CodeCoverage.config`, write `TestResults/<unit|integration>/coverage.cobertura.xml`. Each has one `<package>`, the app, with app classes and no test classes.
+    - Without the options, `dotnet test` behaves and passes as before.
+  - Verify:
+    - `dotnet restore --force-evaluate`, then `dotnet restore ServiceBusEmulatorExplorer.slnx --locked-mode`
+    - `dotnet build ServiceBusEmulatorExplorer.slnx --configuration Release`
+    - Unit and integration runs with the options, timed; count the `<package name=` entries in both reports.
+    - `dotnet test ServiceBusEmulatorExplorer.slnx` without the options.
+    - `scripts/inspect-code.sh`
+  - Files: `Directory.Packages.props`, `tests/CodeCoverage.config`, both test `.csproj`, both `packages.lock.json`
+  - Depends: none. Size: M.
+  - Commit: `test: collect code coverage as cobertura`
+
+### Phase 2: Report
+
+- [ ] **Task 2: Upload both reports from `build-test` to Codecov by OIDC** (needs approval: CI change)
+  - Acceptance:
+    - `build-test` declares `permissions: contents: read, id-token: write`. Workflow-level permissions are unchanged.
+    - Both test steps add the coverage options from Task 1, with the settings path as `${{ github.workspace }}/tests/CodeCoverage.config`. The trx options and the result directories are unchanged.
+    - A step "Upload coverage to Codecov" after the integration tests uses `codecov/codecov-action` v5, pinned to the SHA of its latest v5 release with the version in a comment. It sets `files` to both reports, `disable_search: true`, `use_oidc: true`, and `fail_ci_if_error: ${{ github.event_name == 'push' }}`.
+    - `codecov.yml` at the root holds exactly the spec's configuration.
+    - No job is renamed. The `changes` job and the docs-only skip are unchanged.
+  - Verify:
+    - Both YAML files parse (`ruby -ryaml -e 'YAML.load_file(ARGV[0])' <file>`, or another parser on hand).
+    - Diff review: only `build-test` changed.
+    - `curl --data-binary @codecov.yml https://codecov.io/validate` returns "Valid!". The file has no secrets and is public in the repository anyway.
+    - The real check is Checkpoint A.
+  - Files: `.github/workflows/build-and-test.yml`, `codecov.yml`
+  - Depends: 1, and the maintainer steps above. Size: S.
+  - Commit: `ci: upload code coverage to codecov`
+
+#### Checkpoint A: first upload
+- [ ] The maintainer pushes `ci/code-coverage` and opens the PR
+- [ ] The upload step succeeds by OIDC (log: no token used)
+- [ ] Codecov comments with patch coverage and files; `codecov/patch` and `codecov/project` appear
+- [ ] The files in the comment open as repository files on codecov.io. If not, do Task 3
+
+### Phase 3: Finish
+
+- [ ] **Task 3: Path fixes** (only if Checkpoint A shows missing files)
+  - Acceptance: `codecov.yml` gets `fixes: ["/home/runner/work/servicebus-emulator-explorer/servicebus-emulator-explorer/::"]`, or the prefix the report actually shows. After the next upload, every file resolves.
+  - Verify: codecov.io file view of the next upload; `codecov.yml` still validates.
+  - Files: `codecov.yml`
+  - Depends: Checkpoint A. Size: XS.
+  - Commit: `ci: fix codecov paths`
+
+- [ ] **Task 4: Badge, docs and the spec's gate line**
+  - Acceptance:
+    - `README.md`: a Codecov badge for `main` under the title, linking to the repository on codecov.io. In "Contributing", the coverage command and one sentence: Codecov comments on pull requests and the changed lines need 80 % coverage.
+    - `CLAUDE.md` Commands: the coverage command, one line.
+    - `tasks/spec.md` Testing Strategy: "No coverage percentage gate" is replaced by the patch gate, with a link to `tasks/spec-code-coverage.md`.
+    - `site/` unchanged (no badge on the project page).
+  - Verify: the README renders (badge image URL and link correct); `scripts/config-guard/check-config-secrets.sh` clean; the docs-only change rule would skip CI for this commit alone.
+  - Files: `README.md`, `CLAUDE.md`, `tasks/spec.md`
+  - Depends: 2 (the command matches the workflow). Size: S.
+  - Commit: `docs: coverage badge and command`
+
+#### Checkpoint B: complete
+- [ ] Every success criterion in `spec-code-coverage.md` passes
+- [ ] CI green on the PR; the maintainer merges
+- [ ] After the first `main` report the badge shows a percentage; the maintainer decides on requiring `codecov/patch`
