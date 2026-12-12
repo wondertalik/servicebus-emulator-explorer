@@ -728,7 +728,7 @@ Plan: [`plan.md`](plan.md), "Implementation Plan: Phase 10". Issue #21.
 
 ### Phase 10c: Documentation
 
-- [ ] **Task 53: README, project page, spec structure**
+- [x] **Task 53: README, project page, spec structure**
   - Acceptance:
     - README: the action under "Actions" with the front-of-queue rule, the tool in the MCP table, the read-only row.
     - `site/index.html`: feature list and MCP block in step with the README.

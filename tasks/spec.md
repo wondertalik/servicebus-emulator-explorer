@@ -642,7 +642,7 @@ src/ServiceBusEmulatorExplorer/
 │   ├── ToolArguments.cs          # argument validation shared by the tools
 │   ├── EntityTools.cs            # list_entities
 │   ├── MessageTools.cs           # peek_messages
-│   ├── WriteTools.cs             # resend_dead_letter, send_message, purge
+│   ├── WriteTools.cs             # resend_dead_letter, send_message, purge; dead_letter_message since phase 10
 │   └── Models/                   # tool input and output records
 tests/ServiceBusEmulatorExplorer.UnitTests/Mcp/
 tests/ServiceBusEmulatorExplorer.IntegrationTests/Mcp/
@@ -900,7 +900,7 @@ Where this phase and "Layout", F1, F2 or F3 above disagree, this phase wins. Eve
 
 ## Phase 10: Dead-letter action
 
-Status: specified, not built. Plan and tasks: `tasks/plan.md` and `tasks/todo.md`, "Phase 10". Issue #21.
+Status: built in tasks 49 to 53 of `tasks/plan.md` (outcomes recorded there); not yet released. Issue #21.
 
 ### Objective
 
@@ -991,7 +991,7 @@ tests/ServiceBusEmulatorExplorer.IntegrationTests/
 |---|---|
 | Unit | `WriteGuard`: reason missing, white space, at and over the cap; description at and over the cap; read-only. Tool arguments: each selector, none, two at once. The tool's four hints. Status names |
 | Component (bUnit) | Checkboxes on the Messages tab, none on scheduled and deferred rows; the button's enabled state; the dialog's fields, default and validation; a refusal shown with the selection kept; outcomes; hidden in read-only mode; not offered on a session entity |
-| Integration | Against the emulator, each test class with its own queues in the fixture's configuration |
+| Integration | Against the emulator. The fixture is at the emulator's limit of 50 queues and topics, so the service's and the tool's tests share one queue, `dead-letter-action`, which every test empties first; the tool's subscription case uses `mcp-write-topic` |
 
 Integration cases that must exist:
 - The only message of a queue is dead-lettered; a peek of the dead-letter queue shows the reason and description.
@@ -1000,8 +1000,10 @@ Integration cases that must exist:
 - A scheduled message in front of the selection is skipped; a selected scheduled message is refused.
 - A selected message that another receiver completed first is reported as not found.
 - A reason and a description of 4096 characters each round-trip unchanged.
-- From a subscription: only that subscription's copy is dead-lettered.
+- From a subscription: only that subscription's copy is dead-lettered (through the tool).
 - Refused on a session-enabled queue and in read-only mode.
+
+Cases the emulator does not produce on demand are unit tests with a substituted client: a message received in the race and put back, a refusing broker, forwarded dead letters, cancellation.
 - `dead_letter_message` by message ID, by sequence number and by body field; no match; several matches with and without `allMatches`; not at the front as an error result; the result matches its output schema in every case.
 - The tool list has six tools, two in read-only mode.
 - A log-capturing test at Trace: no reason, description, selector value or body in any line, for the service and for the tool.
