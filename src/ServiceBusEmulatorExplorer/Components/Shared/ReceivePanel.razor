@@ -1,0 +1,124 @@
+@using System.Globalization
+
+<ConfirmDialog Title="Receive messages" ConfirmText="Receive" ConfirmDisabled="@(Error is not null)"
+               OnConfirm="ConfirmAsync" OnCancel="OnCancel">
+    <p>
+        Receives the next messages of <strong>@Target</strong>. Service Bus hands out the next ones; which
+        messages are received cannot be chosen.
+    </p>
+    <p class="receive-lock-note">
+        The messages stay on the entity, locked for @LockText. While this page holds them, no other consumer
+        receives them. Complete, abandon or dead-letter them here; leaving Receive mode or this page releases the
+        rest.
+    </p>
+    <p class="receive-delivery-note">
+        Every receive counts as a delivery. @DeliveryText
+    </p>
+    <div class="dead-letter-fields receive-fields">
+        <label class="native-field">
+            <span>Number of messages</span>
+            <input type="number" class="receive-count" min="1" max="@WriteGuard.MaxReceiveCount" step="1"
+                   @bind="_count" @bind:event="oninput"/>
+        </label>
+        <label class="native-field">
+            <span>Max wait (seconds)</span>
+            <input type="number" class="receive-wait" min="@WriteGuard.MinReceiveWait.TotalSeconds"
+                   max="@WriteGuard.MaxReceiveWait.TotalSeconds" step="1" @bind="_wait" @bind:event="oninput"/>
+        </label>
+    </div>
+    @if (Error is { } error)
+    {
+        <p class="field-error" role="alert">@error</p>
+    }
+</ConfirmDialog>
+
+@code {
+    private string _count = "1";
+    private string _wait = "10";
+
+    /// <summary>
+    /// What the panel names as the source: the entity, or its dead-letter queue.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public required string Target { get; set; }
+
+    /// <summary>
+    /// Locked messages the page already holds; they count towards the most it may hold.
+    /// </summary>
+    [Parameter]
+    public int Held { get; set; }
+
+    [Parameter] public TimeSpan? LockDuration { get; set; }
+
+    [Parameter] public int? MaxDeliveryCount { get; set; }
+
+    /// <summary>
+    /// The values of the previous receive, shown again when the panel is reopened.
+    /// </summary>
+    [Parameter]
+    public ReceiveOptions? Initial { get; set; }
+
+    [Parameter] public EventCallback<ReceiveOptions> OnReceive { get; set; }
+
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private string LockText => LockDuration is { } duration
+        ? $"{Span(duration)}, the entity's lock duration"
+        : "the entity's lock duration";
+
+    private string DeliveryText => MaxDeliveryCount is { } max
+        ? $"A message that is received {max} times without being completed is dead-lettered by the broker (max delivery count {max})."
+        : "A message that reaches the entity's max delivery count without being completed is dead-lettered by the broker.";
+
+    private string? Error
+    {
+        get
+        {
+            if (!int.TryParse(_count, NumberStyles.None, CultureInfo.InvariantCulture, out int count))
+            {
+                return "The number of messages must be a whole number.";
+            }
+
+            return int.TryParse(_wait, NumberStyles.None, CultureInfo.InvariantCulture, out int wait)
+                ? WriteGuard.ReceiveOptionsError(count, TimeSpan.FromSeconds(wait), Held)
+                : "The wait must be a whole number of seconds.";
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        if (Initial is not null)
+        {
+            _count = Initial.MaxMessages.ToString(CultureInfo.InvariantCulture);
+            _wait = ((int)Initial.MaxWait.TotalSeconds).ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
+    private Task ConfirmAsync()
+    {
+        if (Error is not null)
+        {
+            return Task.CompletedTask;
+        }
+
+        return OnReceive.InvokeAsync(new ReceiveOptions
+        {
+            Mode = ReceiveKind.PeekLock,
+            MaxMessages = int.Parse(_count, CultureInfo.InvariantCulture),
+            MaxWait = TimeSpan.FromSeconds(int.Parse(_wait, CultureInfo.InvariantCulture))
+        });
+    }
+
+    private static string Span(TimeSpan duration)
+    {
+        if (duration.TotalSeconds < 60 || duration.Seconds != 0)
+        {
+            return $"{duration.TotalSeconds.ToString("0", CultureInfo.InvariantCulture)} seconds";
+        }
+
+        int minutes = (int)duration.TotalMinutes;
+        return minutes == 1 ? "1 minute" : $"{minutes} minutes";
+    }
+
+}

@@ -119,7 +119,8 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
             Buttons(page, "Purge").ShouldAllBe(button => button.Instance.Disabled == true);
             Buttons(page, "Re-send selected (0)").ShouldAllBe(button => button.Instance.Disabled == true);
             Buttons(page, "Dead-letter selected (0)").ShouldHaveSingleItem().Instance.Disabled.ShouldBe(true);
-            page.FindAll("span[title*='requires sessions']").Count.ShouldBe(4);
+            // The three actions of the two tabs, and the mode switch.
+            page.FindAll("span[title*='requires sessions']").Count.ShouldBe(5);
             page.FindAll("input.select-message").ShouldBeEmpty();
             ButtonTexts(page).ShouldContain("Send message");
         });

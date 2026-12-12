@@ -25,6 +25,13 @@
 @if (!Guard.ReadOnly)
 {
     <div class="toolbar">
+        <span title="@ModeTitle">
+            <select class="mode-switch" aria-label="Mode" disabled="@(!CanReceive || _busy)"
+                    value="@(_receiveMode ? "receive" : "peek")" @onchange="ChangeMode">
+                <option value="peek">Peek mode</option>
+                <option value="receive">Receive mode</option>
+            </select>
+        </span>
         <FluentButton OnClick="@(() => _showSend = true)" Disabled="_busy">@SendLabel</FluentButton>
     </div>
 }
@@ -65,29 +72,53 @@
     <ErrorBar Title="The action failed" Error="_actionError"/>
 }
 
-<div class="explorer-layout @(Selected is null ? "" : "with-detail")">
+<div class="explorer-layout @(HasDetail ? "with-detail" : "")">
     <div class="explorer-messages">
         <FluentTabs ActiveTabId="@ActiveTab" ActiveTabIdChanged="SwitchTab">
             <FluentTab Id="tab-messages" Header="@($"Messages ({Display(_counts is null ? null : MainCount(_counts))})")">
-                <MessageGrid @key="@($"{Entity}-main")" @ref="_mainGrid" Entity="Entity" SubQueue="SubQueueKind.Main"
-                             Selected="@SelectedIn(SubQueueKind.Main)"
-                             OnSelect="@(message => Select(SubQueueKind.Main, message))"
-                             OnPeekedFromStart="CountAsync" Actions="@Actions(SubQueueKind.Main)"
-                             Selectable="@CanReceive" CanCheck="@(message => message.State == "Active")"
-                             OnCheckedChanged="@(selection => _checkedMain = selection)"/>
+                @if (Receiving(SubQueueKind.Main))
+                {
+                    @ReceiveViewOf(SubQueueKind.Main)
+                }
+                else
+                {
+                    <MessageGrid @key="@($"{Entity}-main")" @ref="_mainGrid" Entity="Entity" SubQueue="SubQueueKind.Main"
+                                 Selected="@SelectedIn(SubQueueKind.Main)"
+                                 OnSelect="@(message => Select(SubQueueKind.Main, message))"
+                                 OnPeekedFromStart="CountAsync" Actions="@Actions(SubQueueKind.Main)"
+                                 Selectable="@CanReceive" CanCheck="@(message => message.State == "Active")"
+                                 OnCheckedChanged="@(selection => _checkedMain = selection)"/>
+                }
             </FluentTab>
             <FluentTab Id="tab-dead-letter" Header="@($"Dead-letter ({Display(_counts?.DeadLetter)})")">
-                <MessageGrid @key="@($"{Entity}-dead-letter")" @ref="_deadLetterGrid" Entity="Entity"
-                             SubQueue="SubQueueKind.DeadLetter"
-                             Selected="@SelectedIn(SubQueueKind.DeadLetter)"
-                             OnSelect="@(message => Select(SubQueueKind.DeadLetter, message))"
-                             OnPeekedFromStart="CountAsync" Actions="@Actions(SubQueueKind.DeadLetter)"
-                             Selectable="@CanReceive" OnCheckedChanged="@(selection => _checked = selection)"/>
+                @if (Receiving(SubQueueKind.DeadLetter))
+                {
+                    @ReceiveViewOf(SubQueueKind.DeadLetter)
+                }
+                else
+                {
+                    <MessageGrid @key="@($"{Entity}-dead-letter")" @ref="_deadLetterGrid" Entity="Entity"
+                                 SubQueue="SubQueueKind.DeadLetter"
+                                 Selected="@SelectedIn(SubQueueKind.DeadLetter)"
+                                 OnSelect="@(message => Select(SubQueueKind.DeadLetter, message))"
+                                 OnPeekedFromStart="CountAsync" Actions="@Actions(SubQueueKind.DeadLetter)"
+                                 Selectable="@CanReceive" OnCheckedChanged="@(selection => _checked = selection)"/>
+                }
             </FluentTab>
         </FluentTabs>
     </div>
 
-    @if (Selected is { } selected)
+    @if (_receiveMode)
+    {
+        @if (_receivedOpen is { } received)
+        {
+            <MessageDetailPanel Entity="Entity" SubQueue="@(DeadLetterTab ? SubQueueKind.DeadLetter : SubQueueKind.Main)"
+                                SequenceNumber="received.SequenceNumber" Detail="received.Detail"
+                                EntityDefaultTimeToLive="_properties?.DefaultMessageTimeToLive"
+                                OnClose="@(() => _receivedOpen = null)"/>
+        }
+    }
+    else if (Selected is { } selected)
     {
         <MessageDetailPanel Entity="Entity" SubQueue="selected.SubQueue" SequenceNumber="selected.SequenceNumber"
                             EntityDefaultTimeToLive="_properties?.DefaultMessageTimeToLive" OnClose="CloseDetail"/>
@@ -224,6 +255,8 @@
     private EmulatorError? _actionError;
     private IReadOnlyList<ResendOutcome>? _resendOutcomes;
     private IReadOnlyList<DeadLetterOutcome>? _deadLetterOutcomes;
+    private bool _receiveMode;
+    private ReceivedMessage? _receivedOpen;
 
     [Parameter] public string? QueueName { get; set; }
 
@@ -254,6 +287,12 @@
         : EntityAddress.ForQueue(QueueName ?? "");
 
     private bool CanReceive => !Guard.ReadOnly && _requiresSession == false;
+
+    private bool HasDetail => _receiveMode ? _receivedOpen is not null : Selected is not null;
+
+    private string ModeTitle => _requiresSession == true
+        ? "This entity requires sessions; purge, re-send, dead-letter and Receive mode need a session-aware receive."
+        : "Peek mode lists messages without changing them. Receive mode receives the next ones, under a lock.";
 
     private string SendLabel => TopicName is not null ? $"Send to topic {TopicName}" : "Send message";
 
@@ -293,6 +332,8 @@
         _confirmResend = false;
         _confirmDeadLetter = false;
         _busy = false;
+        _receiveMode = false;
+        _receivedOpen = null;
         ClearActionResult();
         await LoadPropertiesAsync(Entity, _entityWork.Token);
     }
@@ -318,6 +359,43 @@
             Logger.LogWarning(exception, "Reading the properties of {Entity} failed", entity);
             _propertiesError =
                 EmulatorErrorText.Describe(exception, EmulatorSettings.Value.Host, EmulatorSettings.Value.HttpPort);
+        }
+    }
+
+    /// <summary>
+    /// In Receive mode the open tab shows what this page received; the other tab keeps its peeked list.
+    /// </summary>
+    private bool Receiving(SubQueueKind subQueue)
+    {
+        return _receiveMode && subQueue == SubQueueKind.DeadLetter == DeadLetterTab;
+    }
+
+    /// <summary>
+    /// The view holds the locks: leaving the mode, the tab or the entity removes it, and that releases them.
+    /// </summary>
+    private RenderFragment ReceiveViewOf(SubQueueKind subQueue)
+    {
+        return @<ReceiveView @key="@($"{Entity}-{subQueue}-receive")" Entity="Entity" SubQueue="subQueue"
+                             LockDuration="_properties?.LockDuration" MaxDeliveryCount="_properties?.MaxDeliveryCount"
+                             Selected="_receivedOpen?.SequenceNumber"
+                             OnSelect="@(message => _receivedOpen = message)" OnChanged="CountAsync"/>;
+    }
+
+    private void ChangeMode(ChangeEventArgs args)
+    {
+        bool receive = args.Value as string == "receive";
+        if (receive == _receiveMode || (receive && !CanReceive))
+        {
+            return;
+        }
+
+        _receiveMode = receive;
+        _receivedOpen = null;
+        ClearActionResult();
+        if (receive && Message is not null)
+        {
+            // A received message cannot be reopened from a link, so the address names none in this mode.
+            CloseDetail();
         }
     }
 
@@ -645,6 +723,7 @@
             deadLetter != DeadLetterTab)
         {
             DeadLetterTab = deadLetter;
+            _receivedOpen = null;
             InvokeAsync(StateHasChanged);
         }
     }
@@ -662,6 +741,7 @@
         }
 
         DeadLetterTab = deadLetter;
+        _receivedOpen = null;
         Navigation.NavigateTo(Hrefs.Explorer(Entity, deadLetter));
     }
 

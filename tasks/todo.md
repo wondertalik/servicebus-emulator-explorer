@@ -800,7 +800,7 @@ Plan: [`plan.md`](plan.md), "Implementation Plan: Phase 11".
 
 ### Phase 11c: UI
 
-- [ ] **Task 58: Receive mode on the explorer page (PeekLock path)**
+- [x] **Task 58: Receive mode on the explorer page (PeekLock path)**
   - Acceptance:
     - A Peek mode / Receive mode switch in the toolbar, default Peek; not rendered in read-only mode; disabled with the session tooltip on a session-enabled entity. Nothing about it in the URL.
     - In Receive mode the open tab shows `ReceiveView` instead of the peeked grid, and Purge, Re-send, the front-of-queue Dead-letter and paging are not shown. Send and the counts stay.

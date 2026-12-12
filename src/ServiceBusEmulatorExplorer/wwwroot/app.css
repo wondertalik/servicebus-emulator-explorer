@@ -447,3 +447,37 @@ body[data-theme="dark"] .native-field input {
     margin-block: 0.5rem 0;
     color: var(--colorPaletteRedForeground1, #b10e1c);
 }
+
+/* The Peek/Receive switch is a native select, sized like the Fluent buttons next to it. */
+.mode-switch {
+    box-sizing: border-box;
+    height: 32px;
+    padding: 0 0.5rem;
+    border: 1px solid var(--colorNeutralStroke1, #d1d1d1);
+    border-radius: 4px;
+    background: inherit;
+    color: inherit;
+    font: inherit;
+}
+
+body[data-theme="dark"] .mode-switch {
+    color-scheme: dark;
+}
+
+.receive-working {
+    color: var(--colorNeutralForeground3, #616161);
+    font-size: 0.875rem;
+}
+
+.receive-result {
+    margin-block: 0.5rem;
+}
+
+.received-status[data-status="Locked"] {
+    font-weight: 600;
+}
+
+.received-status[data-status="LockExpired"],
+.received-status[data-status="Failed"] {
+    color: var(--colorPaletteRedForeground1, #b10e1c);
+}
