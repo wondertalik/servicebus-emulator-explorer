@@ -48,14 +48,14 @@ One commit per reviewed task, on `ci/code-coverage`.
   - Commit: `ci: upload code coverage to codecov`
 
 #### Checkpoint A: first upload
-- [ ] The maintainer pushes `ci/code-coverage` and opens the PR
-- [ ] The upload step succeeds by OIDC (log: no token used)
-- [ ] Codecov comments with patch coverage and files; `codecov/patch` and `codecov/project` appear
-- [ ] The files in the comment open as repository files on codecov.io. If not, do Task 3
+- [x] The maintainer pushes `ci/code-coverage` and opens the PR (#28)
+- [x] The upload step succeeds by OIDC: the CLI got the OIDC token as `-t <redacted>`, found both files and queued the upload, on the PR and on `main` (`1f847ff`). Its warnings about xcrun, gcov and coverage.py come from search plugins and are harmless
+- [x] `codecov/patch` and `codecov/project` appear and pass on #28. The first comment was Codecov's welcome message, because `main` had no report to compare against yet; the coverage comment starts with the next PR
+- [x] The files open as repository files on codecov.io: everything is under `src/ServiceBusEmulatorExplorer`, so default path fixing works and Task 3 is not needed
 
 ### Phase 3: Finish
 
-- [ ] **Task 3: Path fixes** (only if Checkpoint A shows missing files)
+- [x] ~~**Task 3: Path fixes**~~ Not needed: Checkpoint A showed every file resolving
   - Acceptance: `codecov.yml` gets `fixes: ["/home/runner/work/servicebus-emulator-explorer/servicebus-emulator-explorer/::"]`, or the prefix the report actually shows. After the next upload, every file resolves.
   - Verify: codecov.io file view of the next upload; `codecov.yml` still validates.
   - Files: `codecov.yml`
@@ -74,6 +74,6 @@ One commit per reviewed task, on `ci/code-coverage`.
   - Commit: `docs: coverage badge and command`
 
 #### Checkpoint B: complete
-- [ ] Every success criterion in `spec-code-coverage.md` passes
-- [ ] CI green on the PR; the maintainer merges
-- [ ] After the first `main` report the badge shows a percentage; the maintainer decides on requiring `codecov/patch`
+- [x] Success criteria 1, 2, 4 and 6 pass. 3 (a PR below 80 % fails `codecov/patch`) and 5 (a docs-only PR is not blocked) are by configuration and are seen on the first such PR. Requiring the check is issue #30
+- [x] CI green on the PR; the maintainer merged #28 as `1f847ff`
+- [x] After the first `main` report the badge shows 92 % (unit and integration merged; 2841 of 3085 lines). `codecov/patch` stays optional; making it required is issue #30

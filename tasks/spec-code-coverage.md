@@ -1,6 +1,6 @@
 # Spec: Code coverage with Codecov
 
-Status: built on `ci/code-coverage` (see `todo-code-coverage.md`). Kept apart from `tasks/spec.md`, which this change does not touch.
+Status: done, merged in #28 (`1f847ff`); requiring `codecov/patch` is issue #30. Kept apart from `tasks/spec.md`, which this change does not touch.
 
 ## Assumptions
 
@@ -58,7 +58,7 @@ Codecov merges the reports of one commit, posts a comment on the pull request an
 
 - Only the `build-test` job of `build-and-test.yml` changes. No job is renamed and no job is added.
 - Its two test steps add the coverage options and write into `TestResults/unit` and `TestResults/integration`.
-- A step after them uploads both files with `codecov/codecov-action` v7: `files` with both paths, `disable_search: true`, `use_oidc: true`.
+- A step after them uploads both files with `codecov/codecov-action` v7: `files` with both paths, `disable_search: true`, `plugins: noop`, `use_oidc: true`. `disable_search` stops the search for report files; `plugins: noop` stops the CLI's report generators (xcode, gcov, coverage.py), which run on any OS, find nothing in .NET and only log warnings.
 - The upload signs in by OIDC: `build-test` gains `id-token: write`, and the workflow default stays `contents: read`. No upload token is stored. Pull requests from forks upload without a token, because the action names their branch `fork:branch`.
 - `fail_ci_if_error` is true on pushes to `main` and false on pull requests. A Codecov outage then does not block a pull request, but a missing report for `main` is noticed.
 - On pull requests the upload step also has `continue-on-error`: the action fetches its OIDC token in a step of its own that throws when no token is issued (possible on Dependabot pull requests), and `fail_ci_if_error` does not cover that step. Forks are not affected: the action skips OIDC for them and uploads tokenless.

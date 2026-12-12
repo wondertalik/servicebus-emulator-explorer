@@ -51,27 +51,27 @@ Task 4 does not depend on Task 3, and can be done before it.
 
 ### Phase 1: Collect
 
-- [ ] Task 1: Collect coverage locally as Cobertura, app assembly only
+- [x] Task 1: Collect coverage locally as Cobertura, app assembly only
 
 ### Phase 2: Report
 
-- [ ] Task 2: Upload both reports from `build-test` to Codecov by OIDC
+- [x] Task 2: Upload both reports from `build-test` to Codecov by OIDC
 
 ### Checkpoint A: First upload
 
-- [ ] Maintainer pushes the branch and opens the pull request
-- [ ] `build-test` uploads both reports; Codecov comments; `codecov/patch` and `codecov/project` appear
-- [ ] Every source file in the comment resolves to a repository file (otherwise do Task 3)
+- [x] Maintainer pushes the branch and opens the pull request (#28)
+- [x] `build-test` uploads both reports; `codecov/patch` and `codecov/project` appear and pass
+- [x] Every source file resolves to a repository file
 
 ### Phase 3: Finish
 
-- [ ] Task 3 (only if needed): path fixes in `codecov.yml`
+- [x] ~~Task 3: path fixes in `codecov.yml`~~ not needed
 - [x] Task 4: README badge and coverage command, `CLAUDE.md` command
 
 ### Checkpoint B: Complete
 
-- [ ] Every success criterion of the spec passes
-- [ ] Maintainer merges, and decides whether `codecov/patch` becomes a required check
+- [x] Every success criterion of the spec passes or is in place by configuration (see the task list)
+- [x] Maintainer merged #28; `codecov/patch` stays optional, see issue #30
 
 ## Risks and Mitigations
 

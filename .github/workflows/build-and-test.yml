@@ -133,6 +133,8 @@ jobs:
         with:
           files: TestResults/unit/coverage.cobertura.xml,TestResults/integration/coverage.cobertura.xml
           disable_search: true
+          # The CLI's report generators (xcode, gcov, coverage.py) find nothing in .NET; noop turns them off.
+          plugins: noop
           use_oidc: true
           fail_ci_if_error: ${{ github.event_name == 'push' }}
 
