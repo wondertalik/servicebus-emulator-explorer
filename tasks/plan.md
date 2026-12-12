@@ -544,6 +544,15 @@ Written for one session at a time. If split: 51 and 52 can run in parallel after
 - Found, not changed: `SendMessage_refuses_a_limit_before_the_broker_is_called` ("too-large") fails on a machine whose region formats numbers with a point (`307.236`), because `WriteGuard` formats the size with the current culture. CI is not affected. The new texts of this task use plain digits.
 - Found, not changed: the integration tests read `EXPLORER_MCP_TOKEN` from the shell, so with that variable set every MCP test gets 401. Run them with the variable unset.
 
+### Outcomes (tasks 51 and 52)
+
+- Task 51: the dialog uses native inputs, so the text is checked as it is typed and Confirm is disabled while it is invalid. `ConfirmDialog` got an optional `ConfirmDisabled`; `MessageGrid` an optional `CanCheck`. A refusal by the service does not reload the tabs, so the selection stays.
+- Task 52, R35 retired: `scripts/check-mcp-endpoint.sh on` passes against the explorer run from source with six tools; the read-only list stays at two.
+- Task 52: the tool's integration tests share the queue `dead-letter-action` with the service's tests (the 50-entity limit) and use `mcp-write-topic` for the subscription case, which they empty before and after.
+- Task 52: `resend_dead_letter` is unchanged, including the hint of its missing-selector error; the new tool's hint says `peek_messages shows them.`
+- Checked against the local stack through `/mcp`: with two messages on `orders`, dead-lettering the second was refused with "1 message is in front", the first was dead-lettered, `resend_dead_letter` brought it back, and both sub-queues were purged afterwards. The queue page renders the "Dead-letter selected (0)" button.
+- Still open for the maintainer: clicking through the dialog in a browser (checkpoint P).
+
 ## Outside this plan
 
 - Dead-lettering a message from the middle of a queue. It needs other messages to be received and put back, which raises their delivery counts and can make the broker dead-letter them. It can be added later without a breaking change: the same tool and button would then accept what they refuse now.

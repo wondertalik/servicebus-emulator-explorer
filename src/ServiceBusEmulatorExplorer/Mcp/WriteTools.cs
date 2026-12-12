@@ -122,7 +122,7 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
         CancellationToken cancellationToken = default)
     {
         EntityAddress entity = ToolArguments.Entity(queue, topic, subscription);
-        DeadLetterSelector selector = ToolArguments.Selector(messageId, sequenceNumber, bodyField, bodyValue);
+        MessageSelector selector = ToolArguments.Selector(messageId, sequenceNumber, bodyField, bodyValue);
         MessageIdMode mode = newMessageId switch
         {
             null => MessageIdMode.Automatic,
@@ -161,6 +161,110 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
             selection.NewMessageIds,
             note,
             [.. result.Outcomes.Select(outcome => ResendToolOutcome.From(outcome, selection.MessageIds))]);
+    }
+
+    [McpServerTool(Name = "dead_letter_message", Title = "Dead-letter messages at the front of a queue",
+        ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description(
+        "Moves active messages of a queue or subscription on the local Service Bus emulator to its dead-letter " +
+        "queue, with a reason and description, for testing dead-letter handling. Select with exactly one of: " +
+        "messageId, sequenceNumber, or bodyField with bodyValue (a dot-separated path into a JSON body, such as " +
+        "order.id, compared as text). Only the messages at the front of the queue can be dead-lettered: the " +
+        "selected messages must be its first active ones, because the broker hands out messages in order. " +
+        "Otherwise the call is an error that says how many messages are in front, and nothing is changed; " +
+        "scheduled and deferred messages do not count and cannot be selected. When several messages match, " +
+        "nothing is changed unless allMatches is true; the result lists the matching sequence numbers. No match " +
+        "returns notFound with the number of messages examined. An outcome with status notFound means the " +
+        "message was gone before it was received; notProcessed means it was not changed (the outcome's error " +
+        "says why) and the call can be repeated. released lists messages that were received without being " +
+        "selected, because the queue changed during the call, and put back at once; that raises their delivery " +
+        "count by one. forwardedTo names the entity the dead letters go to when this entity forwards them. From " +
+        "a subscription only that subscription's copy is dead-lettered. resend_dead_letter brings a message " +
+        "back; from a subscription that copy goes to the topic. Refused on session-enabled entities. This server " +
+        "works on the local emulator only.")]
+    public async Task<DeadLetterToolResult> DeadLetterMessageAsync(
+        [Description("Queue name. Give this, or topic and subscription.")]
+        string? queue = null,
+        [Description("Topic name, together with subscription.")]
+        string? topic = null,
+        [Description("Subscription name, together with topic.")]
+        string? subscription = null,
+        [Description("Select the message with this message ID.")]
+        string? messageId = null,
+        [Description("Select the message with this sequence number.")]
+        long? sequenceNumber = null,
+        [Description("Dot-separated path into the JSON body, such as order.id; give bodyValue too.")]
+        string? bodyField = null,
+        [Description("The value bodyField must have, compared as text (numbers and booleans as written in JSON). " +
+                     "The text null matches a JSON null as well as the string \"null\".")]
+        string? bodyValue = null,
+        [Description("Dead-letter every match when several messages match. Default false.")]
+        bool allMatches = false,
+        [Description("The dead-letter reason, at most 4096 characters. Default DeadLetteredByExplorer.")]
+        string? reason = null,
+        [Description("The dead-letter description, at most 4096 characters. Default: none.")]
+        string? description = null,
+        CancellationToken cancellationToken = default)
+    {
+        EntityAddress entity = ToolArguments.Entity(queue, topic, subscription);
+        MessageSelector selector =
+            ToolArguments.Selector(messageId, sequenceNumber, bodyField, bodyValue, deadLetters: false);
+        (string reasonText, string? descriptionText) = ToolArguments.DeadLetterText(reason, description);
+
+        DeadLetterSelection selection = await messages.DeadLetterAsync(entity, selector, allMatches, reasonText,
+            descriptionText, cancellationToken);
+        DeadLetterResult result = selection.Result;
+        List<string> notes = [];
+        if (selection.Matches.Count == 0)
+        {
+            notes.Add($"No message matches; {selection.Scanned} were examined. Nothing was changed.");
+        }
+        else if (selection.Matches.Count > 1 && !allMatches)
+        {
+            notes.Add($"{selection.Matches.Count} messages match; nothing was changed. Call again with allMatches " +
+                      "true to dead-letter all of them, or select one by sequenceNumber. They must be at the front " +
+                      "of the queue.");
+        }
+        else if (result.Cancelled)
+        {
+            notes.Add("The call was stopped; the messages with status notProcessed were not changed.");
+        }
+        else if (result.Error is { } error)
+        {
+            notes.Add($"Dead-lettering stopped on an error ({error}). The outcomes say what was done; call again " +
+                      "for the messages with status notProcessed.");
+        }
+        else if (result.Outcomes.Count(outcome => outcome.Status == DeadLetterStatus.NotProcessed) is > 0 and var left)
+        {
+            notes.Add($"{left} selected {(left == 1 ? "message was" : "messages were")} not processed (status " +
+                      "notProcessed); each outcome's error says why. Call again.");
+        }
+
+        if (result.Released.Count > 0)
+        {
+            notes.Add("The queue changed during the call: the messages in released were received without being " +
+                      "selected and put back at once, which raises their delivery count by one.");
+        }
+
+        if (result is { ForwardedTo: { } target, DeadLettered: > 0 })
+        {
+            notes.Add($"This entity forwards its dead-lettered messages to {target}; peek that entity to see them.");
+        }
+
+        // Neither the selector's value nor the reason or description is logged.
+        logger.LogInformation(
+            "Tool dead_letter_message: by {Selector} on {Entity}, {Matches} matched, {DeadLettered} dead-lettered, {Released} released",
+            selector.Kind, entity, selection.Matches.Count, result.DeadLettered, result.Released.Count);
+        return new DeadLetterToolResult(
+            ToolArguments.Describe(entity),
+            result.DeadLettered,
+            selection.Matches.Count == 0,
+            selection.Scanned,
+            selection.Matches,
+            result.ForwardedTo,
+            result.Released,
+            notes.Count == 0 ? null : string.Join(" ", notes),
+            [.. result.Outcomes.Select(outcome => DeadLetterToolOutcome.From(outcome, selection.MessageIds))]);
     }
 
     [McpServerTool(Name = "purge", Title = "Purge a queue, subscription or dead-letter queue", ReadOnly = false,

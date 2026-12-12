@@ -706,7 +706,7 @@ Plan: [`plan.md`](plan.md), "Implementation Plan: Phase 10". Issue #21.
   - Depends: 50. Size: M.
   - Commit: `feat: dead-letter action on the messages tab`
 
-- [ ] **Task 52: MCP tool `dead_letter_message`**
+- [x] **Task 52: MCP tool `dead_letter_message`**
   - Acceptance:
     - `DeadLetterSelector` renamed to `MessageSelector`; `resend_dead_letter` behaves and answers exactly as before.
     - A selector overload of `DeadLetterAsync` finds matches by peeking the active sub-queue: no match gives `notFound` and `scanned`; several without `allMatches` change nothing and list the matches; matches that are not at the front are an error result with the service's text.

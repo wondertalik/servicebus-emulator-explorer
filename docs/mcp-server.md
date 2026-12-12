@@ -165,7 +165,7 @@ The server reports the explorer's release version as its version. A build from s
 
 ## Tools
 
-Every tool takes the entity as `queue`, or as `topic` together with `subscription` (`send_message` takes `queue` or `topic`). Parameter and result field names are camelCase. Every tool returns its result both as structured content, described by an output schema, and as the same JSON in a text block. Every result field listed below is always present: a field without a value is `null`, never left out, as the output schema requires. All five are closed world: they touch only the local emulator.
+Every tool takes the entity as `queue`, or as `topic` together with `subscription` (`send_message` takes `queue` or `topic`). Parameter and result field names are camelCase. Every tool returns its result both as structured content, described by an output schema, and as the same JSON in a text block. Every result field listed below is always present: a field without a value is `null`, never left out, as the output schema requires. All six are closed world: they touch only the local emulator.
 
 ### `list_entities` (read-only)
 
@@ -253,6 +253,39 @@ Result: `entity`, `target` (where the copies went), `resent` (the number of copi
 
 Example: `{"queue":"orders","bodyField":"order.id","bodyValue":"ORD-10421"}`.
 
+### `dead_letter_message` (changes data, not idempotent)
+
+Moves active messages of a queue or subscription to its dead-letter queue, with a reason and description you choose. It is meant for testing dead-letter handling and the re-send without a hand-written client. From a subscription only that subscription's copy is dead-lettered. Refused on session-enabled entities.
+
+**Only the messages at the front of the queue can be dead-lettered.** The broker hands out messages in order and cannot receive one chosen message, so the selected messages must be the entity's first active ones. Scheduled and deferred messages do not count as being in front, and cannot be selected. When other messages are in front, the call is an error that says how many, and nothing is changed: select them too (`allMatches`), or receive or purge them first.
+
+| Parameter | Type | Default | Meaning |
+|---|---|---|---|
+| `queue`, or `topic` and `subscription` | string | | The entity whose active messages are read |
+| `messageId` | string | | Selector: the message with this message ID |
+| `sequenceNumber` | integer | | Selector: the message with this sequence number |
+| `bodyField` and `bodyValue` | string | | Selector: a dot-separated path into a JSON body and the value it must have, as for `resend_dead_letter` |
+| `allMatches` | boolean | `false` | Dead-letter every match when several match |
+| `reason` | string | `DeadLetteredByExplorer` | The dead-letter reason, at most 4096 characters |
+| `description` | string | none | The dead-letter description, at most 4096 characters |
+
+Give exactly one selector. Matches are found by peeking the active messages, which locks nothing. When nothing matches, the result has `notFound` true and `scanned`, the number of messages examined. When several match and `allMatches` is false, nothing is changed and `matches` lists their sequence numbers. Exactly as many messages are received as were selected, never more.
+
+Result: `entity`, `deadLettered` (the number moved), `notFound`, `scanned`, `matches`, `forwardedTo` (the entity the dead letters go to when this entity forwards them, otherwise `null`; they are then not in this entity's dead-letter queue), `released` (sequence numbers of messages that were received without being selected and put back at once; normally empty), `note` (how to go on, when there is something to say) and `outcomes[]`, each with `sequenceNumber`, `status`, `messageId` and `error`.
+
+| Status | Meaning |
+|---|---|
+| `deadLettered` | The message is in the dead-letter queue with the reason and description |
+| `notFound` | The message was gone before it was received, for example because your running app consumed it |
+| `failed` | The broker refused to dead-letter it; it stays active, and `error` names the cause |
+| `notProcessed` | The message was not changed: the call was stopped or stopped on an error before it, or it was not received although it is still in the queue; `error` says which. Call again |
+
+`released` is not empty only when the queue changed between the check and the receive, so that the broker handed out a message that was not selected. That message goes back at once; on Azure Service Bus this raises its delivery count by one.
+
+The reason and the description are shown by `peek_messages` with `subQueue` `dead-letter` (`deadLetterReason`, `deadLetterErrorDescription`). `resend_dead_letter` brings the message back.
+
+Example: `{"queue":"orders","messageId":"order-10421","reason":"ValidationFailed","description":"price is missing"}`.
+
 ### `purge` (destructive, idempotent)
 
 Removes every message that can be received from one sub-queue of a queue or subscription. The other sub-queue is not touched; scheduled and deferred messages stay. Refused on session-enabled entities.
@@ -271,14 +304,14 @@ Example: `{"queue":"orders","subQueue":"dead-letter"}`.
 | What happened | What the agent gets |
 |---|---|
 | A wrong or missing argument | A tool result with `isError` true, naming the argument and what it must be |
-| A refusal (limits, session-enabled entity, keeping the ID on a topic with duplicate detection) | `isError` true with the cause and, where there is one, the fix |
+| A refusal (limits, session-enabled entity, keeping the ID on a topic with duplicate detection, messages that are not at the front of the queue) | `isError` true with the cause and, where there is one, the fix |
 | An entity that does not exist | `isError` true: "That queue, topic or subscription does not exist on the emulator. list_entities shows the names." |
 | The emulator does not answer | `isError` true, naming the host and ports and the settings to check |
 | Anything unexpected | `isError` true with the SDK's generic message; the detail goes to the explorer's log |
 | A tool that does not exist, including a write tool in read-only mode | Protocol error -32602 "Unknown tool" |
 | Endpoint off / wrong method / foreign host or origin / missing token | HTTP 404 / 405 / 403 / 401 |
 
-A call the client gives up on (it disconnects) stops the tool: `purge` stops between messages, and `resend_dead_letter` finishes the message it had started and leaves the rest dead-lettered.
+A call the client gives up on (it disconnects) stops the tool: `purge` stops between messages, `resend_dead_letter` finishes the message it had started and leaves the rest dead-lettered, and `dead_letter_message` finishes the messages it has already received.
 
 ## Limits
 

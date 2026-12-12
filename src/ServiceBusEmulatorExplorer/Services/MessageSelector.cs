@@ -4,14 +4,14 @@ using Azure.Messaging.ServiceBus;
 namespace ServiceBusEmulatorExplorer.Services;
 
 /// <summary>
-/// Which dead letters a re-send picks: by message ID, by sequence number, or by a field of a JSON body compared as a
+/// Which messages a re-send or a dead-letter action picks: by message ID, by sequence number, or by a field of a JSON body compared as a
 /// string. Selector values are matched only; they are never logged or put into a message.
 /// </summary>
-public sealed class DeadLetterSelector
+public sealed class MessageSelector
 {
     private readonly Func<ServiceBusReceivedMessage, bool> _matches;
 
-    private DeadLetterSelector(string kind, Func<ServiceBusReceivedMessage, bool> matches)
+    private MessageSelector(string kind, Func<ServiceBusReceivedMessage, bool> matches)
     {
         Kind = kind;
         _matches = matches;
@@ -22,22 +22,22 @@ public sealed class DeadLetterSelector
     /// </summary>
     public string Kind { get; }
 
-    public static DeadLetterSelector ByMessageId(string messageId)
+    public static MessageSelector ByMessageId(string messageId)
     {
-        return new DeadLetterSelector("message ID", message => message.MessageId == messageId);
+        return new MessageSelector("message ID", message => message.MessageId == messageId);
     }
 
-    public static DeadLetterSelector BySequenceNumber(long sequenceNumber)
+    public static MessageSelector BySequenceNumber(long sequenceNumber)
     {
-        return new DeadLetterSelector("sequence number", message => message.SequenceNumber == sequenceNumber);
+        return new MessageSelector("sequence number", message => message.SequenceNumber == sequenceNumber);
     }
 
     /// <param name="path">Dot-separated property names; a number selects an array element.</param>
     /// <param name="value">Compared with the field's text: a string as it is, a number or boolean as JSON.</param>
-    public static DeadLetterSelector ByBodyField(string path, string value)
+    public static MessageSelector ByBodyField(string path, string value)
     {
         string[] segments = path.Split('.');
-        return new DeadLetterSelector("body field", message => BodyFieldEquals(message.Body, segments, value));
+        return new MessageSelector("body field", message => BodyFieldEquals(message.Body, segments, value));
     }
 
     public bool Matches(ServiceBusReceivedMessage message)

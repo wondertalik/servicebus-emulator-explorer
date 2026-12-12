@@ -142,11 +142,12 @@ public static class ToolArguments
     }
 
     /// <summary>
-    /// Exactly one dead-letter selector: <c>messageId</c>, <c>sequenceNumber</c>, or <c>bodyField</c> with
-    /// <c>bodyValue</c>. Messages name the arguments, never their values.
+    /// Exactly one message selector: <c>messageId</c>, <c>sequenceNumber</c>, or <c>bodyField</c> with
+    /// <c>bodyValue</c>. Messages name the arguments, never their values. The hint says where to look: among the
+    /// dead letters, or among the active messages.
     /// </summary>
-    public static DeadLetterSelector Selector(string? messageId, long? sequenceNumber, string? bodyField,
-        string? bodyValue)
+    public static MessageSelector Selector(string? messageId, long? sequenceNumber, string? bodyField,
+        string? bodyValue, bool deadLetters = true)
     {
         if (bodyField is not null && bodyValue is null)
         {
@@ -163,7 +164,8 @@ public static class ToolArguments
         if (given != 1)
         {
             throw new ToolArgumentException(nameof(messageId), given == 0
-                ? "Give one selector: messageId, sequenceNumber, or bodyField with bodyValue. peek_messages with subQueue dead-letter shows them."
+                ? "Give one selector: messageId, sequenceNumber, or bodyField with bodyValue. " +
+                  (deadLetters ? "peek_messages with subQueue dead-letter shows them." : "peek_messages shows them.")
                 : "Give only one selector: messageId, sequenceNumber, or bodyField with bodyValue.");
         }
 
@@ -171,20 +173,48 @@ public static class ToolArguments
         {
             return string.IsNullOrEmpty(messageId)
                 ? throw new ToolArgumentException(nameof(messageId), "messageId must not be empty.")
-                : DeadLetterSelector.ByMessageId(messageId);
+                : MessageSelector.ByMessageId(messageId);
         }
 
         if (sequenceNumber is { } sequence)
         {
             return sequence < 0
                 ? throw new ToolArgumentException(nameof(sequenceNumber), "sequenceNumber must not be negative.")
-                : DeadLetterSelector.BySequenceNumber(sequence);
+                : MessageSelector.BySequenceNumber(sequence);
         }
 
         return bodyField!.Split('.').Any(string.IsNullOrWhiteSpace)
             ? throw new ToolArgumentException(nameof(bodyField),
                 "bodyField must be a dot-separated path of property names, such as order.id.")
-            : DeadLetterSelector.ByBodyField(bodyField, bodyValue!);
+            : MessageSelector.ByBodyField(bodyField, bodyValue!);
+    }
+
+    /// <summary>
+    /// The dead-letter reason and description: the default reason when none is given, no description when it is
+    /// empty. Messages name the argument and the limit, never the value.
+    /// </summary>
+    public static (string Reason, string? Description) DeadLetterText(string? reason, string? description)
+    {
+        if (reason is not null && string.IsNullOrWhiteSpace(reason))
+        {
+            throw new ToolArgumentException(nameof(reason),
+                $"reason must not be empty; leave it out for the default {WriteGuard.DefaultDeadLetterReason}.");
+        }
+
+        if (reason is { Length: > WriteGuard.MaxDeadLetterTextLength })
+        {
+            throw new ToolArgumentException(nameof(reason),
+                $"reason is {reason.Length} characters; at most {WriteGuard.MaxDeadLetterTextLength} are allowed.");
+        }
+
+        if (description is { Length: > WriteGuard.MaxDeadLetterTextLength })
+        {
+            throw new ToolArgumentException(nameof(description),
+                $"description is {description.Length} characters; at most {WriteGuard.MaxDeadLetterTextLength} are allowed.");
+        }
+
+        return (reason ?? WriteGuard.DefaultDeadLetterReason,
+            string.IsNullOrWhiteSpace(description) ? null : description);
     }
 
     /// <summary>

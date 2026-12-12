@@ -51,10 +51,10 @@ case "$mode" in
 
         check "tools/list with the token" 200 "$(post "$list" --header "$auth")"
         tools=0
-        for tool in list_entities peek_messages send_message resend_dead_letter purge; do
+        for tool in list_entities peek_messages send_message resend_dead_letter dead_letter_message purge; do
             grep -q "\"name\":\"$tool\"" "$response" && tools=$((tools + 1))
         done
-        check "tools/list lists the five tools" 5 "$tools"
+        check "tools/list lists the six tools" 6 "$tools"
 
         # Without counts every entity's counts field is null; the output schema requires it to be present.
         check "list_entities call with the token" 200 "$(post "$call" --header "$auth")"

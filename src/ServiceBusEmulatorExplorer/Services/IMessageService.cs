@@ -69,7 +69,7 @@ public interface IMessageService
     /// </summary>
     Task<ResendSelection> ResendDeadLettersAsync(
         EntityAddress entity,
-        DeadLetterSelector selector,
+        MessageSelector selector,
         bool allMatches,
         MessageIdMode mode,
         CancellationToken cancellationToken);
@@ -82,6 +82,19 @@ public interface IMessageService
     Task<DeadLetterResult> DeadLetterAsync(
         EntityAddress entity,
         IReadOnlyCollection<long> sequenceNumbers,
+        string reason,
+        string? description,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Dead-letters the active messages a selector matches, found by peeking, under the same front-of-queue rule.
+    /// Nothing is changed when none match, or when several match and <paramref name="allMatches"/> is false; the
+    /// result then lists the matches.
+    /// </summary>
+    Task<DeadLetterSelection> DeadLetterAsync(
+        EntityAddress entity,
+        MessageSelector selector,
+        bool allMatches,
         string reason,
         string? description,
         CancellationToken cancellationToken);

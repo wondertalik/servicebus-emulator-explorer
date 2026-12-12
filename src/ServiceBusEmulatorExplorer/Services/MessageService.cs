@@ -266,7 +266,7 @@ public sealed class MessageService(
 
     public async Task<ResendSelection> ResendDeadLettersAsync(
         EntityAddress entity,
-        DeadLetterSelector selector,
+        MessageSelector selector,
         bool allMatches,
         MessageIdMode mode,
         CancellationToken cancellationToken)
@@ -815,6 +815,37 @@ public sealed class MessageService(
             released.Count,
             cancelled ? "; cancelled before the rest" : error is not null ? "; stopped on an error" : "");
         return result;
+    }
+
+    public async Task<DeadLetterSelection> DeadLetterAsync(
+        EntityAddress entity,
+        MessageSelector selector,
+        bool allMatches,
+        string reason,
+        string? description,
+        CancellationToken cancellationToken)
+    {
+        await guard.EnsureCanDeadLetterAsync(entity, reason, description, cancellationToken);
+
+        // Matches are found by peeking, which locks nothing.
+        List<ServiceBusReceivedMessage> active =
+            await PeekRawAsync(entity, SubQueueKind.Main, null, int.MaxValue, cancellationToken);
+        List<ServiceBusReceivedMessage> matches = [.. active.Where(selector.Matches)];
+        IReadOnlyDictionary<long, string> messageIds =
+            matches.ToDictionary(message => message.SequenceNumber, message => message.MessageId);
+        long[] sequenceNumbers = [.. matches.Select(message => message.SequenceNumber)];
+        if (matches.Count == 0 || (matches.Count > 1 && !allMatches))
+        {
+            logger.LogInformation(
+                "Dead-letter by {Selector} on {Entity}: {Matches} of {Scanned} messages match; nothing changed",
+                selector.Kind, entity, matches.Count, active.Count);
+            return new DeadLetterSelection(new DeadLetterResult([], [], null), active.Count, sequenceNumbers,
+                messageIds);
+        }
+
+        DeadLetterResult result =
+            await DeadLetterAsync(entity, sequenceNumbers, reason, description, cancellationToken);
+        return new DeadLetterSelection(result, active.Count, sequenceNumbers, messageIds);
     }
 
     /// <summary>

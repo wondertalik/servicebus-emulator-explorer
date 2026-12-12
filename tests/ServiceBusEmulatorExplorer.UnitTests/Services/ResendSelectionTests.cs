@@ -39,7 +39,7 @@ public sealed class ResendSelectionTests
     public async Task Resend_by_selector_with_no_match_scans_and_receives_nothing()
     {
         ResendSelection selection = await Service().ResendDeadLettersAsync(Orders,
-            DeadLetterSelector.ByMessageId("none"), false, MessageIdMode.Automatic,
+            MessageSelector.ByMessageId("none"), false, MessageIdMode.Automatic,
             _testContextAccessor.Current.CancellationToken);
 
         (selection.Scanned, selection.Matches.Count, selection.Result.Outcomes.Count).ShouldBe((3, 0, 0));
@@ -50,7 +50,7 @@ public sealed class ResendSelectionTests
     public async Task Resend_by_selector_with_several_matches_and_no_allMatches_lists_them_and_receives_nothing()
     {
         ResendSelection selection = await Service().ResendDeadLettersAsync(Orders,
-            DeadLetterSelector.ByBodyField("k", "y"), false, MessageIdMode.Automatic,
+            MessageSelector.ByBodyField("k", "y"), false, MessageIdMode.Automatic,
             _testContextAccessor.Current.CancellationToken);
 
         selection.Matches.ShouldBe([4L, 5L]);
@@ -67,7 +67,7 @@ public sealed class ResendSelectionTests
             .Returns(true);
 
         WriteRefusedException refused = await Should.ThrowAsync<WriteRefusedException>(() =>
-            Service().ResendDeadLettersAsync(subscription, DeadLetterSelector.ByMessageId("a"), false,
+            Service().ResendDeadLettersAsync(subscription, MessageSelector.ByMessageId("a"), false,
                 MessageIdMode.Keep, _testContextAccessor.Current.CancellationToken));
 
         refused.Reason.ShouldBe(WriteRefusal.KeptIdNotVerifiable);
@@ -84,7 +84,7 @@ public sealed class ResendSelectionTests
         _client.CreateReceiver("events", "all", Arg.Any<ServiceBusReceiverOptions>()).Returns(receiver);
 
         ResendSelection selection = await Service().ResendDeadLettersAsync(subscription,
-            DeadLetterSelector.ByMessageId("a"), false, MessageIdMode.Keep,
+            MessageSelector.ByMessageId("a"), false, MessageIdMode.Keep,
             _testContextAccessor.Current.CancellationToken);
 
         selection.NewMessageIds.ShouldBeFalse();
@@ -95,7 +95,7 @@ public sealed class ResendSelectionTests
     public async Task Resend_with_new_ids_never_reads_duplicate_detection()
     {
         ResendSelection selection = await Service().ResendDeadLettersAsync(Orders,
-            DeadLetterSelector.ByMessageId("none"),
+            MessageSelector.ByMessageId("none"),
             false, MessageIdMode.New, _testContextAccessor.Current.CancellationToken);
 
         selection.NewMessageIds.ShouldBeTrue();

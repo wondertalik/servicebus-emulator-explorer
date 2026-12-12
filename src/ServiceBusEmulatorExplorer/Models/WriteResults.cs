@@ -142,3 +142,13 @@ public sealed record DeadLetterResult(
 {
     public int DeadLettered => Outcomes.Count(outcome => outcome.Status == DeadLetterStatus.DeadLettered);
 }
+
+/// <summary>
+/// A dead-letter action by selector: its result, the number of messages examined and the matches. Nothing is
+/// changed when nothing matches, or when several match and not all were asked for.
+/// </summary>
+public sealed record DeadLetterSelection(
+    DeadLetterResult Result,
+    int Scanned,
+    IReadOnlyList<long> Matches,
+    IReadOnlyDictionary<long, string> MessageIds);
