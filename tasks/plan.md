@@ -466,3 +466,87 @@ Written for one session at a time. If split:
 ## Open questions
 
 None. The two questions the spec left for the plan are risks R23 and R26, each with a fallback.
+
+---
+
+# Implementation Plan: Phase 10, dead-letter action
+
+Requirements: issue #21 until task 49 writes them into [`spec.md`](spec.md) as "Phase 10: Dead-letter action". Tasks: [`todo.md`](todo.md), section "Phase 10".
+
+## Overview
+
+Let a developer, and an agent through MCP, move the messages at the front of a queue or subscription to its dead-letter queue with a reason and description they choose. The action works only when the selected messages are the first receivable ones; otherwise it refuses and says how many messages are in front. That covers the test case it is for (send a message, dead-letter it) and never has to put other messages back. The work is 5 tasks (49 to 53): the spec section, the service with its integration tests, the UI action, the MCP tool with its guide, then README and project page. No package, setting, base image or workflow change; the only script change is the tool count in `scripts/check-mcp-endpoint.sh`. The re-send code is not touched.
+
+## Architecture decisions
+
+- **Front of the queue only.** `IMessageService.DeadLetterAsync(entity, sequenceNumbers, reason, description, ct)` first peeks the active sub-queue and checks that the selected messages are exactly its first receivable ones (scheduled and deferred messages are skipped: they cannot be received). If not, it refuses with `WriteRefusal.NotAtFront` before anything is received, and the text says how many receivable messages are in front. A selected scheduled or deferred message is refused with `WriteRefusal.NotReceivable`. No message content in that text.
+- **Receive exactly as many as selected.** The pass receives N messages for N selected and dead-letters each with `DeadLetterMessageAsync`. It is its own small method: it uses the existing private helpers (`PeekRawAsync`, `ReceiverLease`, `AbandonQuietlyAsync`) and leaves `ResendPassAsync` as it is.
+- **The queue can change between the peek and the receive.** A consumer of the developer's app may take a selected message (reported as not found), or the receive may return a message that was not selected. Such a message is put back at once and listed in the result as released, with the note that this raises its delivery count by one. This is the only side effect left, and only in that race.
+- **Outcomes per selected message:** dead-lettered, not found, failed (with the reason), not processed (cancelled or stopped on an error). Cancellation is honoured before a batch is received; a received batch is finished, so no message is left locked.
+- **Forwarded dead letters.** When the entity forwards its dead-lettered messages, the result says where they went, because they will not show on its Dead-letter tab.
+- **Reason and description are validated in `WriteGuard`.** Reason required, description optional, both with a length cap set in the spec; `WriteRefusal.InvalidDeadLetterReason`. Default reason `DeadLetteredByExplorer`, one constant for the UI and the tool.
+- **Reason and description are content.** They never reach a log line or an exception message; the Trace-level log tests cover them.
+- **Selectors are shared.** `DeadLetterSelector` becomes `MessageSelector` (internal name only; nothing the MCP server exposes is renamed). The tool finds matches by peeking the active sub-queue, then calls the same service method, so the front rule is enforced in one place.
+- **UI reuses what exists.** `MessageGrid` already has the checkbox column and `ConfirmDialog` already takes child content. New: rows that cannot be received (scheduled, deferred) are not checkable, and the dialog shows the Reason and Description fields.
+- **The tool follows the write-tool rules.** `dead_letter_message` in `WriteTools.cs`, all four hints (changes state, not destructive, not idempotent, closed world), removed in read-only mode like the others, a result record with every field always present. The read tools' descriptions and the guard's refusal texts name the new action.
+
+## Dependency graph
+
+```
+Spec section "Phase 10"; plan and tasks committed with it                                  [49]
+             ── Checkpoint O: maintainer approves the spec and the two ask-first items ──
+    └── Service: DeadLetterAsync (front rule, pass, guard) + integration tests           [50]
+            ├── UI: select on the Messages tab, Dead-letter dialog, outcomes             [51]
+            └── MCP tool dead_letter_message + selector + guide + container check        [52]
+             ── Checkpoint P: both paths work against the local stack ──
+README, project page, spec structure lines                                                [53]
+             ── Checkpoint Q: merge ──
+```
+
+Tasks 51 and 52 depend only on 50. Both read `IMessageService.cs`; 52 adds the selector overload to it.
+
+## Phases
+
+### Phase 10a: Spec (task 49)
+Nothing is built before checkpoint O.
+
+### Phase 10b: Service, UI and tool (tasks 50–52)
+The service with its integration tests first, then the two front ends on top of it.
+
+### Phase 10c: Documentation (task 53)
+README and the project page change together. The MCP guide changes in task 52, with the tool.
+
+## Parallelization
+
+Written for one session at a time. If split: 51 and 52 can run in parallel after 50.
+
+## Risks and mitigations
+
+| # | Risk | Impact | Mitigation | Retired in |
+|---|---|---|---|---|
+| R31 | The emulator's receive order differs from its peek order, so the front check passes but other messages are received | Medium | Integration test: five messages, the first two selected, the other three keep delivery count 0. If the order differs, the unselected message is released and reported (the race path), and the finding goes to the maintainer before task 51 | 50 |
+| R32 | A long reason or description is refused or cut by the emulator without a clear error | Low | Integration test round-trips 4096 characters for each (the SDK's limit, set in the spec); if the emulator refuses or cuts them, the finding goes to the maintainer before the cap is lowered | 50 |
+| R33 | The developer's own consumer takes a selected message between the peek and the receive | Low | Reported as not found; test completes a selected message from a second receiver first | 50 |
+| R34 | An empty receive while the selected messages are still there (the emulator lags after heavy work) | Low | Retry while a peek still finds a selected message, up to `StallLimit`, like purge and re-send | 50 |
+| R35 | A sixth tool breaks the container check or the read-only test | Low | `check-mcp-endpoint.sh` expects six in task 52, run locally; the read-only count stays two | 52 |
+| R36 | The refusal "not at the front" reads as a bug in the UI | Low | The text names the number of messages in front and what to do (select them too, or receive or purge them); the dialog says the rule before confirming | 51 |
+
+## Outcomes
+
+(Recorded per task as the work is done.)
+
+## Outside this plan
+
+- Dead-lettering a message from the middle of a queue. It needs other messages to be received and put back, which raises their delivery counts and can make the broker dead-letter them. It can be added later without a breaking change: the same tool and button would then accept what they refuse now.
+- Dead-lettering scheduled or deferred messages, and session-aware receive: out of scope in the spec.
+- Closing issue #21 and releasing: the maintainer's.
+
+## Order and commits
+
+- Branch `feat/is-21-dead-letter-selected-messages`, made by the maintainer. One commit per task after review.
+- The edits already in `tasks/spec.md`, `tasks/plan.md` and `tasks/todo.md` (uncommitted on `main`) move to that branch and are committed in task 49.
+- One pull request for the phase.
+
+## Open questions
+
+None.
