@@ -311,6 +311,11 @@ footer ul {
     grid-template-columns: 1fr 1fr;
   }
 
+  /* An odd number of pictures: the last one takes the whole row, so no cell stays empty. */
+  .shots figure:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
   h1 {
     font-size: 2rem;
   }
