@@ -72,7 +72,7 @@ public sealed class McpPurgeTests(EmulatorFixture fixture, ITestContextAccessor 
             CancellationToken);
 
         McpTestClient.ErrorText(result).ShouldBe(
-            "mcp-peek-sessions requires sessions; purge, re-send and dead-letter need a session-aware receive, which the explorer does not do.");
+            "mcp-peek-sessions requires sessions; purge, re-send, dead-letter and receive need a session-aware receive, which the explorer does not do.");
     }
 
     [Fact]

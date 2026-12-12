@@ -873,9 +873,11 @@ public sealed partial class MessageService(
         }
     }
 
-    private ServiceBusReceiver CreateReceiver(EntityAddress entity, SubQueue subQueue)
+    private ServiceBusReceiver CreateReceiver(EntityAddress entity, SubQueue subQueue,
+        ServiceBusReceiveMode mode = ServiceBusReceiveMode.PeekLock)
     {
-        ServiceBusReceiverOptions options = new() { SubQueue = subQueue };
+        // No prefetch: the broker must not lock or remove messages nobody asked for.
+        ServiceBusReceiverOptions options = new() { SubQueue = subQueue, ReceiveMode = mode, PrefetchCount = 0 };
         return entity.Subscription is { } subscription
             ? client.CreateReceiver(entity.QueueOrTopic, subscription, options)
             : client.CreateReceiver(entity.QueueOrTopic, options);

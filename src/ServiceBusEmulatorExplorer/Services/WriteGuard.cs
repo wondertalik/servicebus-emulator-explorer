@@ -41,7 +41,9 @@ public enum WriteRefusal
 
     NotReceivable,
 
-    InvalidDeadLetterReason
+    InvalidDeadLetterReason,
+
+    InvalidReceiveOptions
 }
 
 /// <summary>
@@ -77,6 +79,15 @@ public sealed class WriteGuard(IOptions<ExplorerOptions> explorer, IEntityServic
     /// </summary>
     public const int MaxDeadLetterTextLength = 4096;
 
+    /// <summary>
+    /// Most messages one receive asks for, and most locked messages one page holds.
+    /// </summary>
+    public const int MaxReceiveCount = 100;
+
+    public static readonly TimeSpan MinReceiveWait = TimeSpan.FromSeconds(1);
+
+    public static readonly TimeSpan MaxReceiveWait = TimeSpan.FromSeconds(60);
+
     public bool ReadOnly => explorer.Value.ReadOnly;
 
     public void EnsureWritable()
@@ -85,12 +96,12 @@ public sealed class WriteGuard(IOptions<ExplorerOptions> explorer, IEntityServic
         {
             throw new WriteRefusedException(
                 WriteRefusal.ReadOnly,
-                "The explorer runs in read-only mode (EXPLORER_READONLY=true); sending, re-sending, dead-lettering and purging are off.");
+                "The explorer runs in read-only mode (EXPLORER_READONLY=true); sending, re-sending, dead-lettering, purging and receiving are off.");
         }
     }
 
     /// <summary>
-    /// Purge, re-send and dead-letter receive messages, which a session-enabled entity only allows inside a session.
+    /// Purge, re-send, dead-letter and Receive mode receive messages, which a session-enabled entity only allows inside a session.
     /// </summary>
     public async Task EnsureCanReceiveAsync(EntityAddress entity, CancellationToken cancellationToken)
     {
@@ -101,11 +112,56 @@ public sealed class WriteGuard(IOptions<ExplorerOptions> explorer, IEntityServic
         }
     }
 
+    /// <summary>
+    /// Read-only mode and the options first, so that neither needs a call to the emulator; then the session rule.
+    /// </summary>
+    public async Task EnsureCanReceiveAsync(EntityAddress entity, ReceiveOptions options,
+        CancellationToken cancellationToken)
+    {
+        EnsureWritable();
+        ValidateReceiveOptions(options);
+        await EnsureCanReceiveAsync(entity, cancellationToken);
+    }
+
+    /// <summary>
+    /// What is wrong with the number and the wait of a receive, as a sentence, or null. <paramref name="held"/>
+    /// is the number of locked messages the page already holds.
+    /// </summary>
+    public static string? ReceiveOptionsError(int maxMessages, TimeSpan maxWait, int held = 0)
+    {
+        if (maxMessages < 1 || maxMessages > MaxReceiveCount)
+        {
+            return $"The number of messages must be between 1 and {MaxReceiveCount}.";
+        }
+
+        if (held + maxMessages > MaxReceiveCount)
+        {
+            return held >= MaxReceiveCount
+                ? $"{held} locked messages are held, which is the most at a time; complete or abandon some first."
+                : $"{held} locked messages are held and at most {MaxReceiveCount} at a time; the number of messages can be at most {MaxReceiveCount - held}.";
+        }
+
+        return maxWait < MinReceiveWait || maxWait > MaxReceiveWait
+            ? $"The wait must be between {MinReceiveWait.TotalSeconds:0} and {MaxReceiveWait.TotalSeconds:0} seconds."
+            : null;
+    }
+
+    /// <summary>
+    /// Refuses a receive that <see cref="ReceiveOptionsError"/> finds a problem with.
+    /// </summary>
+    public static void ValidateReceiveOptions(ReceiveOptions options, int held = 0)
+    {
+        if (ReceiveOptionsError(options.MaxMessages, options.MaxWait, held) is { } error)
+        {
+            throw new WriteRefusedException(WriteRefusal.InvalidReceiveOptions, error);
+        }
+    }
+
     private static WriteRefusedException SessionRefusal(EntityAddress entity)
     {
         return new WriteRefusedException(
             WriteRefusal.SessionEntity,
-            $"{entity} requires sessions; purge, re-send and dead-letter need a session-aware receive, which the explorer does not do.");
+            $"{entity} requires sessions; purge, re-send, dead-letter and receive need a session-aware receive, which the explorer does not do.");
     }
 
     /// <summary>

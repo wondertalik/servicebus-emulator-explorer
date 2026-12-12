@@ -775,7 +775,7 @@ Plan: [`plan.md`](plan.md), "Implementation Plan: Phase 11".
 
 ### Phase 11b: Service
 
-- [ ] **Task 56: Receive under a lock, complete, abandon, release**
+- [x] **Task 56: Receive under a lock, complete, abandon, release**
   - Acceptance:
     - `IMessageService.ReceiveAsync(entity, subQueue, options, ct)` returns an `IReceivedBatch` with the received messages as models (detail, status, `LockedUntil`); `ReceiveMoreAsync` adds to it over the same receiver, up to 100 locked messages. An empty receive is an empty result, not an error.
     - `CompleteAsync` and `AbandonAsync` take sequence numbers and return one outcome per message; the batch's statuses follow.

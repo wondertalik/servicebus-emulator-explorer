@@ -1,5 +1,8 @@
 using Azure.Messaging.ServiceBus;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ServiceBusEmulatorExplorer.IntegrationTests.Fixtures;
 using ServiceBusEmulatorExplorer.Models;
 using ServiceBusEmulatorExplorer.Services;
@@ -71,6 +74,163 @@ public sealed class ReceiveModeTests(EmulatorFixture fixture, ITestContextAccess
         second.ShouldBeNull();
         peeked.MessageId.ShouldBe("held-1");
         (held.LockedUntil - DateTimeOffset.UtcNow).ShouldBeGreaterThan(TimeSpan.FromSeconds(30));
+    }
+
+    [Fact]
+    public async Task Complete_removes_the_held_message_and_leaves_the_others()
+    {
+        long[] sequences = await SeedAsync("complete-1", "complete-2", "complete-3");
+        await using IReceivedBatch batch = await Messages.ReceiveAsync(Queue, SubQueueKind.Main, Next(1),
+            CancellationToken);
+        ReceivedMessage held = batch.Messages.ShouldHaveSingleItem();
+
+        IReadOnlyList<SettleOutcome> outcomes = await batch.CompleteAsync([held.SequenceNumber], CancellationToken);
+
+        (held.SequenceNumber, held.Status, held.Detail.MessageId)
+            .ShouldBe((sequences[0], ReceivedStatus.Locked, "complete-1"));
+        held.LockedUntil.ShouldNotBeNull().ShouldBeGreaterThan(DateTimeOffset.UtcNow.AddSeconds(30));
+        outcomes.ShouldBe([new SettleOutcome(sequences[0], ReceivedStatus.Completed)]);
+        IReadOnlyList<MessageSummary> active = await ActiveAsync();
+        active.Select(message => message.MessageId).ShouldBe(["complete-2", "complete-3"]);
+        active.ShouldAllBe(message => message.DeliveryCount == 0);
+    }
+
+    [Fact]
+    public async Task Abandon_makes_the_message_receivable_again_at_once()
+    {
+        long sequence = (await SeedAsync("abandon-1")).ShouldHaveSingleItem();
+        await using IReceivedBatch batch = await Messages.ReceiveAsync(Queue, SubQueueKind.Main, Next(1),
+            CancellationToken);
+
+        IReadOnlyList<SettleOutcome> outcomes = await batch.AbandonAsync([sequence], CancellationToken);
+        int added = await batch.ReceiveMoreAsync(Next(1), CancellationToken);
+
+        outcomes.ShouldBe([new SettleOutcome(sequence, ReceivedStatus.Abandoned)]);
+        added.ShouldBe(1);
+        ReceivedMessage again = batch.Messages.ShouldHaveSingleItem();
+        (again.SequenceNumber, again.Status, again.Detail.DeliveryCount)
+            .ShouldBe((sequence, ReceivedStatus.Locked, 2));
+    }
+
+    [Fact]
+    public async Task Disposing_the_handle_releases_its_messages_to_the_next_receive()
+    {
+        long sequence = (await SeedAsync("release-1")).ShouldHaveSingleItem();
+        IReceivedBatch first = await Messages.ReceiveAsync(Queue, SubQueueKind.Main, Next(1), CancellationToken);
+        first.Messages.ShouldHaveSingleItem().SequenceNumber.ShouldBe(sequence);
+
+        await first.DisposeAsync();
+        await using IReceivedBatch second = await Messages.ReceiveAsync(Queue, SubQueueKind.Main, Next(1),
+            CancellationToken);
+
+        second.Messages.ShouldHaveSingleItem().SequenceNumber.ShouldBe(sequence);
+    }
+
+    [Fact]
+    public async Task A_held_message_is_not_received_by_another_handle_and_is_still_peeked_and_counted()
+    {
+        await SeedAsync("held-a", "held-b");
+        await using IReceivedBatch first = await Messages.ReceiveAsync(Queue, SubQueueKind.Main, Next(1),
+            CancellationToken);
+
+        await using IReceivedBatch second = await Messages.ReceiveAsync(Queue, SubQueueKind.Main, Next(2),
+            CancellationToken);
+        MessageCounts counts = await Messages.CountAsync(Queue, CancellationToken);
+
+        first.Messages.ShouldHaveSingleItem().Detail.MessageId.ShouldBe("held-a");
+        second.Messages.ShouldHaveSingleItem().Detail.MessageId.ShouldBe("held-b");
+        (await ActiveAsync()).Select(message => message.MessageId).ShouldBe(["held-a", "held-b"]);
+        counts.Active.Value.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Receive_on_an_empty_queue_returns_nothing_after_the_wait()
+    {
+        await SeedAsync();
+
+        await using IReceivedBatch batch = await Messages.ReceiveAsync(Queue, SubQueueKind.Main,
+            new ReceiveOptions { MaxMessages = 5, MaxWait = WriteGuard.MinReceiveWait }, CancellationToken);
+
+        batch.Messages.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_dead_letter_is_received_and_completed_from_the_dead_letter_sub_queue()
+    {
+        long sequence = (await SeedAsync("dead-1")).ShouldHaveSingleItem();
+        (await Messages.DeadLetterAsync(Queue, [sequence], "TestReason", null, CancellationToken))
+            .DeadLettered.ShouldBe(1);
+
+        await using IReceivedBatch batch = await Messages.ReceiveAsync(Queue, SubQueueKind.DeadLetter, Next(1),
+            CancellationToken);
+        ReceivedMessage dead = batch.Messages.ShouldHaveSingleItem();
+        IReadOnlyList<SettleOutcome> outcomes = await batch.CompleteAsync([dead.SequenceNumber], CancellationToken);
+
+        (dead.Detail.MessageId, dead.Detail.DeadLetterReason).ShouldBe(("dead-1", "TestReason"));
+        outcomes.ShouldHaveSingleItem().Status.ShouldBe(ReceivedStatus.Completed);
+        (await Messages.PeekAsync(Queue, SubQueueKind.DeadLetter, null, 10, CancellationToken)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Receive_is_refused_on_a_session_queue_and_in_read_only_mode()
+    {
+        await using WebApplicationFactory<Program> readOnly =
+            fixture.CreateFactory(new Dictionary<string, string?> { ["Explorer:ReadOnly"] = "true" });
+
+        WriteRefusedException session = await Should.ThrowAsync<WriteRefusedException>(() =>
+            Messages.ReceiveAsync(EntityAddress.ForQueue("resend-sessions"), SubQueueKind.Main, Next(1),
+                CancellationToken));
+        WriteRefusedException refused = await Should.ThrowAsync<WriteRefusedException>(() =>
+            readOnly.Services.GetRequiredService<IMessageService>()
+                .ReceiveAsync(Queue, SubQueueKind.Main, Next(1), CancellationToken));
+
+        (session.Reason, refused.Reason).ShouldBe((WriteRefusal.SessionEntity, WriteRefusal.ReadOnly));
+    }
+
+    [Fact]
+    public async Task Receive_mode_writes_no_body_or_property_value_to_the_log_at_trace()
+    {
+        await SeedAsync();
+        const string bodyMarker = "body-marker-3c1e";
+        const string propertyMarker = "property-marker-88af";
+        await using (ServiceBusSender sender = fixture.Client.CreateSender(QueueName))
+        {
+            await sender.SendMessageAsync(
+                new ServiceBusMessage(bodyMarker)
+                {
+                    MessageId = "log-1", ApplicationProperties = { ["tenant"] = propertyMarker }
+                }, CancellationToken);
+        }
+
+        CapturingLoggerProvider capture = new();
+        await using WebApplicationFactory<Program> factory = fixture.CreateFactory(
+            new Dictionary<string, string?> { ["Logging:LogLevel:Default"] = "Trace" },
+            builder => builder.ConfigureLogging(logging => logging.AddProvider(capture)));
+        IMessageService messages = factory.Services.GetRequiredService<IMessageService>();
+
+        await using (IReceivedBatch batch =
+                     await messages.ReceiveAsync(Queue, SubQueueKind.Main, Next(1), CancellationToken))
+        {
+            long sequence = batch.Messages.ShouldHaveSingleItem().SequenceNumber;
+            await batch.AbandonAsync([sequence], CancellationToken);
+            await batch.ReceiveMoreAsync(Next(1), CancellationToken);
+            await batch.CompleteAsync([sequence], CancellationToken);
+        }
+
+        capture.Entries.ShouldContain(entry => entry.Level == LogLevel.Trace, "Trace must reach the provider");
+        capture.Entries.ShouldContain(entry => entry.Message.Contains("Received 1 messages"));
+        foreach (string marker in new[] { bodyMarker, propertyMarker })
+        {
+            capture.Entries.ShouldNotContain(entry => entry.Text.Contains(marker));
+        }
+    }
+
+    /// <summary>
+    /// A receive of up to this many messages; the wait is long because the emulator can lag after a purge.
+    /// </summary>
+    private static ReceiveOptions Next(int maxMessages)
+    {
+        return new ReceiveOptions { MaxMessages = maxMessages, MaxWait = WriteGuard.MaxReceiveWait };
     }
 
     /// <summary>
