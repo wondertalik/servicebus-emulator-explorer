@@ -21,7 +21,8 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
         IRenderedComponent<Explorer> page = RenderOrders();
 
         ModeSwitch(page).Instance.Value.ShouldBe("Peek mode");
-        ModeSwitch(page).Instance.Label.ShouldBe("Mode");
+        ModeSwitch(page).Instance.Label.ShouldBeNull();
+        ModeSwitch(page).Instance.AriaLabel.ShouldBe("Mode");
         ModeSwitch(page).Instance.Disabled.ShouldBe(false);
         page.FindComponents<ReceiveView>().ShouldBeEmpty();
         page.FindComponents<MessageGrid>().Count.ShouldBe(2);

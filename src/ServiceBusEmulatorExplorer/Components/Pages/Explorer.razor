@@ -28,7 +28,7 @@
         <span class="mode-switch" title="@ModeTitle">
             <FluentSelect TOption="string" TValue="string" Items="Modes" Value="@(_receiveMode ? ReceiveModeName : PeekModeName)"
                           ValueChanged="ChangeMode" OptionText="ModeName" OptionValue="ModeName"
-                          Label="Mode" LabelPosition="LabelPosition.Before" Disabled="@(!CanReceive || _busy)"/>
+                          AriaLabel="Mode" Disabled="@(!CanReceive || _busy)"/>
         </span>
         <FluentButton OnClick="@(() => _showSend = true)" Disabled="_busy">@SendLabel</FluentButton>
     </div>
