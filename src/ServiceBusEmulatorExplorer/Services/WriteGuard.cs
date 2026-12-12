@@ -22,7 +22,13 @@ public enum WriteRefusal
 
     DuplicateDetectionUnknown,
 
-    KeptIdNotVerifiable
+    KeptIdNotVerifiable,
+
+    NotAtFront,
+
+    NotReceivable,
+
+    InvalidDeadLetterReason
 }
 
 /// <summary>
@@ -48,6 +54,16 @@ public sealed class WriteGuard(IOptions<ExplorerOptions> explorer, IEntityServic
     /// </summary>
     public static readonly TimeSpan MaxTimeToLive = TimeSpan.FromHours(1);
 
+    /// <summary>
+    /// The reason a message gets when none is given.
+    /// </summary>
+    public const string DefaultDeadLetterReason = "DeadLetteredByExplorer";
+
+    /// <summary>
+    /// Longest dead-letter reason and description, in characters: the limit of the Service Bus SDK for both.
+    /// </summary>
+    public const int MaxDeadLetterTextLength = 4096;
+
     public bool ReadOnly => explorer.Value.ReadOnly;
 
     public void EnsureWritable()
@@ -56,12 +72,12 @@ public sealed class WriteGuard(IOptions<ExplorerOptions> explorer, IEntityServic
         {
             throw new WriteRefusedException(
                 WriteRefusal.ReadOnly,
-                "The explorer runs in read-only mode (EXPLORER_READONLY=true); sending, re-sending and purging are off.");
+                "The explorer runs in read-only mode (EXPLORER_READONLY=true); sending, re-sending, dead-lettering and purging are off.");
         }
     }
 
     /// <summary>
-    /// Purge and re-send receive messages, which a session-enabled entity only allows inside a session.
+    /// Purge, re-send and dead-letter receive messages, which a session-enabled entity only allows inside a session.
     /// </summary>
     public async Task EnsureCanReceiveAsync(EntityAddress entity, CancellationToken cancellationToken)
     {
@@ -70,7 +86,45 @@ public sealed class WriteGuard(IOptions<ExplorerOptions> explorer, IEntityServic
         {
             throw new WriteRefusedException(
                 WriteRefusal.SessionEntity,
-                $"{entity} requires sessions; purge and re-send need a session-aware receive, which the explorer does not do.");
+                $"{entity} requires sessions; purge, re-send and dead-letter need a session-aware receive, which the explorer does not do.");
+        }
+    }
+
+    /// <summary>
+    /// Read-only mode and the texts first, so that neither needs a call to the emulator; then the session rule.
+    /// </summary>
+    public async Task EnsureCanDeadLetterAsync(EntityAddress entity, string? reason, string? description,
+        CancellationToken cancellationToken)
+    {
+        EnsureWritable();
+        ValidateDeadLetterText(reason, description);
+        await EnsureCanReceiveAsync(entity, cancellationToken);
+    }
+
+    /// <summary>
+    /// Checks a dead-letter reason and description. The refusal names the field and the limit, never the value.
+    /// </summary>
+    public static void ValidateDeadLetterText(string? reason, string? description)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw new WriteRefusedException(
+                WriteRefusal.InvalidDeadLetterReason,
+                "The dead-letter reason is required.");
+        }
+
+        if (reason.Length > MaxDeadLetterTextLength)
+        {
+            throw new WriteRefusedException(
+                WriteRefusal.InvalidDeadLetterReason,
+                $"The dead-letter reason is {reason.Length} characters; at most {MaxDeadLetterTextLength} are allowed.");
+        }
+
+        if (description is { Length: > MaxDeadLetterTextLength })
+        {
+            throw new WriteRefusedException(
+                WriteRefusal.InvalidDeadLetterReason,
+                $"The dead-letter description is {description.Length} characters; at most {MaxDeadLetterTextLength} are allowed.");
         }
     }
 

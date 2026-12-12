@@ -678,7 +678,7 @@ Plan: [`plan.md`](plan.md), "Implementation Plan: Phase 10". Issue #21.
 
 ### Phase 10b: Service, UI and tool
 
-- [ ] **Task 50: Dead-letter the front of a queue in the message service**
+- [x] **Task 50: Dead-letter the front of a queue in the message service**
   - Acceptance:
     - `IMessageService.DeadLetterAsync(entity, sequenceNumbers, reason, description, ct)` moves the selected messages to the dead-letter queue with that reason and description when they are the first receivable messages of the queue or subscription.
     - Otherwise it refuses with `WriteRefusal.NotAtFront` before anything is received; the text gives the number of receivable messages in front and no message content. A selected scheduled or deferred message is refused with `WriteRefusal.NotReceivable`, naming its sequence number and state.

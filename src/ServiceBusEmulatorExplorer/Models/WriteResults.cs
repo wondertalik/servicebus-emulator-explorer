@@ -99,3 +99,46 @@ public sealed record ResendResult(IReadOnlyList<ResendOutcome> Outcomes, bool Ca
 
     public bool AllResent => Outcomes.All(outcome => outcome.Status == ResendStatus.Resent);
 }
+
+public enum DeadLetterStatus
+{
+    /// <summary>
+    /// The message was moved to the dead-letter queue.
+    /// </summary>
+    DeadLettered,
+
+    /// <summary>
+    /// The message is no longer in the queue.
+    /// </summary>
+    NotFound,
+
+    /// <summary>
+    /// The broker refused to dead-letter the message; it stays active.
+    /// </summary>
+    Failed,
+
+    /// <summary>
+    /// Nothing was done for the message: the action was cancelled or stopped, or the message was not received.
+    /// </summary>
+    NotProcessed
+}
+
+/// <summary>
+/// What happened to one message selected for dead-lettering.
+/// </summary>
+public sealed record DeadLetterOutcome(long SequenceNumber, DeadLetterStatus Status, string? Error = null);
+
+/// <summary>
+/// Outcome of dead-lettering the messages at the front of a queue or subscription. <see cref="Released"/> lists
+/// messages that were received without being selected and put back at once, which raises their delivery count.
+/// <see cref="ForwardedTo"/> is set when the entity forwards its dead-lettered messages.
+/// </summary>
+public sealed record DeadLetterResult(
+    IReadOnlyList<DeadLetterOutcome> Outcomes,
+    IReadOnlyList<long> Released,
+    string? ForwardedTo,
+    bool Cancelled = false,
+    string? Error = null)
+{
+    public int DeadLettered => Outcomes.Count(outcome => outcome.Status == DeadLetterStatus.DeadLettered);
+}

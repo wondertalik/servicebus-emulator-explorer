@@ -9,6 +9,42 @@ public sealed class WriteGuardTests(ITestContextAccessor testContextAccessor)
 {
     private readonly IEntityService _entities = Substitute.For<IEntityService>();
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void WriteGuard_refuses_a_missing_dead_letter_reason(string? reason)
+    {
+        Refusal(() => WriteGuard.ValidateDeadLetterText(reason, null)).ShouldBe(WriteRefusal.InvalidDeadLetterReason);
+    }
+
+    [Fact]
+    public void WriteGuard_accepts_a_dead_letter_reason_and_description_of_4096_characters_and_no_more()
+    {
+        string atLimit = new('x', WriteGuard.MaxDeadLetterTextLength);
+        string over = atLimit + "x";
+
+        Should.NotThrow(() => WriteGuard.ValidateDeadLetterText(atLimit, atLimit));
+        Should.NotThrow(() => WriteGuard.ValidateDeadLetterText(WriteGuard.DefaultDeadLetterReason, null));
+        Refusal(() => WriteGuard.ValidateDeadLetterText(over, null)).ShouldBe(WriteRefusal.InvalidDeadLetterReason);
+        Refusal(() => WriteGuard.ValidateDeadLetterText("reason", over))
+            .ShouldBe(WriteRefusal.InvalidDeadLetterReason);
+    }
+
+    [Fact]
+    public void WriteGuard_names_the_field_and_the_limit_of_a_dead_letter_text_but_not_its_value()
+    {
+        string over = "secret-" + new string('x', WriteGuard.MaxDeadLetterTextLength);
+
+        WriteRefusedException reason =
+            Should.Throw<WriteRefusedException>(() => WriteGuard.ValidateDeadLetterText(over, null));
+        WriteRefusedException description =
+            Should.Throw<WriteRefusedException>(() => WriteGuard.ValidateDeadLetterText("reason", over));
+
+        reason.Message.ShouldBe("The dead-letter reason is 4103 characters; at most 4096 are allowed.");
+        description.Message.ShouldBe("The dead-letter description is 4103 characters; at most 4096 are allowed.");
+    }
+
     [Fact]
     public void WriteGuard_counts_the_256_KB_limit_in_utf8_bytes_not_characters()
     {

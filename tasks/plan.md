@@ -533,7 +533,16 @@ Written for one session at a time. If split: 51 and 52 can run in parallel after
 
 ## Outcomes
 
-(Recorded per task as the work is done.)
+### Outcomes (task 50)
+
+- R31 retired: on emulator 2.0.1 a receive hands out messages in peek order. Of five messages the first two were dead-lettered and the other three kept delivery count 0.
+- R32 retired: a reason and a description of 4096 characters each round-trip unchanged.
+- R33 retired: a selected message another receiver completed first is reported as not found, the rest is dead-lettered.
+- R34: the retry after an empty receive is in the code as planned; no test produces the lag on demand.
+- **The emulator allows 50 queues and topics together, and the fixture was at exactly 50.** Only one queue was added (`dead-letter-action`); the slot came from `purge-sessions`, whose one refusal test now uses `resend-sessions` (already shared with the MCP list test). Therefore the cases that would have needed more entities are unit tests with a substituted client (`DeadLetterPassTests`): forwarded dead letters, the subscription address, a message received in the race, a refusing broker, cancellation. The subscription case against the emulator comes with the tool in task 52, on `mcp-write-topic`.
+- The failure text of a refused dead-letter call names the broker's failure reason or the exception type, not the exception's message: the message is not known to be free of the reason text.
+- Found, not changed: `SendMessage_refuses_a_limit_before_the_broker_is_called` ("too-large") fails on a machine whose region formats numbers with a point (`307.236`), because `WriteGuard` formats the size with the current culture. CI is not affected. The new texts of this task use plain digits.
+- Found, not changed: the integration tests read `EXPLORER_MCP_TOKEN` from the shell, so with that variable set every MCP test gets 401. Run them with the variable unset.
 
 ## Outside this plan
 

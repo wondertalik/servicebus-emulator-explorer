@@ -73,4 +73,16 @@ public interface IMessageService
         bool allMatches,
         MessageIdMode mode,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Moves the selected messages to the dead-letter queue with a reason and description. They must be the first
+    /// receivable messages of the queue or subscription; otherwise the call is refused before anything is
+    /// received. As many messages are received as were selected, never more.
+    /// </summary>
+    Task<DeadLetterResult> DeadLetterAsync(
+        EntityAddress entity,
+        IReadOnlyCollection<long> sequenceNumbers,
+        string reason,
+        string? description,
+        CancellationToken cancellationToken);
 }
