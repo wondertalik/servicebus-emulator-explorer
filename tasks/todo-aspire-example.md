@@ -1,0 +1,163 @@
+# Todo: Aspire example
+
+Spec: [`spec-aspire-example.md`](spec-aspire-example.md). Plan: [`plan-aspire-example.md`](plan-aspire-example.md).
+One commit per reviewed task, on `docs/aspire-example`.
+
+### Phase 1: Runs
+
+- [ ] **Task 1: The format script finds only the root solution**
+  - Acceptance:
+    - Without `-s`, `scripts/format-csharp.sh` uses only a `.sln`/`.slnx` in the repository root, whatever the
+      current directory; the error message for "none found" still names `-s`.
+    - With `-s PATH` it behaves as before.
+    - CI's format step needs no change.
+  - Verify:
+    - With a dummy `examples/tmp/Dummy.slnx` present (removed afterwards), a plain run reports
+      `ServiceBusEmulatorExplorer.slnx`.
+    - `scripts/format-csharp.sh && git diff --exit-code -- '*.cs' '*.razor'` is clean.
+  - Files: `scripts/format-csharp.sh`
+  - Depends: none. Size: XS.
+  - Commit: `build: format script uses the root solution only`
+
+- [ ] **Task 2: The example runs the emulator and the published explorer image** (needs approval: packages)
+  - Acceptance:
+    - `examples/aspire/` has:
+      - `AspireExample.slnx`;
+      - `Directory.Build.props`, which imports the root one;
+      - `Directory.Packages.props`: central management and transitive pinning on, `Aspire.Hosting.AppHost`,
+        `Aspire.Hosting.Dotnet` and `Aspire.Hosting.Azure.ServiceBus` at 17.0.1, and `Microsoft.Bcl.Cryptography`
+        11.0.1 with a comment naming GHSA-jhxf-6qff-p2jg and GHSA-7rv9-x6r7-hp7m;
+      - `aspire.config.json`;
+      - `AspireExample.AppHost/`: a `Microsoft.NET.Sdk` csproj, `AppHost.cs` and `packages.lock.json`.
+    - The AppHost:
+      - runs the emulator with `orders`, `events`, `audit` and `billing`;
+      - adds the explorer image block from the spec, inside `IsRunMode` and between `// <explorer>` markers;
+      - keeps the image tag in one constant line with `// x-release-please-version`.
+    - `.gitignore` ignores `aspire-output/`.
+  - Verify:
+    - `dotnet restore examples/aspire/AspireExample.slnx --force-evaluate`, then `--locked-mode`.
+    - `dotnet build examples/aspire/AspireExample.slnx --configuration Release` has no warnings.
+    - `scripts/format-csharp.sh -s examples/aspire/AspireExample.slnx` makes no change.
+    - `aspire run` from `examples/aspire`: the explorer is healthy in the dashboard and lists the four entities.
+    - Publish check, with a temporary `AddDockerComposeEnvironment` that is not committed: the publish succeeds
+      and `docker-compose.yaml` has no explorer.
+    - `scripts/config-guard/check-config-secrets.sh` is clean.
+    - The root solution's build is unchanged.
+  - Files: `examples/aspire/{AspireExample.slnx,Directory.Build.props,Directory.Packages.props,aspire.config.json}`,
+    `examples/aspire/AspireExample.AppHost/*`, `.gitignore`
+  - Depends: 1. Size: M (mostly small files).
+  - Commit: `docs: aspire example with the explorer image`
+
+- [ ] **Task 3: The sender fills the emulator with sample messages**
+  - Acceptance:
+    - `AspireExample.Sender` (console app, `Aspire.Azure.Messaging.ServiceBus` 17.0.1, `AddAzureServiceBusClient`)
+      sends 10 invented JSON orders to `orders` (subject, correlation ID, application property `priority`) and
+      4 events to `events`, enough that both subscriptions hold messages, then exits with code 0.
+    - The AppHost adds it with `AddDotnetProject(name, path)`, `WithReference(serviceBus)` and
+      `WaitFor(serviceBus)`.
+    - Its logs carry counts and entity names only, never bodies or property values.
+  - Verify:
+    - Restore (locked), Release build and format of the example solution are clean.
+    - `aspire run`: the sender shows Finished, and the explorer counts 10 in `orders` and the expected numbers in
+      `audit` and `billing`.
+  - Files: `examples/aspire/AspireExample.Sender/{AspireExample.Sender.csproj,Program.cs,packages.lock.json}`,
+    `AppHost.cs`, `AspireExample.slnx`, `Directory.Packages.props`
+  - Depends: 2. Size: M.
+  - Commit: `docs: sample messages in the aspire example`
+
+- [ ] **Task 4: Settings choose the explorer mode, read-only, MCP and a persistent emulator**
+  - Acceptance:
+    - `appsettings.json` holds `Example:ExplorerMode` (`image`), `ReadOnly`, `McpEnabled` and
+      `PersistentEmulator` (all `false`), bound to a record with every member `required`.
+    - An unknown mode stops the AppHost with a message naming `Example:ExplorerMode`.
+    - `dockerfile` mode uses `AddDockerfile` on the repository root and `src/ServiceBusEmulatorExplorer/Dockerfile`.
+      `source` mode uses `AddDotnetProject(..., o => o.ExcludeLaunchProfile = true)`. All modes share the endpoint
+      mapping, the health check and the settings.
+    - MCP takes `EXPLORER_MCP_TOKEN` from the secret parameter `explorer-mcp-token`. No token is committed.
+  - Verify:
+    - The example's build and format are clean.
+    - Spec manual steps 2-5: `dockerfile` and `source` are healthy with the same counts; read-only hides the
+      changing controls; MCP answers 401 without the token and 200 to `initialize` with it; a persistent emulator
+      is reused by a second run.
+    - An unknown mode gives the message.
+    - Containers, the persistent network and the built images are removed afterwards.
+  - Files: `AppHost.cs`, `ExampleSettings.cs`, `appsettings.json`
+  - Depends: 2. Size: S.
+  - Commit: `docs: explorer modes and settings in the aspire example`
+
+#### Checkpoint A: every mode runs
+- [ ] Spec manual steps 1-6 pass; the results are noted here
+- [ ] Explorer: `dotnet build ServiceBusEmulatorExplorer.slnx --configuration Release`, tests, format check and
+      `scripts/inspect-code.sh` pass unchanged
+- [ ] The maintainer reviews `AppHost.cs` and `Program.cs` of the sender
+
+### Phase 2: Kept current
+
+- [ ] **Task 5: CI builds and format-checks the example** (needs approval: CI)
+  - Acceptance:
+    - `build-and-test.yml` has a job `example-aspire`, with the same `needs: changes` and `if:` as `build-test`,
+      `contents: read`, and a timeout of 15 minutes.
+    - Its steps: checkout; setup-dotnet from `global.json` with the lock-file cache; tool restore; locked restore
+      of the example; Release build; and the format check with
+      `-s examples/aspire/AspireExample.slnx`, then `git diff --exit-code -- 'examples/**/*.cs'`.
+    - Actions are pinned to the same SHAs as the other jobs.
+    - No other job changes.
+  - Verify:
+    - The YAML parses.
+    - The job's commands, run locally, pass.
+    - The diff touches only the new job.
+    - The real check is the pull request.
+  - Files: `.github/workflows/build-and-test.yml`
+  - Depends: Checkpoint A. Size: S.
+  - Commit: `ci: build the aspire example`
+
+- [ ] **Task 6: Release-please updates the image tag and skips example-only commits; Dependabot updates the
+      example** (needs approval: release and Dependabot settings)
+  - Acceptance:
+    - `release-please-config.json`: `extra-files` gains `{"type": "generic", "path":
+      "examples/aspire/AspireExample.AppHost/AppHost.cs"}`, and the `.` package gains
+      `"exclude-paths": ["examples/aspire"]`.
+    - `dependabot.yml`: a `nuget` entry for `/examples/aspire` (weekly, prefix `deps`, group
+      `aspire-example-minor-and-patch`), and `exclude-paths: ["examples/**"]` on the root `nuget` entry. The
+      header comment says why.
+  - Verify:
+    - Both files parse.
+    - The release-please schema (`$schema`) validates the config, for example with `npx ajv-cli` or by review
+      against the schema.
+    - The marked line holds only the tag constant.
+    - The real checks come after the merge (Checkpoint B).
+  - Files: `release-please-config.json`, `.github/dependabot.yml`
+  - Depends: Checkpoint A. Size: XS.
+  - Commit: `ci: keep the aspire example current`
+
+- [ ] **Task 7: Docs**
+  - Acceptance:
+    - `docs/aspire.md`:
+      - the endpoint table;
+      - the image-mode explorer block, copied from `AppHost.cs`;
+      - why `WithReference` is not enough;
+      - read-only, MCP and its token, a persistent emulator and how to clean it up;
+      - the `IsRunMode` check;
+      - the connection budget;
+      - TypeScript and Go AppHosts in one sentence;
+      - the three modes and how to run them.
+    - `examples/aspire/README.md`: prerequisites, commands, and the Aspire version it was last run with.
+    - `README.md`: "Use it with Aspire" after "Add it to your compose file", a sentence and a link.
+    - `CLAUDE.md`: the example under Structure, its commands, and "`docs/aspire.md` and the AppHost's explorer
+      block change together".
+    - `site/` unchanged.
+  - Verify:
+    - The block in the doc and the block between the markers in `AppHost.cs` are identical: extract both and
+      `diff`.
+    - Links resolve.
+    - The config guard is clean.
+  - Files: `docs/aspire.md`, `examples/aspire/README.md`, `README.md`, `CLAUDE.md`
+  - Depends: Tasks 2-4 (final code). Size: S.
+  - Commit: `docs: aspire guide`
+
+#### Checkpoint B: complete
+- [ ] The maintainer pushes `docs/aspire-example` and opens the PR
+- [ ] `example-aspire`, `build-test` and `container` pass; `dependabot.yml` is accepted
+- [ ] Spec success criteria 1, 2, 3 and 6 pass
+- [ ] After the merge: the next release PR changes the tag in `AppHost.cs` (criterion 4). The first Dependabot PR
+      for `examples/aspire` is not in the following changelog (criterion 5)
