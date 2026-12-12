@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.2.0](https://github.com/wondertalik/servicebus-emulator-explorer/compare/v1.1.0...v1.2.0) (2026-12-12)
+
+
+### Features
+
+* is-21 move selected messages to dead letter ([#24](https://github.com/wondertalik/servicebus-emulator-explorer/issues/24)) ([ac5c410](https://github.com/wondertalik/servicebus-emulator-explorer/commit/ac5c4101be52a3d943cf64860faf63d41917ce68))
+* project page on GitHub Pages ([#18](https://github.com/wondertalik/servicebus-emulator-explorer/issues/18)) ([0655671](https://github.com/wondertalik/servicebus-emulator-explorer/commit/0655671bcc274fb57f315b10f2796a9117090ad6))
+
+
+### Code Refactoring
+
+* one explorer port, 8390 everywhere ([#15](https://github.com/wondertalik/servicebus-emulator-explorer/issues/15)) ([be70959](https://github.com/wondertalik/servicebus-emulator-explorer/commit/be70959af37df3268890a6f1eb83379059639bc6))
+
+
+### Dependencies
+
+* Bump the nuget-minor-and-patch group with 3 updates ([#20](https://github.com/wondertalik/servicebus-emulator-explorer/issues/20)) ([a0961f2](https://github.com/wondertalik/servicebus-emulator-explorer/commit/a0961f2b8a14923630f9ff5c5c7088122452ec55))
+
+
+### Continuous Integration
+
+* dependabot watches the .net sdk in global.json ([#25](https://github.com/wondertalik/servicebus-emulator-explorer/issues/25)) ([5c3050a](https://github.com/wondertalik/servicebus-emulator-explorer/commit/5c3050a57f6cba30f9a6aaf9230e001d54395eaa))
+* playground workflow for trying out Actions steps without merging ([#17](https://github.com/wondertalik/servicebus-emulator-explorer/issues/17)) ([938a9be](https://github.com/wondertalik/servicebus-emulator-explorer/commit/938a9beffb21935bb14e76601f34790b148eca47))
+
+
+### Documentation
+
+* MCP guide covers .mcp.json by hand and keeping the token in the shell ([#19](https://github.com/wondertalik/servicebus-emulator-explorer/issues/19)) ([f6ca4db](https://github.com/wondertalik/servicebus-emulator-explorer/commit/f6ca4db3508bf486aaeec83291a55dd59c884768))
+
 ## [1.1.0](https://github.com/wondertalik/servicebus-emulator-explorer/compare/v1.0.0...v1.1.0) (2026-12-03)
 
 
