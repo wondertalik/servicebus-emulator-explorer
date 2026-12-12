@@ -143,11 +143,13 @@
         <div class="dead-letter-fields">
             <label class="native-field">
                 <span>Reason</span>
-                <input type="text" class="dead-letter-reason" @bind="_deadLetterReason" @bind:event="oninput"/>
+                <input type="text" class="dead-letter-reason" maxlength="@WriteGuard.MaxDeadLetterTextLength"
+                       @bind="_deadLetterReason" @bind:event="oninput"/>
             </label>
             <label class="native-field">
                 <span>Description (optional)</span>
-                <textarea class="dead-letter-description" rows="3" @bind="_deadLetterDescription"
+                <textarea class="dead-letter-description" rows="3" maxlength="@WriteGuard.MaxDeadLetterTextLength"
+                          @bind="_deadLetterDescription"
                           @bind:event="oninput"></textarea>
             </label>
         </div>
@@ -517,6 +519,12 @@
     /// </summary>
     private async Task RunActionAsync(Func<CancellationToken, Task> action, bool reloadAfterRefusal = true)
     {
+        if (_busy)
+        {
+            // A second click that arrived before the disabled button was rendered.
+            return;
+        }
+
         CancellationToken cancellationToken = _entityWork.Token;
         ClearActionResult();
         _busy = true;

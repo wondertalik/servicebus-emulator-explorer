@@ -768,20 +768,30 @@ public sealed class MessageService(
                     lastProgress = DateTimeOffset.UtcNow;
                     budget -= batch.Count;
                     handled = true;
+                    bool putBack = false;
                     // A received batch is finished whatever the caller does, so no message is left locked.
                     foreach (ServiceBusReceivedMessage message in batch)
                     {
                         if (pending.Remove(message.SequenceNumber))
                         {
-                            outcomes[message.SequenceNumber] =
+                            DeadLetterOutcome outcome =
                                 await DeadLetterOneAsync(receiver, message, reason, description);
+                            outcomes[message.SequenceNumber] = outcome;
+                            putBack |= outcome.Status == DeadLetterStatus.Failed;
                         }
                         else
                         {
                             // The queue changed after the check. Put back at once; this raises its delivery count.
                             await AbandonQuietlyAsync(receiver, message);
                             released.Add(message.SequenceNumber);
+                            putBack = true;
                         }
+                    }
+
+                    if (putBack)
+                    {
+                        // A message put back is at the front again: another receive would take it once more.
+                        break;
                     }
                 }
             }
@@ -940,12 +950,21 @@ public sealed class MessageService(
         {
             // Only the type goes to the log and the outcome: the text is not known to be free of the reason.
             string kind = exception.GetType().Name;
-            logger.LogWarning("Dead-lettering message {SequenceNumber} failed with {ExceptionType}; it stays active",
+            logger.LogWarning("Dead-lettering message {SequenceNumber} failed with {ExceptionType}",
                 message.SequenceNumber, kind);
             await AbandonQuietlyAsync(receiver, message);
+            ServiceBusFailureReason? busReason = (exception as ServiceBusException)?.Reason;
+            if (exception is OperationCanceledException || busReason == ServiceBusFailureReason.ServiceTimeout)
+            {
+                // The broker may have applied it although the answer never came.
+                return new DeadLetterOutcome(message.SequenceNumber, DeadLetterStatus.Failed,
+                    "Dead-lettering it timed out; whether it was dead-lettered is not known. Peek the dead-letter " +
+                    "queue before trying again.");
+            }
+
             return new DeadLetterOutcome(message.SequenceNumber, DeadLetterStatus.Failed,
-                exception is ServiceBusException busException
-                    ? $"The broker refused to dead-letter it ({busException.Reason}); it stays active."
+                busReason is not null
+                    ? $"The broker refused to dead-letter it ({busReason}); it stays active."
                     : $"Dead-lettering it failed ({kind}); it stays active.");
         }
     }

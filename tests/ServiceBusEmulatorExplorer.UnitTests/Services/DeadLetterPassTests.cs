@@ -94,6 +94,71 @@ public sealed class DeadLetterPassTests
     }
 
     [Fact]
+    public async Task DeadLetter_receives_nothing_more_after_putting_back_a_message_that_was_not_selected()
+    {
+        _queue = Messages(1, 2);
+        // Both selected messages are locked elsewhere: every receive would hand out the same other message.
+        ServiceBusReceivedMessage other = Messages(99, 1)[0];
+        _receiver.ReceiveMessagesAsync(Arg.Any<int>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>())
+            .Returns([other]);
+
+        DeadLetterResult result =
+            await Service().DeadLetterAsync(Orders, [1, 2], "TestReason", null, CancellationToken);
+
+        result.Released.ShouldBe([99]);
+        result.Outcomes.Select(outcome => outcome.Status)
+            .ShouldBe([DeadLetterStatus.NotProcessed, DeadLetterStatus.NotProcessed]);
+        await _receiver.Received(1).AbandonMessageAsync(other, cancellationToken: Arg.Any<CancellationToken>());
+        await _receiver.Received(1)
+            .ReceiveMessagesAsync(Arg.Any<int>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task DeadLetter_receives_nothing_more_after_a_failed_message_so_it_is_not_taken_again()
+    {
+        _queue = Messages(1, 3);
+        // A short first batch; the failed message is put back and would lead the next batch.
+        _receiver.ReceiveMessagesAsync(Arg.Any<int>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>())
+            .Returns([_queue[0]], [_queue[0], _queue[1]]);
+        _receiver.DeadLetterMessageAsync(_queue[0], Arg.Any<string>(), Arg.Any<string>(),
+                Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ServiceBusException("lock lost", ServiceBusFailureReason.MessageLockLost));
+
+        DeadLetterResult result =
+            await Service().DeadLetterAsync(Orders, [1, 2, 3], "TestReason", null, CancellationToken);
+
+        result.Released.ShouldBeEmpty();
+        result.Outcomes.Select(outcome => outcome.Status).ShouldBe(
+            [DeadLetterStatus.Failed, DeadLetterStatus.NotProcessed, DeadLetterStatus.NotProcessed]);
+        await _receiver.Received(1).AbandonMessageAsync(_queue[0], cancellationToken: Arg.Any<CancellationToken>());
+        await _receiver.Received(1)
+            .ReceiveMessagesAsync(Arg.Any<int>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DeadLetter_that_times_out_says_the_outcome_is_not_known(bool brokerTimeout)
+    {
+        _queue = Messages(1, 1);
+        _receiver.ReceiveMessagesAsync(Arg.Any<int>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>())
+            .Returns(_queue);
+        _receiver.DeadLetterMessageAsync(_queue[0], Arg.Any<string>(), Arg.Any<string>(),
+                Arg.Any<CancellationToken>())
+            .ThrowsAsync(brokerTimeout
+                ? new ServiceBusException("timed out", ServiceBusFailureReason.ServiceTimeout)
+                : new OperationCanceledException());
+
+        DeadLetterResult result =
+            await Service().DeadLetterAsync(Orders, [1], "TestReason", null, CancellationToken);
+
+        DeadLetterOutcome outcome = result.Outcomes.ShouldHaveSingleItem();
+        outcome.Status.ShouldBe(DeadLetterStatus.Failed);
+        outcome.Error.ShouldBe("Dead-lettering it timed out; whether it was dead-lettered is not known. Peek the " +
+                               "dead-letter queue before trying again.");
+    }
+
+    [Fact]
     public async Task DeadLetter_reports_a_refusing_broker_as_failed_without_the_exception_text_and_goes_on()
     {
         _queue = Messages(1, 2);

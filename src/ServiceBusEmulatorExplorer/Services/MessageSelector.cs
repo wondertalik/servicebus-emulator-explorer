@@ -4,8 +4,8 @@ using Azure.Messaging.ServiceBus;
 namespace ServiceBusEmulatorExplorer.Services;
 
 /// <summary>
-/// Which messages a re-send or a dead-letter action picks: by message ID, by sequence number, or by a field of a JSON body compared as a
-/// string. Selector values are matched only; they are never logged or put into a message.
+/// Which messages a re-send or a dead-letter action picks: by message ID, by sequence number, or by a field of a
+/// JSON body compared as a string. Selector values are matched only; they are never logged or put into a message.
 /// </summary>
 public sealed class MessageSelector
 {
