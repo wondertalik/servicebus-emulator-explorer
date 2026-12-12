@@ -826,7 +826,7 @@ Plan: [`plan.md`](plan.md), "Implementation Plan: Phase 11".
 
 #### Checkpoint S
 - [ ] Success criteria 1 to 7 of the spec pass against the local stack, in a browser
-- [ ] Closing the browser tab with a locked message: the message is receivable again after at most the lock duration
+- [x] Closing the browser tab with a locked message: the message is receivable again after at most the lock duration
 - [x] R37 to R45 retired or recorded
 - [x] Full suite, format check and code inspection green
 - [ ] Maintainer review
