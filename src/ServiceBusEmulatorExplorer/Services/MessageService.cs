@@ -720,6 +720,19 @@ public sealed class MessageService(
         CancellationToken cancellationToken)
     {
         await guard.EnsureCanDeadLetterAsync(entity, reason, description, cancellationToken);
+        return await DeadLetterGuardedAsync(entity, sequenceNumbers, reason, description, cancellationToken);
+    }
+
+    /// <summary>
+    /// The dead-letter pass itself, for callers that have already passed the guard.
+    /// </summary>
+    private async Task<DeadLetterResult> DeadLetterGuardedAsync(
+        EntityAddress entity,
+        IReadOnlyCollection<long> sequenceNumbers,
+        string reason,
+        string? description,
+        CancellationToken cancellationToken)
+    {
         long[] selected = [.. sequenceNumbers.Distinct()];
         Dictionary<long, DeadLetterOutcome> outcomes = [];
         List<long> released = [];
@@ -750,8 +763,11 @@ public sealed class MessageService(
                 DateTimeOffset lastProgress = DateTimeOffset.UtcNow;
                 while (pending.Count > 0 && budget > 0)
                 {
+                    // Cancellation is honoured between receives only: a receive stopped half-way could leave
+                    // messages locked. The receive wait bounds it.
+                    cancellationToken.ThrowIfCancellationRequested();
                     IReadOnlyList<ServiceBusReceivedMessage> batch = await receiver.ReceiveMessagesAsync(
-                        Math.Min(budget, ReceiveBatchSize), ReceiveWait, cancellationToken);
+                        Math.Min(budget, ReceiveBatchSize), ReceiveWait, CancellationToken.None);
                     if (batch.Count == 0)
                     {
                         // Empty can mean the emulator lags: go on while a selected message is still there.
@@ -854,7 +870,7 @@ public sealed class MessageService(
         }
 
         DeadLetterResult result =
-            await DeadLetterAsync(entity, sequenceNumbers, reason, description, cancellationToken);
+            await DeadLetterGuardedAsync(entity, sequenceNumbers, reason, description, cancellationToken);
         return new DeadLetterSelection(result, active.Count, sequenceNumbers, messageIds);
     }
 

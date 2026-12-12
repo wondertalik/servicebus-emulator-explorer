@@ -214,31 +214,40 @@ public sealed class DeadLetterPassTests
     public async Task DeadLetter_cancelled_before_the_receive_changes_nothing_and_reports_not_processed()
     {
         _queue = Messages(1, 1);
-        CancellationToken cancelled = new(true);
-        _receiver.ReceiveMessagesAsync(Arg.Any<int>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>())
-            .ThrowsAsync(new OperationCanceledException(cancelled));
 
-        DeadLetterResult result = await Service().DeadLetterAsync(Orders, [1], "TestReason", null, cancelled);
+        DeadLetterResult result =
+            await Service().DeadLetterAsync(Orders, [1], "TestReason", null, new CancellationToken(true));
 
         result.Cancelled.ShouldBeTrue();
         result.Outcomes.ShouldBe([new DeadLetterOutcome(1, DeadLetterStatus.NotProcessed)]);
+        await _receiver.DidNotReceive()
+            .ReceiveMessagesAsync(Arg.Any<int>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
         await _receiver.DidNotReceive().DeadLetterMessageAsync(Arg.Any<ServiceBusReceivedMessage>(),
             Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task DeadLetter_finishes_a_received_batch_although_the_caller_cancelled()
+    public async Task DeadLetter_cancelled_during_a_receive_finishes_that_batch_and_receives_nothing_more()
     {
-        _queue = Messages(1, 2);
+        _queue = Messages(1, 3);
+        CancellationTokenSource caller = new();
+        // The caller gives up while the receive is under way; it still returns two of the three.
         _receiver.ReceiveMessagesAsync(Arg.Any<int>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>())
-            .Returns(_queue);
+            .Returns(_ =>
+            {
+                caller.Cancel();
+                return [_queue[0], _queue[1]];
+            });
 
         DeadLetterResult result =
-            await Service().DeadLetterAsync(Orders, [1, 2], "TestReason", null, new CancellationToken(true));
+            await Service().DeadLetterAsync(Orders, [1, 2, 3], "TestReason", null, caller.Token);
 
         result.DeadLettered.ShouldBe(2);
-        result.Cancelled.ShouldBeFalse();
-        // Each message is dead-lettered on its own timeout, not on the caller's cancelled token.
+        result.Cancelled.ShouldBeTrue();
+        result.Outcomes[2].ShouldBe(new DeadLetterOutcome(3, DeadLetterStatus.NotProcessed));
+        // The receive is not handed the caller's token, and each message is dead-lettered on its own timeout.
+        await _receiver.Received(1).ReceiveMessagesAsync(Arg.Any<int>(), Arg.Any<TimeSpan?>(),
+            Arg.Is<CancellationToken>(token => !token.CanBeCanceled));
         await _receiver.Received(2).DeadLetterMessageAsync(Arg.Any<ServiceBusReceivedMessage>(), "TestReason", null,
             Arg.Is<CancellationToken>(token => !token.IsCancellationRequested));
     }
