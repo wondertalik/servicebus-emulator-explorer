@@ -321,6 +321,18 @@ h1:focus {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
     gap: 0.75rem 1rem;
+    /* A label that wraps makes its field taller: keep the inputs of a row on one line. */
+    align-items: end;
+}
+
+/* The native field takes the margin and the input height of the Fluent fields next to it. */
+.send-fields .native-field {
+    margin-block: var(--spacingVerticalM, 12px);
+}
+
+.send-fields .native-field input {
+    box-sizing: border-box;
+    height: 32px;
 }
 
 .send-body {
