@@ -45,6 +45,38 @@ public sealed class SendDialogTests : ExplorerComponentTest
         sent.ShouldBe("Message scheduled on queue orders for 2026-12-02 18:00:00 UTC.");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Session_id_is_shown_and_marked_as_required_only_for_a_session_queue(bool requiresSession)
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+
+        IRenderedComponent<SendDialog> dialog = Render<SendDialog>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders"))
+            .Add(component => component.RequiresSession, requiresSession));
+
+        // The Fluent field shows a red star after a label that carries the required attribute.
+        string[] required = [.. dialog.FindAll("label[required]").Select(label => label.TextContent)];
+        required.ShouldBe(requiresSession ? ["Body", "Session ID"] : ["Body"]);
+    }
+
+    [Fact]
+    public async Task Body_is_marked_as_required_only_while_the_content_type_is_json()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        IRenderedComponent<SendDialog> dialog = Render<SendDialog>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+        IRenderedComponent<FluentTextInput> contentType = dialog.FindComponents<FluentTextInput>()
+            .Single(input => input.Instance.Label == "Content type");
+
+        dialog.FindAll("label[required]").ShouldHaveSingleItem().TextContent.ShouldBe("Body");
+        await dialog.InvokeAsync(() => contentType.Instance.ValueChanged.InvokeAsync("text/plain"));
+
+        // Any body, an empty one too, is accepted with another content type.
+        dialog.FindAll("label[required]").ShouldBeEmpty();
+    }
+
     private async Task<string?> ScheduleAsync(string utc)
     {
         string? sent = null;

@@ -656,3 +656,90 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
 - [ ] CI green on the pull request
 - [ ] Maintainer: merge the pull request, then the release pull request for 1.1.0, together with phase 8
 - [ ] `docker pull ghcr.io/wondertalik/servicebus-emulator-explorer:1.1.0` shows the new bar
+
+## Phase 10: Dead-letter action
+
+Plan: [`plan.md`](plan.md), "Implementation Plan: Phase 10". Issue #21.
+
+### Phase 10a: Spec
+
+- [x] **Task 49: Spec section "Phase 10"**
+  - Acceptance:
+    - `tasks/spec.md` has "Phase 10: Dead-letter action" with objective, user stories, the front-of-queue rule, UI, the `dead_letter_message` tool (parameters, annotations, result fields), outcomes, reason and description caps and default, forwarded dead letters, testing strategy, boundaries, success criteria and decisions, from issue #21.
+    - Lines elsewhere agree with it: the user story, the read-only row, the F4 pointer and its session-entities line, success criteria 4 and 6, the MCP "ask first" line, and the places in Phase 8 that say five tools.
+  - Verify: the section names every parameter and result field the later tasks build; no reference to an unwritten section.
+  - Files: `tasks/spec.md`, `tasks/plan.md`, `tasks/todo.md`
+  - Depends: none. Size: S.
+  - Commit: `docs: spec and plan for the dead-letter action`
+
+#### Checkpoint O
+- [x] Maintainer approves the Phase 10 spec section
+- [x] Maintainer approves the two ask-first items: the tool count in `scripts/check-mcp-endpoint.sh` (run by the CI `container` job) and new queues in the test fixture's `emulator-config.json`
+
+### Phase 10b: Service, UI and tool
+
+- [x] **Task 50: Dead-letter the front of a queue in the message service**
+  - Acceptance:
+    - `IMessageService.DeadLetterAsync(entity, sequenceNumbers, reason, description, ct)` moves the selected messages to the dead-letter queue with that reason and description when they are the first receivable messages of the queue or subscription.
+    - Otherwise it refuses with `WriteRefusal.NotAtFront` before anything is received; the text gives the number of receivable messages in front and no message content. A selected scheduled or deferred message is refused with `WriteRefusal.NotReceivable`, naming its sequence number and state.
+    - It receives as many messages as were selected. A received message that was not selected is put back at once and listed in the result as released.
+    - Outcomes per selected message: dead-lettered, not found, failed (with the reason), not processed. Cancellation is honoured before a batch is received; a received batch is finished.
+    - When the entity forwards dead-lettered messages, the result names the target.
+    - `WriteGuard` refuses read-only mode, a session-enabled entity, a missing reason, and a reason or description over the caps (`WriteRefusal.InvalidDeadLetterReason`), before the broker is called. Its two refusal texts that list the write actions name dead-letter too.
+    - No reason, description or body in any log line or exception message at Trace.
+    - `ResendPassAsync` and the re-send tests are unchanged.
+  - Verify: `dotnet test tests/ServiceBusEmulatorExplorer.IntegrationTests --filter "FullyQualifiedName~DeadLetterAction|FullyQualifiedName~Resend"` and `dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --filter "FullyQualifiedName~WriteGuard"`. Integration cases: the only message; the first two of five, the other three keep delivery count 0 (R31); a message not at the front is refused and nothing changes; a scheduled message in front is skipped; competing receiver (R33); reason and description at the caps round-trip (R32); session queue refused; read-only refused; log capture at Trace.
+  - Files: `Services/IMessageService.cs`, `Services/MessageService.cs`, `Services/WriteGuard.cs`, `Models/WriteResults.cs`, `IntegrationTests/Messages/DeadLetterActionTests.cs`, `IntegrationTests/emulator-config.json` (own queues for these tests), `UnitTests/Services/WriteGuardTests.cs`
+  - Depends: 49. Size: M.
+  - Commit: `feat: dead-letter the messages at the front of a queue`
+
+- [x] **Task 51: Dead-letter action in the UI** (bUnit green; the browser check is done at checkpoint P)
+  - Acceptance:
+    - The Messages tab has checkboxes; scheduled and deferred rows cannot be checked. The selection survives paging, as on the Dead-letter tab.
+    - A **Dead-letter** button, enabled when something is selected, opens a confirmation naming the entity and the count, with Reason (default `DeadLetteredByExplorer`), Description (optional) and one line saying that only the messages at the front of the queue can be dead-lettered.
+    - An invalid reason or description is shown in the dialog and blocks confirming. A refusal by the service (not at the front) is shown with its text; nothing changed.
+    - After the action: the outcomes list (like re-send's), both grids peek from the start, counts refresh.
+    - Hidden in read-only mode; disabled with the session tooltip on session-enabled entities.
+    - Purge and re-send behave as before.
+  - Verify: `dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --filter "FullyQualifiedName~Explorer|FullyQualifiedName~MessageGrid"`. Browser check against the running explorer: send a message to `orders`, dead-letter it, see it on the Dead-letter tab with the reason, re-send it back; with two messages, selecting only the second is refused with the explanation.
+  - Files: `Components/Pages/Explorer.razor`, `Components/Shared/MessageGrid.razor`, `wwwroot/app.css`, `UnitTests/Pages/ExplorerActionTests.cs`, `UnitTests/Shared/MessageGridTests.cs`
+  - Depends: 50. Size: M.
+  - Commit: `feat: dead-letter action on the messages tab`
+
+- [x] **Task 52: MCP tool `dead_letter_message`**
+  - Acceptance:
+    - `DeadLetterSelector` renamed to `MessageSelector`; `resend_dead_letter` behaves and answers exactly as before.
+    - A selector overload of `DeadLetterAsync` finds matches by peeking the active sub-queue: no match gives `notFound` and `scanned`; several without `allMatches` change nothing and list the matches; matches that are not at the front are an error result with the service's text.
+    - Tool `dead_letter_message`: the entity, one selector (`messageId`, `sequenceNumber`, or `bodyField` with `bodyValue`), `allMatches`, `reason`, `description`; validated through `ToolArguments`, naming the argument; all four hints set; a result with every field always present that matches its output schema.
+    - Absent in read-only mode (two tools listed). The descriptions of `list_entities` and `peek_messages` name it among the write tools.
+    - `scripts/check-mcp-endpoint.sh` expects six tools (R35).
+    - `docs/mcp-server.md` has the tool's reference, in step with its parameters and result fields.
+    - Log test at Trace: no reason, description, selector value or body.
+  - Verify: `dotnet test ServiceBusEmulatorExplorer.slnx --filter "FullyQualifiedName~Mcp"`; `scripts/check-mcp-endpoint.sh on` against a local image; one real call through the session's `servicebus-explorer` tools after the explorer is restarted.
+  - Files: `Services/DeadLetterSelector.cs` → `Services/MessageSelector.cs`, `Services/IMessageService.cs`, `Services/MessageService.cs`, `Mcp/WriteTools.cs`, `Mcp/EntityTools.cs`, `Mcp/MessageTools.cs`, `Mcp/ToolArguments.cs`, `Mcp/Models/DeadLetterToolResult.cs`, `scripts/check-mcp-endpoint.sh`, `docs/mcp-server.md`, unit and integration MCP tests
+  - Depends: 50. Size: M.
+  - Commit: `feat: dead_letter_message mcp tool`
+
+#### Checkpoint P
+- [ ] UI and tool both dead-letter against the local stack; re-send brings the messages back
+- [ ] R31 to R36 retired or recorded
+- [ ] Full suite, format check and code inspection green
+- [ ] Maintainer review
+
+### Phase 10c: Documentation
+
+- [x] **Task 53: README, project page, spec structure**
+  - Acceptance:
+    - README: the action under "Actions" with the front-of-queue rule, the tool in the MCP table, the read-only row.
+    - `site/index.html`: feature list and MCP block in step with the README.
+    - `tasks/spec.md`: project structure lines for the new files.
+    - Invented data only; `scripts/config-guard/check-config-secrets.sh` clean.
+  - Verify: links resolve; `scripts/preview-site.sh` shows the page; the full suite green.
+  - Files: `README.md`, `site/index.html`, `tasks/spec.md`
+  - Depends: 51, 52. Size: S.
+  - Commit: `docs: dead-letter action in the readme and project page`
+
+#### Checkpoint Q
+- [ ] Every Phase 10 success criterion passes
+- [ ] CI green on the pull request
+- [ ] Maintainer: merge and close #21

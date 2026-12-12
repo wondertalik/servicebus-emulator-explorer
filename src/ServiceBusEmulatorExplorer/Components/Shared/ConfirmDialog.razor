@@ -3,7 +3,7 @@
         <h2 id="@_titleId">@Title</h2>
         <div class="dialog-body">@ChildContent</div>
         <div class="dialog-actions">
-            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="OnConfirm" Disabled="Busy">@ConfirmText</FluentButton>
+            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="OnConfirm" Disabled="@(Busy || ConfirmDisabled)">@ConfirmText</FluentButton>
             <FluentButton OnClick="OnCancel" Disabled="Busy">Cancel</FluentButton>
             @if (Busy)
             {
@@ -31,5 +31,11 @@
     /// </summary>
     [Parameter]
     public bool Busy { get; set; }
+
+    /// <summary>
+    /// True while what the dialog asks for is not valid: only the confirm button is disabled.
+    /// </summary>
+    [Parameter]
+    public bool ConfirmDisabled { get; set; }
 
 }

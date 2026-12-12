@@ -321,6 +321,18 @@ h1:focus {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
     gap: 0.75rem 1rem;
+    /* A label that wraps makes its field taller: keep the inputs of a row on one line. */
+    align-items: end;
+}
+
+/* The native field takes the margin and the input height of the Fluent fields next to it. */
+.send-fields .native-field {
+    margin-block: var(--spacingVerticalM, 12px);
+}
+
+.send-fields .native-field input {
+    box-sizing: border-box;
+    height: 32px;
 }
 
 .send-body {
@@ -334,7 +346,21 @@ h1:focus {
     font-size: 0.875rem;
 }
 
-.native-field input {
+/* Native controls (checkboxes, the date field's calendar icon) follow the dark theme, which Fluent marks on the body. */
+body[data-theme="dark"] input[type="checkbox"],
+body[data-theme="dark"] .native-field input {
+    color-scheme: dark;
+}
+
+/* The red star of a required field, as the Fluent fields show it. */
+.native-field .required::after {
+    content: "*" / "";
+    margin-inline-start: 0.25rem;
+    color: var(--colorPaletteRedForeground1, #b10e1c);
+}
+
+.native-field input,
+.native-field textarea {
     padding: 0.35rem 0.5rem;
     border: 1px solid var(--colorNeutralStroke1, #d1d1d1);
     border-radius: 4px;
@@ -405,4 +431,19 @@ h1:focus {
 
 .fluent-layout-item[area="content"] .parent-topic + h1 {
     margin-block-start: 0.125rem;
+}
+
+.dead-letter-fields {
+    display: grid;
+    gap: 0.75rem;
+    margin-block-start: 0.75rem;
+}
+
+.native-field textarea {
+    resize: vertical;
+}
+
+.field-error {
+    margin-block: 0.5rem 0;
+    color: var(--colorPaletteRedForeground1, #b10e1c);
 }

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using ServiceBusEmulatorExplorer.Configuration;
 
 namespace ServiceBusEmulatorExplorer.IntegrationTests.Fixtures;
 
@@ -9,6 +10,18 @@ namespace ServiceBusEmulatorExplorer.IntegrationTests.Fixtures;
 /// </summary>
 public static class ExplorerFactory
 {
+    /// <summary>
+    /// Removes the explorer's flat variables from the test process, so that a developer's shell (for example an
+    /// <c>EXPLORER_MCP_TOKEN</c> set for an MCP client) cannot change a setting a test leaves at its default.
+    /// </summary>
+    static ExplorerFactory()
+    {
+        foreach (ExplorerSetting setting in ExplorerSettings.All)
+        {
+            Environment.SetEnvironmentVariable(setting.Variable, null);
+        }
+    }
+
     /// <summary>
     /// <paramref name="configure"/> adds test-only services or log providers.
     /// </summary>

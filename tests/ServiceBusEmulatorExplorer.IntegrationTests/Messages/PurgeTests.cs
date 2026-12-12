@@ -84,7 +84,7 @@ public sealed class PurgeTests(EmulatorFixture fixture, ITestContextAccessor tes
         CancellationToken cancellationToken = testContextAccessor.Current.CancellationToken;
 
         WriteRefusedException refused = await Should.ThrowAsync<WriteRefusedException>(() =>
-            Messages.PurgeAsync(EntityAddress.ForQueue("purge-sessions"), SubQueueKind.Main, cancellationToken));
+            Messages.PurgeAsync(EntityAddress.ForQueue("resend-sessions"), SubQueueKind.Main, cancellationToken));
 
         refused.Reason.ShouldBe(WriteRefusal.SessionEntity);
     }

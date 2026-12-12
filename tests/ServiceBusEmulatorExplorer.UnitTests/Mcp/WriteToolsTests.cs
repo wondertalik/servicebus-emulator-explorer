@@ -18,7 +18,10 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
     private CancellationToken CancellationToken => testContextAccessor.Current.CancellationToken;
 
     [Theory]
-    [InlineData(false, new[] { "list_entities", "peek_messages", "send_message", "purge", "resend_dead_letter" })]
+    [InlineData(false, new[]
+    {
+        "list_entities", "peek_messages", "send_message", "purge", "resend_dead_letter", "dead_letter_message"
+    })]
     [InlineData(true, new[] { "list_entities", "peek_messages" })]
     public void McpReadOnly_server_options_hold_the_write_tools_only_when_not_read_only(bool readOnly,
         string[] expected)
@@ -134,7 +137,7 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
     public async Task ResendDeadLetter_that_stopped_on_an_error_keeps_the_outcomes_and_says_so()
     {
         EntityAddress orders = EntityAddress.ForQueue("orders");
-        _messages.ResendDeadLettersAsync(orders, Arg.Any<DeadLetterSelector>(), true, MessageIdMode.Automatic,
+        _messages.ResendDeadLettersAsync(orders, Arg.Any<MessageSelector>(), true, MessageIdMode.Automatic,
                 Arg.Any<CancellationToken>())
             .Returns(new ResendSelection(
                 new ResendResult(
@@ -163,7 +166,7 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
     public async Task ResendDeadLetter_with_messages_it_could_not_receive_says_they_can_be_re_sent_again()
     {
         EntityAddress orders = EntityAddress.ForQueue("orders");
-        _messages.ResendDeadLettersAsync(orders, Arg.Any<DeadLetterSelector>(), true, MessageIdMode.Automatic,
+        _messages.ResendDeadLettersAsync(orders, Arg.Any<MessageSelector>(), true, MessageIdMode.Automatic,
                 Arg.Any<CancellationToken>())
             .Returns(new ResendSelection(
                 new ResendResult(
@@ -201,7 +204,7 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
         string name)
     {
         EntityAddress orders = EntityAddress.ForQueue("orders");
-        _messages.ResendDeadLettersAsync(orders, Arg.Any<DeadLetterSelector>(), false, mode,
+        _messages.ResendDeadLettersAsync(orders, Arg.Any<MessageSelector>(), false, mode,
                 Arg.Any<CancellationToken>())
             .Returns(new ResendSelection(
                 new ResendResult([new ResendOutcome(3, ResendStatus.DroppedAsDuplicate, "dropped")]),
@@ -222,7 +225,7 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
         await Should.ThrowAsync<ToolArgumentException>(() =>
             Tools().ResendDeadLetterAsync(queue: "orders", cancellationToken: CancellationToken));
 
-        await _messages.DidNotReceive().ResendDeadLettersAsync(Arg.Any<EntityAddress>(), Arg.Any<DeadLetterSelector>(),
+        await _messages.DidNotReceive().ResendDeadLettersAsync(Arg.Any<EntityAddress>(), Arg.Any<MessageSelector>(),
             Arg.Any<bool>(), Arg.Any<MessageIdMode>(), Arg.Any<CancellationToken>());
     }
 
@@ -301,6 +304,64 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
             WriteGuard.Validate(new OutgoingMessage { Body = "{\"a\": secretvalue}" }));
 
         refused.Message.ShouldBe("The body is not valid JSON (line 1, byte 7). Fix it or change the content type.");
+    }
+
+    [Fact]
+    public async Task DeadLetterMessage_passes_the_default_reason_and_no_description()
+    {
+        EntityAddress orders = EntityAddress.ForQueue("orders");
+        _messages.DeadLetterAsync(orders, Arg.Any<MessageSelector>(), false, Arg.Any<string>(), Arg.Any<string?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new DeadLetterSelection(
+                new DeadLetterResult([new DeadLetterOutcome(4, DeadLetterStatus.DeadLettered)], [], null), 3, [4],
+                new Dictionary<long, string> { [4] = "order-4" }));
+
+        DeadLetterToolResult result = await Tools().DeadLetterMessageAsync(queue: "orders", sequenceNumber: 4,
+            description: " ", cancellationToken: CancellationToken);
+
+        await _messages.Received(1).DeadLetterAsync(orders, Arg.Any<MessageSelector>(), false,
+            "DeadLetteredByExplorer", null, Arg.Any<CancellationToken>());
+        (result.Entity, result.DeadLettered, result.NotFound, result.Scanned, result.ForwardedTo, result.Note)
+            .ShouldBe(("queue orders", 1, false, 3, null, null));
+        result.Matches.ShouldBe([4]);
+        result.Released.ShouldBeEmpty();
+        result.Outcomes.ShouldBe([new DeadLetterToolOutcome(4, "deadLettered", "order-4", null)]);
+    }
+
+    [Fact]
+    public async Task DeadLetterMessage_notes_released_messages_and_the_forwarding_target()
+    {
+        _messages.DeadLetterAsync(Arg.Any<EntityAddress>(), Arg.Any<MessageSelector>(), Arg.Any<bool>(),
+                Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(new DeadLetterSelection(
+                new DeadLetterResult(
+                [
+                    new DeadLetterOutcome(4, DeadLetterStatus.DeadLettered),
+                    new DeadLetterOutcome(5, DeadLetterStatus.NotProcessed, "Not received, and still in the queue.")
+                ], [9], "orders-failed"),
+                6, [4, 5], new Dictionary<long, string> { [4] = "order-4", [5] = "order-5" }));
+
+        DeadLetterToolResult result = await Tools().DeadLetterMessageAsync(queue: "orders", bodyField: "kind",
+            bodyValue: "a", allMatches: true, reason: "TestReason", cancellationToken: CancellationToken);
+
+        (result.DeadLettered, result.ForwardedTo).ShouldBe((1, "orders-failed"));
+        result.Released.ShouldBe([9]);
+        result.Outcomes.Select(outcome => outcome.Status).ShouldBe(["deadLettered", "notProcessed"]);
+        result.Note.ShouldBe(
+            "1 selected message was not processed (status notProcessed); each outcome's error says why. Call again. " +
+            "The queue changed during the call: the messages in released were received without being selected and " +
+            "put back at once, which raises their delivery count by one. " +
+            "This entity forwards its dead-lettered messages to orders-failed; peek that entity to see them.");
+    }
+
+    [Theory]
+    [InlineData(DeadLetterStatus.DeadLettered, "deadLettered")]
+    [InlineData(DeadLetterStatus.NotFound, "notFound")]
+    [InlineData(DeadLetterStatus.Failed, "failed")]
+    [InlineData(DeadLetterStatus.NotProcessed, "notProcessed")]
+    public void DeadLetter_status_names_on_the_wire_are_written_out(DeadLetterStatus status, string name)
+    {
+        DeadLetterToolOutcome.StatusName(status).ShouldBe(name);
     }
 
     private WriteTools Tools()

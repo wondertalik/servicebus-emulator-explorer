@@ -29,7 +29,7 @@ public sealed class MessageTools(IMessageService messages, ILogger<MessageTools>
         "bodyJson when it is valid JSON (nested at most 48 levels), bodyText when it is UTF-8 text, bodyBase64 otherwise; bodyTruncated is true " +
         "when it was cut at maxBodyBytes (a cut JSON body comes as text). For the next page, call again with " +
         "fromSequenceNumber set to nextSequenceNumber; it is null at the end. This server works on the local " +
-        "emulator only. In read-only mode the write tools (resend_dead_letter, send_message, purge) are absent.")]
+        "emulator only. In read-only mode the write tools (resend_dead_letter, dead_letter_message, send_message, purge) are absent.")]
     public async Task<PeekResult> PeekMessagesAsync(
         [Description("Queue name. Give this, or topic and subscription.")]
         string? queue = null,

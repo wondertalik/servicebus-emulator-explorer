@@ -46,9 +46,12 @@ else
                 @if (Selectable)
                 {
                     <TemplateColumn TGridItem="MessageSummary" Title="Select">
-                        <input type="checkbox" class="select-message" checked="@_checked.Contains(context.SequenceNumber)"
-                               aria-label="@($"Select message {context.SequenceNumber}")"
-                               @onchange="@(args => ToggleAsync(context.SequenceNumber, args.Value is true))"/>
+                        @if (CanCheck?.Invoke(context) ?? true)
+                        {
+                            <input type="checkbox" class="select-message" checked="@_checked.Contains(context.SequenceNumber)"
+                                   aria-label="@($"Select message {context.SequenceNumber}")"
+                                   @onchange="@(args => ToggleAsync(context.SequenceNumber, args.Value is true))"/>
+                        }
                     </TemplateColumn>
                 }
                 <TemplateColumn Title="Sequence number" Align="DataGridCellAlignment.End">
@@ -107,6 +110,12 @@ else
     /// </summary>
     [Parameter]
     public bool Selectable { get; set; }
+
+    /// <summary>
+    /// Which messages get a checkbox when the grid is selectable; all of them when not set.
+    /// </summary>
+    [Parameter]
+    public Func<MessageSummary, bool>? CanCheck { get; set; }
 
     /// <summary>
     /// Raised with the sequence numbers checked so far; the selection survives paging.

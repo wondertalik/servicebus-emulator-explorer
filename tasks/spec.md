@@ -26,6 +26,7 @@ It is distributed as a Docker image, `ghcr.io/wondertalik/servicebus-emulator-ex
 - As a developer, I send a test message to a queue or topic.
 - As a developer, I re-send selected dead-lettered messages back to their entity after fixing a bug.
 - As a developer, I purge a queue or its dead-letter queue to get back to a clean state.
+- As a developer, I dead-letter the messages at the front of a queue or subscription with a reason I choose, so I can test my dead-letter handling and the re-send without writing a client (phase 10).
 - As a developer, I add the image to my compose file, set a few environment variables and it works; compose shows the container healthy.
 - As a team sharing an emulator, we set `EXPLORER_READONLY=true` so nobody sends, moves or deletes messages by accident.
 
@@ -42,15 +43,15 @@ It is distributed as a Docker image, `ghcr.io/wondertalik/servicebus-emulator-ex
 
 | Area | Choice |
 |---|---|
-| Runtime | .NET 11, SDK pinned in `global.json` to `11.0.100` (`rollForward: latestFeature`) |
+| Runtime | .NET 11, SDK pinned in `global.json` to exactly `11.0.101` (`rollForward: disable`): a newer SDK patch changes the implicit package versions and breaks the locked restore, so the SDK, the lock files and the Dockerfile's SDK image move together |
 | UI | Blazor Web App, interactive server render mode |
 | Components | `Microsoft.FluentUI.AspNetCore.Components` 5.1.0 + `.Icons` 5.1.0 |
 | Service Bus | `Azure.Messaging.ServiceBus` 7.21.0: `ServiceBusAdministrationClient` on the emulator HTTP port, `ServiceBusClient` on AMQP |
 | Health | ASP.NET Core health checks (`Microsoft.Extensions.Diagnostics.HealthChecks`) |
 | Tests | xUnit v3 4.0.3 (latest stable) on Microsoft.Testing.Platform; no `xunit.runner.visualstudio` or `Microsoft.NET.Test.Sdk`, Shouldly 4.3.0, NSubstitute 6.2.0, Bogus 35.6.5, bUnit 2.15.2, `Microsoft.AspNetCore.Mvc.Testing` 11.0.0, `Testcontainers.ServiceBus` 4.17.0 |
-| Formatting | `JetBrains.ReSharper.GlobalTools` 2026.3.0.2 as a local tool in `.config/dotnet-tools.json`; the maintainer's existing `.editorconfig` rules; `scripts/format-csharp.sh` with generic examples. Verified in task 2: it formats `net11.0` projects, both `.cs` and `.razor` (markup and `@code`); it does not touch `.csproj`. The CI check covers `.cs` and `.razor`. |
+| Formatting | `JetBrains.ReSharper.GlobalTools` 2026.3.1 as a local tool in `.config/dotnet-tools.json`; the maintainer's existing `.editorconfig` rules; `scripts/format-csharp.sh` with generic examples. Verified in task 2: it formats `net11.0` projects, both `.cs` and `.razor` (markup and `@code`); it does not touch `.csproj`. The CI check covers `.cs` and `.razor`. |
 | Packages | Central Package Management (`Directory.Packages.props`), `packages.lock.json` per project, locked restore in CI |
-| Container | Multi-stage `Dockerfile`, runtime on `mcr.microsoft.com/dotnet/aspnet:11.0.0-resolute-chiseled`, build on `mcr.microsoft.com/dotnet/sdk:11.0.100-resolute` (picked in task 12), non-root, linux/amd64 + linux/arm64 |
+| Container | Multi-stage `Dockerfile`, runtime on `mcr.microsoft.com/dotnet/aspnet:11.0.1-resolute-chiseled`, build on `mcr.microsoft.com/dotnet/sdk:11.0.101-resolute` (picked in task 12), non-root, linux/amd64 + linux/arm64 |
 | CI/CD | GitHub Actions; release-please creates the release (the manifest started at `0.0.0`; the first release came out as 1.0.0, see "Versioning"), and a job in the same workflow, gated on `release_created`, builds and pushes the image to GHCR, so the release and its image come from one run. Release-please writes with a GitHub App token, so its release PR runs the checks without approval (see "Maintainer Setup"). Dependabot for nuget, docker and github-actions |
 
 ## Configuration
@@ -63,7 +64,7 @@ Nothing is hardcoded. Every setting has a key in `appsettings.json`, and can be 
 | `Emulator:AmqpPort` | `EMULATOR_AMQP_PORT` | `5672` | Data plane: peek, send, receive |
 | `Emulator:HttpPort` | `EMULATOR_HTTP_PORT` | `5300` | Admin API and the emulator's `/health`. Same variable name the emulator uses for this port. |
 | `Explorer:HttpPort` | `EXPLORER_HTTP_PORT` | `8390` | Port the explorer listens on. Was `8080` before 1.1.0; changed because 8080 is taken on many development machines. |
-| `Explorer:ReadOnly` | `EXPLORER_READONLY` | `false` | Hides send, re-send and purge |
+| `Explorer:ReadOnly` | `EXPLORER_READONLY` | `false` | Hides send, re-send, dead-letter and purge |
 | `Explorer:RefreshSeconds` | `EXPLORER_REFRESH_SECONDS` | `5` | Auto-refresh interval for counts (when auto-refresh is switched on in the UI) |
 
 Sources, lowest to highest precedence:
@@ -150,7 +151,7 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
 
 ### F4 Actions (hidden when `EXPLORER_READONLY=true`)
 - **Write guard**: every write method in `IMessageService` passes one guard first. It refuses with a typed `WriteRefusedException` (reason `ReadOnly`, `SessionEntity`, `SessionIdRequired`, `TooLarge`, `InvalidTimeToLive` or `InvalidJson`) before the broker is called. The UI hides the controls in read-only mode and disables them on session entities, but the service refusal is what tests prove.
-- **Send**: target queue or topic (from a subscription's explorer: its topic); body, content type (default `application/json`), subject, message ID (optional), correlation ID, session ID (required on a session-enabled queue), application properties as key/value rows, optional time to live and optional scheduled enqueue time (UTC).
+- **Send**: target queue or topic (from a subscription's explorer: its topic); body, content type (default `application/json`), subject, message ID (optional), correlation ID, session ID (required on a session-enabled queue, and marked there with a red star; the body is marked the same way while the content type is JSON, because an empty body is not valid JSON; no other field of the form is required), application properties as key/value rows, optional time to live and optional scheduled enqueue time (UTC).
   - Refused before sending: more than 256 KB, counted as UTF-8 bytes of the body and the properties; a time to live of 0 or more than 1 hour (the emulator's maximum); a body that is not valid JSON when the content type is JSON (`application/json` or `+json`). A refusal by the broker is shown with its text.
   - A message sent to a topic reaches every subscription whose rules match; the dialog says so.
   - Since 1.1.0 (shared with `send_message`): a message sent without a message ID gets a new GUID from the explorer, so the sender learns the ID; the invalid-JSON refusal gives the line and byte of the error, not the parser's text, which can quote the body; and the log line of a send no longer contains the message ID, which an agent can later use as a selector.
@@ -169,7 +170,8 @@ From the [emulator documentation](https://learn.microsoft.com/en-us/azure/servic
   - Side effect: abandoned messages get their delivery count raised by one on Azure Service Bus. Emulator 2.0.1 does not count abandons in the dead-letter sub-queue (verified in task 22). The confirmation says both.
   - The result lists each selected message as re-sent, re-sent with the original kept (with the reason), failed with the reason, not found, or not processed (with the reason, unless the re-send was cancelled).
 - **Purge**: queue or dead-letter queue. Confirmation naming the entity, the sub-queue and the current peek-based count (with its `+` when capped). Receives and completes in batches of 100, with a 2-second receive wait, until a receive comes back empty; shows the number removed and recounts. Scheduled and deferred messages cannot be received this way and stay. A cancellation (leaving the page) stops it, closes the receiver and reports what was removed so far; messages received but not completed come back when their lock is released.
-- **Session-enabled entities**: re-send and purge need a receive, which requires a session there. Both are disabled with a tooltip explaining why, and the service refuses them. Peek works; send works with a session ID.
+- **Dead-letter** (phase 10): the selected messages at the front of a queue or subscription are moved to its dead-letter queue with a reason and description; see "Phase 10" below.
+- **Session-enabled entities**: re-send, purge and dead-letter need a receive, which requires a session there. They are disabled with a tooltip explaining why, and the service refuses them. Peek works; send works with a session ID.
 - All senders and receivers are created per operation over the single `ServiceBusClient` and disposed afterwards.
 
 ### F7 Entity properties (task 22a)
@@ -267,7 +269,7 @@ scripts/config-guard/test-check-config-secrets.sh
 ```
 servicebus-emulator-explorer/
 ├── ServiceBusEmulatorExplorer.slnx        # Root solution; src/ is a directory on disk only (its project sits at the solution root, no solution folder); the test projects are in a solution folder named `Tests` (directory on disk stays `tests/`)
-├── global.json                            # SDK 11.0.100
+├── global.json                            # SDK 11.0.101, exact
 ├── Directory.Build.props                  # net11.0, nullable, warnings as errors, lock files, git hooks registration
 ├── Directory.Packages.props               # Central package versions, grouped by area
 ├── .editorconfig                          # Formatting rules
@@ -410,9 +412,9 @@ Conventions:
 1. `docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build` brings up SQL Server, the emulator and the explorer; the explorer container is `healthy` within 30 s. `docker compose up -d` alone brings up the emulator for `dotnet run`.
 2. With `EXPLORER_HTTP_PORT=5401` the explorer is reachable on `http://localhost:5401` and stays healthy.
 3. The queues and topics page lists every entity from `azure-service-bus-emulator-config.json` with counts matching the messages actually in each entity (computed by peeking). A message sent to `orders-expiring` appears on its Dead-letter tab after its TTL; the emulator sweeps periodically, so allow about 40 seconds.
-4. After sending 3 messages through the UI and dead-lettering 1 with a test client, counts update on Refresh, the message appears on the Dead-letter tab with its reason, and re-send moves it back.
+4. After sending 3 messages through the UI and dead-lettering the first one with the Dead-letter action, counts update on Refresh, the message appears on the Dead-letter tab with its reason, and re-send moves it back.
 5. Purge empties a queue and reports the number removed.
-6. With `EXPLORER_READONLY=true`, no send, re-send or purge control is rendered and the corresponding service calls are rejected.
+6. With `EXPLORER_READONLY=true`, no send, re-send, dead-letter or purge control is rendered and the corresponding service calls are rejected.
 7. Stopping the emulator turns `/health/ready` and the UI badge unhealthy within one refresh, while `/health/live` and the container health stay healthy.
 8. CI passes on a clean clone: format check, build, unit, integration and container health job.
 9. A release-please release publishes `ghcr.io/wondertalik/servicebus-emulator-explorer:{X.Y.Z,X.Y,latest}` for linux/amd64 and linux/arm64.
@@ -445,7 +447,7 @@ These cannot be done from the repository and are needed once. Workflows: `build-
 | Auto-refresh interval | `EXPLORER_REFRESH_SECONDS`, default 5 |
 | Container-health CI job | Yes, since 1.0.0 |
 | Docs-only changes in CI | A `changes` job in `build-and-test.yml` compares the commits; when every changed file is `*.md` or under `docs/` or `site/`, `build-test` and `container` are skipped by `if:`. `paths-ignore` is not used, because it would leave the required checks pending; a skipped job counts as passed. No base commit, or a failed diff, counts as code, and if the `changes` job fails, both jobs run |
-| Formatter | ReSharper CLI 2026.3.0.2 with the maintainer's existing `.editorconfig` and `format-csharp.sh` |
+| Formatter | ReSharper CLI 2026.3.1 with the maintainer's existing `.editorconfig` and `format-csharp.sh` |
 | Code inspection | `scripts/inspect-code.sh` in the `build-test` job after the build, severity WARNING and above, `.cs` and `.razor`, no build of its own (`--no-build`; restored references are enough). Findings are fixed at the cause; a suppression comment only for a proven false positive, with the reason next to it. Added after the IDE flagged Razor errors the compiler accepted: a literal `"` before `@Name` in markup text makes ReSharper misparse the element (use `&quot;`), and the formatter then writes `</Tag >` |
 | Solution format | `.slnx` |
 | Message counts | Computed by peeking, capped at 1000 per sub-queue; the emulator's admin counts are 0 and are not used |
@@ -575,7 +577,9 @@ Tool names use lower case with underscores. Parameter and result field names are
 | `send_message` | changes state, not destructive, not idempotent | Sends one message to a queue or topic |
 | `purge` | destructive, idempotent | Removes every receivable message of a queue, subscription or dead-letter queue |
 
-Every tool sets all four hints explicitly, because the SDK sends only the hints that are set and the protocol defaults for the others are `destructive` and `open world`. All five set the open-world hint to false: they touch only the local emulator. Server identity is set explicitly to `servicebus-emulator-explorer` with the release version, which comes from `version.txt` through the build (`<Version>` in `Directory.Build.props`; the Dockerfile copies the file).
+Phase 10 adds a sixth tool, `dead_letter_message`; see D5 there.
+
+Every tool sets all four hints explicitly, because the SDK sends only the hints that are set and the protocol defaults for the others are `destructive` and `open world`. All of them set the open-world hint to false: they touch only the local emulator. Server identity is set explicitly to `servicebus-emulator-explorer` with the release version, which comes from `version.txt` through the build (`<Version>` in `Directory.Build.props`; the Dockerfile copies the file).
 
 **`list_entities`**
 - Parameter: `includeCounts` (default true).
@@ -638,7 +642,7 @@ src/ServiceBusEmulatorExplorer/
 │   ├── ToolArguments.cs          # argument validation shared by the tools
 │   ├── EntityTools.cs            # list_entities
 │   ├── MessageTools.cs           # peek_messages
-│   ├── WriteTools.cs             # resend_dead_letter, send_message, purge
+│   ├── WriteTools.cs             # resend_dead_letter, send_message, purge; dead_letter_message since phase 10
 │   └── Models/                   # tool input and output records
 tests/ServiceBusEmulatorExplorer.UnitTests/Mcp/
 tests/ServiceBusEmulatorExplorer.IntegrationTests/Mcp/
@@ -704,7 +708,7 @@ public sealed class MessageTools(IMessageService messages)
 |---|---|---|
 | Unit | Argument validation for every tool; body form and truncation; selector matching, including nested JSON paths; the Host, Origin and token checks with every combination of present, absent, valid and invalid; token length validation; write tools absent from the list in read-only mode; every tool sets all four hints; the log filter caps the SDK categories | xUnit v3, NSubstitute for the services |
 | Integration | Each tool end to end over HTTP, with the SDK's MCP client (`HttpClientTransport` over the factory's `HttpClient`) against `WebApplicationFactory` and the emulator container | The shared emulator fixture; every test owns its entities |
-| Container (CI) | The `container` job checks `/mcp` on the built image: off answers 404; then, with the endpoint on and a generated, masked token: initialize and `tools/list` (five tools), 401 without the token or with a wrong one, 403 for a foreign `Host` or `Origin`, 405 for GET | `scripts/check-mcp-endpoint.sh` (curl only), the same script locally |
+| Container (CI) | The `container` job checks `/mcp` on the built image: off answers 404; then, with the endpoint on and a generated, masked token: initialize and `tools/list` (five tools; six since phase 10), 401 without the token or with a wrong one, 403 for a foreign `Host` or `Origin`, 405 for GET | `scripts/check-mcp-endpoint.sh` (curl only), the same script locally |
 
 Integration cases that must exist:
 - `list_entities` returns the fixture's entities with counts that match what the test sent.
@@ -732,7 +736,7 @@ Always:
 - Return refusals as tool errors the agent can read, never as a silent empty success.
 
 Ask first:
-- Adding a tool or a transport, or any tool that receives or removes messages beyond re-send and purge.
+- Adding a tool or a transport, or any tool that receives or removes messages beyond re-send, purge and (since phase 10) dead-letter.
 - Upgrading the MCP SDK to a new major version.
 
 Never:
@@ -893,6 +897,158 @@ Where this phase and "Layout", F1, F2 or F3 above disagree, this phase wins. Eve
 
 - Which Fluent UI Blazor 5 components fit the bar and the settings panel, and how the theme is switched at run time in version 5 (check the documentation, then a short spike).
 - Whether the explorer can change the tab path without re-creating the page component and losing the loaded grid (spike; the fallback is to reload the grid on a tab change).
+
+## Phase 10: Dead-letter action
+
+Status: built in tasks 49 to 53 of `tasks/plan.md` (outcomes recorded there); not yet released. Issue #21.
+
+### Objective
+
+Let a developer, and an agent through the MCP server, move messages to the dead-letter queue with a reason they choose, so that dead-letter handling and the re-send can be tested without a hand-written client and without waiting for a message to expire on `orders-expiring`.
+
+User stories:
+- As a developer, I send a test message, select it on the Messages tab and dead-letter it with a reason and description, and see it on the Dead-letter tab.
+- As an agent, I dead-letter a message that I select by message ID, sequence number or a field of its JSON body, to set up a case for the developer's dead-letter handling.
+- As a developer, I am told when a message cannot be dead-lettered because others are in front of it, and nothing changes then.
+
+Out of scope for this phase:
+- Dead-lettering a message from the middle of a queue. The messages in front would have to be received and put back, which raises their delivery counts and can make the broker dead-letter them. It can be added later without a breaking change: the same button and tool would then accept what they refuse now.
+- Scheduled and deferred messages, and session-enabled entities (no session-aware receive, as before).
+
+Everything not named here stays as it is: peek, send, re-send, purge, counts, read-only mode.
+
+### D1 The front-of-queue rule
+
+Service Bus cannot receive one chosen active message; a receive hands out the next ones. Therefore:
+
+- The action applies to a queue or a subscription, on its active sub-queue. From a subscription the message goes to that subscription's dead-letter queue; other subscriptions keep their copies.
+- **The selected messages must be the first receivable messages of the entity.** Receivable means state Active; scheduled and deferred messages are skipped when the front is determined, because a receive skips them too. With N messages selected, they must be exactly the first N receivable ones.
+- The service checks this by peeking, before anything is received. When the selection is not the front, it refuses with `WriteRefusal.NotAtFront`; the text gives the number of receivable messages in front that were not selected and says what to do (select them too, or receive or purge them first). When a selected message is scheduled or deferred, it refuses with `WriteRefusal.NotReceivable`, naming the sequence number and the state. Neither text contains message content.
+- A selected message that is no longer in the queue at the check is reported as not found; the others must still be the front.
+- The rule is enforced in `IMessageService`. The UI and the tool do not check it themselves.
+
+### D2 The pass
+
+- After the check the service receives as many messages as were selected, in batches of at most 100, and calls the broker's dead-letter operation on each selected one with the reason and description.
+- The queue can change between the check and the receive, for example when a consumer of the developer's application takes a message in that moment. A received message that was not selected is put back at once and listed in the result as released; on Azure Service Bus that raises its delivery count by one, and a message at its last allowed delivery is then dead-lettered by the broker. This is the only way the action touches an unselected message.
+- A selected message that the receive does not return is reported as not found when a peek at its sequence number no longer finds it, and as not processed otherwise.
+- An empty receive while a peek still finds a selected message is retried (the emulator lags after heavy work), up to the stall limit purge and re-send use.
+- Cancellation (leaving the page, a client that disconnects) is honoured before a batch is received. A received batch is finished on its own timeout, so no message is left locked.
+- When the dead-letter call fails for a message (for example its lock was lost), the outcome is failed, the message is put back and stays active, and the rest of its batch is still handled. The outcome's text names the failure reason or the exception type, never the exception's text, which could repeat the dead-letter reason. After a timeout the text says that the outcome is not known. After a batch in which a message was put back (a failed one, or one that was not selected), no further batch is received: a message put back is at the front again and would be received once more, raising its delivery count each time. The selected messages not yet received are then not processed. An error of the receive itself stops the pass and keeps the outcomes, like re-send.
+- Outcomes per selected message: dead-lettered, not found, failed (with the reason), not processed (with the reason).
+- When the entity forwards its dead-lettered messages (`ForwardDeadLetteredMessagesTo`), the result names the target, because the messages will not be in the entity's own dead-letter queue.
+- The re-send pass is not changed by this phase.
+
+### D3 Reason and description
+
+- Reason: required, 1 to 4096 characters, not only white space. Default `DeadLetteredByExplorer`, one constant used by the UI and the tool.
+- Description: optional, at most 4096 characters.
+- 4096 is the limit of the Service Bus SDK for both (`Constants.MaxDeadLetterReasonLength`), so the explorer accepts what any client can send and refuses the rest with its own text.
+- Checked in `WriteGuard` before the broker is called; a violation is `WriteRefusal.InvalidDeadLetterReason`, and the text names which of the two and the limit, not the value.
+- Both are message content: they are never written to a log line or an exception message, at any level.
+- They are shown where dead letters already show them: the detail panel and `peek_messages`.
+
+### D4 UI
+
+- The Messages tab shows the checkbox column the Dead-letter tab has. Rows that are scheduled or deferred have no checkbox. The selection survives paging.
+- A **Dead-letter** button next to Purge, enabled when at least one message is checked.
+- The confirmation names the entity and the number of messages, has the fields Reason (filled with the default, marked with a red star as required) and Description, and says in one line that only the messages at the front of the queue can be dead-lettered. When the entity forwards dead-lettered messages it names the target. An invalid reason or description is shown under the fields as it is typed, and Confirm stays disabled.
+- A refusal by the service is shown with its text, and the selection is kept.
+- After the action: the list of outcomes (as after a re-send), both grids peek from the start, the counts are read again.
+- Hidden in read-only mode. On a session-enabled entity there are no checkboxes and the button is disabled, with the tooltip purge and re-send use.
+
+### D5 MCP tool `dead_letter_message`
+
+| Tool | Annotations | Purpose |
+|---|---|---|
+| `dead_letter_message` | changes state, not destructive, not idempotent, closed world | Moves selected messages at the front of a queue or subscription to its dead-letter queue, with a reason and description |
+
+- Parameters: the entity (`queue`, or `topic` with `subscription`); exactly one selector, which is `messageId`, `sequenceNumber`, or `bodyField` with `bodyValue` (the selectors of `resend_dead_letter`, applied to the active sub-queue); `allMatches` (default false); `reason` (default `DeadLetteredByExplorer`); `description` (default none). Every parameter is optional with a default and validated by the tool, naming the offending argument.
+- Matches are found by peeking, which locks nothing. Then the rules of D1 to D3 apply through the same service method the UI calls.
+- Result fields, always present: `entity`; `deadLettered` (the number moved); `notFound` (true when nothing matched); `scanned` (messages examined); `matches` (the matching sequence numbers); `forwardedTo` (the forwarding target, or null); `released` (sequence numbers of unselected messages that were received and put back; normally empty); `note`; `outcomes`, each with `sequenceNumber`, `status` (`deadLettered`, `notFound`, `failed`, `notProcessed`), `messageId` and `error`. The status names are mapped explicitly, so renaming an enum member cannot change them.
+- No match: `deadLettered` 0, `notFound` true and `scanned`. Several matches without `allMatches`: nothing changes, `matches` lists them and `note` says how to go on.
+- Matches that are not at the front, a scheduled or deferred match, a session-enabled entity and an invalid reason or description are tool results with `isError` true and the service's text.
+- Not destructive, because a re-send brings the message back; the description says that from a subscription a re-send goes to the topic.
+- Absent in read-only mode, like the other write tools: a client then sees two tools. With writes on it sees six. The descriptions of `list_entities` and `peek_messages` name it among the write tools.
+- Adding the tool does not rename or remove anything; `resend_dead_letter` keeps its parameters, result fields and behaviour. The selector type the two tools share is renamed in the code only.
+
+### Project structure additions
+
+```
+src/ServiceBusEmulatorExplorer/
+├── Services/MessageSelector.cs          # was DeadLetterSelector; selects on either sub-queue
+├── Services/MessageService.DeadLetter.cs  # the dead-letter pass, a part of MessageService
+├── Mcp/Models/DeadLetterToolResult.cs   # result of dead_letter_message
+tests/ServiceBusEmulatorExplorer.IntegrationTests/
+├── Messages/DeadLetterActionTests.cs
+├── Mcp/DeadLetterMessageTests.cs
+```
+
+`WriteTools.cs` gains the tool; `IMessageService`, `MessageService`, `WriteGuard` and `Models/WriteResults.cs` gain the action and its result.
+
+### Testing strategy
+
+| Level | What |
+|---|---|
+| Unit | `WriteGuard`: reason missing, white space, at and over the cap; description at and over the cap; read-only. Tool arguments: each selector, none, two at once. The tool's four hints. Status names |
+| Component (bUnit) | Checkboxes on the Messages tab, none on scheduled and deferred rows; the button's enabled state; the dialog's fields, default and validation; a refusal shown with the selection kept; outcomes; hidden in read-only mode; not offered on a session entity |
+| Integration | Against the emulator. The fixture is at the emulator's limit of 50 queues and topics, so the service's and the tool's tests share one queue, `dead-letter-action`, which every test empties first; the tool's subscription case uses `mcp-write-topic` |
+
+Integration cases that must exist:
+- The only message of a queue is dead-lettered; a peek of the dead-letter queue shows the reason and description.
+- Of five messages the first two are dead-lettered; the other three stay active with delivery count 0.
+- A selection that is not the front is refused, and no message changed state or delivery count.
+- A scheduled message in front of the selection is skipped; a selected scheduled message is refused.
+- A selected message that another receiver completed first is reported as not found.
+- A reason and a description of 4096 characters each round-trip unchanged.
+- From a subscription: only that subscription's copy is dead-lettered (through the tool).
+- Refused on a session-enabled queue and in read-only mode.
+
+Cases the emulator does not produce on demand are unit tests with a substituted client: a message received in the race and put back, a refusing broker, forwarded dead letters, cancellation.
+- `dead_letter_message` by message ID, by sequence number and by body field; no match; several matches with and without `allMatches`; not at the front as an error result; the result matches its output schema in every case.
+- The tool list has six tools, two in read-only mode.
+- A log-capturing test at Trace: no reason, description, selector value or body in any line, for the service and for the tool.
+- The existing re-send tests pass unchanged.
+
+The container check (`scripts/check-mcp-endpoint.sh`) expects six tools.
+
+### Boundaries (additions)
+
+Always:
+- Enforce the front-of-queue rule in the service, before anything is received.
+- Keep the UI and the tool on the same service method and the same `WriteGuard`.
+
+Ask first:
+- Dead-lettering from the middle of a queue, or any other change that receives messages that were not selected.
+
+Never:
+- Receive more messages than were selected.
+- Put a reason, a description or a selector value into a log line or an exception message.
+
+### Success criteria
+
+1. A message sent to `orders` from the UI, selected and confirmed, is on the Dead-letter tab with the given reason and description, and re-send brings it back.
+2. With two messages on a queue, selecting only the second is refused with the explanation, and both are unchanged.
+3. An agent dead-letters a message it selects by a body field and then finds it with `peek_messages` on the dead-letter sub-queue.
+4. With `EXPLORER_READONLY=true` there is no control and no tool, and the service call is refused. On `orders-sessions` the action is not offered and the service refuses it.
+5. No log line contains a reason, description or body, and every test, the format check and the code inspection pass.
+6. README, `docs/mcp-server.md` and the project page describe the action and its rule.
+
+### Decisions
+
+| Topic | Decision |
+|---|---|
+| Which messages | Only those at the front of the queue or subscription; anything else is refused before a receive |
+| Where | UI and MCP tool, one service method |
+| Reason and description | Editable; default reason `DeadLetteredByExplorer`; at most 4096 characters each, the SDK's limit |
+| Unselected message received in a race | Put back at once and reported as released |
+| Cancellation | Before a batch; a received batch is finished |
+| Tool hints | Changes state, not destructive, not idempotent, closed world |
+| Re-send code | Unchanged |
+
+### Open questions for the plan
+
+None.
 
 ## Open Questions
 

@@ -9,6 +9,42 @@ public sealed class WriteGuardTests(ITestContextAccessor testContextAccessor)
 {
     private readonly IEntityService _entities = Substitute.For<IEntityService>();
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void WriteGuard_refuses_a_missing_dead_letter_reason(string? reason)
+    {
+        Refusal(() => WriteGuard.ValidateDeadLetterText(reason, null)).ShouldBe(WriteRefusal.InvalidDeadLetterReason);
+    }
+
+    [Fact]
+    public void WriteGuard_accepts_a_dead_letter_reason_and_description_of_4096_characters_and_no_more()
+    {
+        string atLimit = new('x', WriteGuard.MaxDeadLetterTextLength);
+        string over = atLimit + "x";
+
+        Should.NotThrow(() => WriteGuard.ValidateDeadLetterText(atLimit, atLimit));
+        Should.NotThrow(() => WriteGuard.ValidateDeadLetterText(WriteGuard.DefaultDeadLetterReason, null));
+        Refusal(() => WriteGuard.ValidateDeadLetterText(over, null)).ShouldBe(WriteRefusal.InvalidDeadLetterReason);
+        Refusal(() => WriteGuard.ValidateDeadLetterText("reason", over))
+            .ShouldBe(WriteRefusal.InvalidDeadLetterReason);
+    }
+
+    [Fact]
+    public void WriteGuard_names_the_field_and_the_limit_of_a_dead_letter_text_but_not_its_value()
+    {
+        string over = "secret-" + new string('x', WriteGuard.MaxDeadLetterTextLength);
+
+        WriteRefusedException reason =
+            Should.Throw<WriteRefusedException>(() => WriteGuard.ValidateDeadLetterText(over, null));
+        WriteRefusedException description =
+            Should.Throw<WriteRefusedException>(() => WriteGuard.ValidateDeadLetterText("reason", over));
+
+        reason.Message.ShouldBe("The dead-letter reason is 4103 characters; at most 4096 are allowed.");
+        description.Message.ShouldBe("The dead-letter description is 4103 characters; at most 4096 are allowed.");
+    }
+
     [Fact]
     public void WriteGuard_counts_the_256_KB_limit_in_utf8_bytes_not_characters()
     {
@@ -67,6 +103,34 @@ public sealed class WriteGuardTests(ITestContextAccessor testContextAccessor)
     public void WriteGuard_leaves_other_bodies_alone(string? contentType)
     {
         Should.NotThrow(() => WriteGuard.Validate(new OutgoingMessage { Body = "{\"a\":", ContentType = contentType }));
+    }
+
+    [Fact]
+    public async Task Dead_letter_guard_reads_the_properties_once_and_refuses_a_session_entity()
+    {
+        CancellationToken cancellationToken = testContextAccessor.Current.CancellationToken;
+        EntityAddress orders = EntityAddress.ForQueue("orders");
+        EntityAddress carts = EntityAddress.ForQueue("carts");
+        EntityProperties plain = new()
+        {
+            Kind = EntityKind.Queue, Status = "Active", DefaultMessageTimeToLive = TimeSpan.FromHours(1),
+            RequiresSession = false, ForwardDeadLetteredMessagesTo = "orders-failed"
+        };
+        _entities.GetPropertiesAsync(orders, Arg.Any<CancellationToken>()).Returns(plain);
+        _entities.GetPropertiesAsync(carts, Arg.Any<CancellationToken>())
+            .Returns(plain with { RequiresSession = true });
+        WriteGuard guard = Guard(false);
+
+        EntityProperties read = await guard.EnsureCanDeadLetterAsync(orders, "TestReason", null, cancellationToken);
+
+        read.ForwardDeadLetteredMessagesTo.ShouldBe("orders-failed");
+        (await RefusalAsync(() => guard.EnsureCanDeadLetterAsync(carts, "TestReason", null, cancellationToken)))
+            .ShouldBe(WriteRefusal.SessionEntity);
+        // An invalid text is refused before the emulator is asked anything.
+        (await RefusalAsync(() => guard.EnsureCanDeadLetterAsync(carts, " ", null, cancellationToken)))
+            .ShouldBe(WriteRefusal.InvalidDeadLetterReason);
+        await _entities.Received(2).GetPropertiesAsync(Arg.Any<EntityAddress>(), Arg.Any<CancellationToken>());
+        await _entities.DidNotReceive().GetRequiresSessionAsync(Arg.Any<EntityAddress>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

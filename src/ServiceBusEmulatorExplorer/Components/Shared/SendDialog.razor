@@ -15,7 +15,7 @@
         <div class="send-form">
             <FluentTextArea @bind-Value="_body" Label="Body" Height="12rem" Width="100%" Resize="TextAreaResize.Vertical"
                             Placeholder="Message body, for example {&quot;orderId&quot;: 1}"
-                            Spellcheck="false" Class="send-body"/>
+                            Spellcheck="false" Class="send-body" Required="@BodyRequired"/>
             <p class="body-meta">@BodySize</p>
             <div class="send-fields">
                 <FluentTextInput @bind-Value="_contentType" Label="Content type"/>
@@ -24,7 +24,7 @@
                 <FluentTextInput @bind-Value="_correlationId" Label="Correlation ID"/>
                 @if (RequiresSession)
                 {
-                    <FluentTextInput @bind-Value="_sessionId" Label="Session ID (required)" Required="true"/>
+                    <FluentTextInput @bind-Value="_sessionId" Label="Session ID" Required="true"/>
                 }
                 <FluentTextInput @bind-Value="_timeToLive" Label="Time to live (hh:mm:ss, at most 01:00:00)"
                                  Placeholder="Entity default"/>
@@ -100,12 +100,18 @@
     [Parameter]
     public EventCallback<string> OnSent { get; set; }
 
+    /// <summary>
+    /// A JSON content type needs a body: an empty one is not valid JSON and is refused.
+    /// </summary>
+    private bool BodyRequired => WriteGuard.IsJson(_contentType);
+
     private string BodySize
     {
         get
         {
             int bytes = WriteGuard.EncodedSize(new OutgoingMessage { Body = _body ?? "", ContentType = null });
-            return $"{bytes:N0} of {WriteGuard.MaxMessageBytes:N0} bytes (256 KB, the emulator's limit)";
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{bytes:N0} of {WriteGuard.MaxMessageBytes:N0} bytes (256 KB, the emulator's limit)");
         }
     }
 

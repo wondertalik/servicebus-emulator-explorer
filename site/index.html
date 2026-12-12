@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>servicebus-emulator-explorer</title>
-  <meta name="description" content="A web UI and MCP server for the Azure Service Bus emulator: browse queues and topics, peek messages, send, re-send dead letters and purge. Runs as a Docker image next to the emulator.">
+  <meta name="description" content="A web UI and MCP server for the Azure Service Bus emulator: browse queues and topics, peek messages, send, dead-letter, re-send dead letters and purge. Runs as a Docker image next to the emulator.">
   <link rel="canonical" href="https://wondertalik.github.io/servicebus-emulator-explorer/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="servicebus-emulator-explorer">
   <meta property="og:title" content="servicebus-emulator-explorer">
-  <meta property="og:description" content="Web UI and MCP server for the Azure Service Bus emulator. Browse queues and topics, peek messages, send, re-send dead letters and purge.">
+  <meta property="og:description" content="Web UI and MCP server for the Azure Service Bus emulator. Browse queues and topics, peek messages, send, dead-letter, re-send dead letters and purge.">
   <meta property="og:url" content="https://wondertalik.github.io/servicebus-emulator-explorer/">
   <meta property="og:image" content="https://wondertalik.github.io/servicebus-emulator-explorer/images/queue-message-detail.png">
   <meta property="og:image:width" content="1440">
@@ -43,7 +43,7 @@
           <a class="shot" href="images/queue-message-detail.png" data-light="images/queue-message-detail.png" data-dark="images/queue-message-detail-dark.png">
             <picture>
               <source media="(prefers-color-scheme: dark)" srcset="images/queue-message-detail-dark.png">
-              <img src="images/queue-message-detail.png" width="1440" height="900" alt="Explorer page for the orders queue, Messages tab: active and scheduled order messages in a grid, with the detail panel open on a JSON order message showing its pretty-printed body, a Copy button and its system properties">
+              <img src="images/queue-message-detail.png" width="1440" height="900" alt="Explorer page for the orders queue, Messages tab: active and scheduled order messages in a grid, the first two ticked for Dead-letter selected, with the detail panel open on a JSON order message showing its pretty-printed body, a Copy button and its system properties">
             </picture>
           </a>
         </figure>
@@ -56,6 +56,7 @@
           <li>Peek at messages and dead letters, page by page.</li>
           <li>Read a message in detail: body, properties and dead-letter reason.</li>
           <li>Send a message to a queue or topic.</li>
+          <li>Dead-letter a message with a reason you choose, to test your dead-letter handling.</li>
           <li>Re-send dead letters to the entity they came from.</li>
           <li>Purge a queue or a dead-letter queue.</li>
           <li>Read-only mode hides everything that changes data.</li>
@@ -73,6 +74,15 @@
             <figcaption>Queues with their message counts</figcaption>
           </figure>
           <figure>
+            <a class="shot" href="images/dead-letter-dialog.png" data-light="images/dead-letter-dialog.png" data-dark="images/dead-letter-dialog-dark.png">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="images/dead-letter-dialog-dark.png">
+                <img src="images/dead-letter-dialog.png" width="1440" height="900" loading="lazy" alt="Dead-letter confirmation for two selected messages of the orders queue: the note that only the messages at the front of the queue can be dead-lettered, the required Reason field set to validation-failed and the optional Description">
+              </picture>
+            </a>
+            <figcaption>Dead-lettering messages with a reason you choose</figcaption>
+          </figure>
+          <figure>
             <a class="shot" href="images/dead-letter-reason.png" data-light="images/dead-letter-reason.png" data-dark="images/dead-letter-reason-dark.png">
               <picture>
                 <source media="(prefers-color-scheme: dark)" srcset="images/dead-letter-reason-dark.png">
@@ -85,7 +95,7 @@
             <a class="shot" href="images/send-dialog.png" data-light="images/send-dialog.png" data-dark="images/send-dialog-dark.png">
               <picture>
                 <source media="(prefers-color-scheme: dark)" srcset="images/send-dialog-dark.png">
-                <img src="images/send-dialog.png" width="1440" height="900" loading="lazy" alt="Send dialog for the orders queue: a JSON order body with its size, content type, subject, correlation ID and an application property priority set to high">
+                <img src="images/send-dialog.png" width="1440" height="900" loading="lazy" alt="Send dialog for the orders queue: a JSON order body, marked as required, with its size, content type, subject, correlation ID and an application property priority set to high">
               </picture>
             </a>
             <figcaption>Sending a message</figcaption>
@@ -116,7 +126,7 @@
       EXPLORER_HTTP_PORT: ${EXPLORER_HTTP_PORT:-8390}
       # Service name of the emulator in your compose file.
       EMULATOR_HOST: ${SERVICEBUS_EMULATOR_HOST:-servicebus-emulator}
-      # Hide send, re-send and purge.
+      # Hide send, dead-letter, re-send and purge.
       # EXPLORER_READONLY: "true"
       # MCP endpoint for AI agents, off by default.
       # EXPLORER_MCP_ENABLED: "true"
@@ -128,7 +138,7 @@
 
       <section id="mcp" aria-labelledby="mcp-title">
         <h2 id="mcp-title">MCP server</h2>
-        <p>With <code>EXPLORER_MCP_ENABLED</code> on, the explorer serves the Model Context Protocol at <code>/mcp</code>. An AI coding agent on your machine can list entities, read messages and dead letters and, unless read-only mode is on, send, re-send and purge, instead of writing throwaway scripts. Set a token whenever it is on.</p>
+        <p>With <code>EXPLORER_MCP_ENABLED</code> on, the explorer serves the Model Context Protocol at <code>/mcp</code>. An AI coding agent on your machine can list entities, read messages and dead letters and, unless read-only mode is on, send, dead-letter, re-send and purge, instead of writing throwaway scripts. Set a token whenever it is on.</p>
         <h3>Turn it on</h3>
         <p>In the compose service, set <code>EXPLORER_MCP_ENABLED: "true"</code> and <code>EXPLORER_MCP_TOKEN</code>; the snippet above has both, commented out. Generate a token with <code>openssl rand -hex 32</code>.</p>
 

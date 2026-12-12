@@ -4,7 +4,7 @@ using ServiceBusEmulatorExplorer.Services;
 
 namespace ServiceBusEmulatorExplorer.UnitTests.Services;
 
-public sealed class DeadLetterSelectorTests
+public sealed class MessageSelectorTests
 {
     private const string Body =
         """{"order":{"id":"o-7","total":42,"price":4.50,"paid":true,"note":null,"lines":[{"sku":"a"},{"sku":"b"}]}}""";
@@ -24,44 +24,44 @@ public sealed class DeadLetterSelectorTests
     [InlineData("order", "o-7", false)]
     [InlineData("order.missing", "o-7", false)]
     [InlineData("id", "o-7", false)]
-    public void DeadLetterSelector_body_field_compares_the_field_as_text(string path, string value, bool matches)
+    public void MessageSelector_body_field_compares_the_field_as_text(string path, string value, bool matches)
     {
-        DeadLetterSelector.ByBodyField(path, value).Matches(Message(Body)).ShouldBe(matches);
+        MessageSelector.ByBodyField(path, value).Matches(Message(Body)).ShouldBe(matches);
     }
 
     [Theory]
     [InlineData("not json at all")]
     [InlineData("")]
-    public void DeadLetterSelector_body_field_never_matches_a_body_that_is_not_json(string body)
+    public void MessageSelector_body_field_never_matches_a_body_that_is_not_json(string body)
     {
-        DeadLetterSelector.ByBodyField("order.id", "o-7").Matches(Message(body)).ShouldBeFalse();
+        MessageSelector.ByBodyField("order.id", "o-7").Matches(Message(body)).ShouldBeFalse();
     }
 
     [Fact]
-    public void DeadLetterSelector_body_field_never_matches_bytes_that_are_not_utf8()
+    public void MessageSelector_body_field_never_matches_bytes_that_are_not_utf8()
     {
         ServiceBusReceivedMessage message = ServiceBusModelFactory.ServiceBusReceivedMessage(
             body: new BinaryData(new byte[] { 0xFF, 0x7B, 0x7D }), messageId: "m", sequenceNumber: 1);
 
-        DeadLetterSelector.ByBodyField("a", "b").Matches(message).ShouldBeFalse();
+        MessageSelector.ByBodyField("a", "b").Matches(message).ShouldBeFalse();
     }
 
     [Fact]
-    public void DeadLetterSelector_by_message_id_and_by_sequence_number()
+    public void MessageSelector_by_message_id_and_by_sequence_number()
     {
         ServiceBusReceivedMessage message = Message("{}");
 
-        DeadLetterSelector.ByMessageId("m-1").Matches(message).ShouldBeTrue();
-        DeadLetterSelector.ByMessageId("m-2").Matches(message).ShouldBeFalse();
-        DeadLetterSelector.BySequenceNumber(7).Matches(message).ShouldBeTrue();
-        DeadLetterSelector.BySequenceNumber(8).Matches(message).ShouldBeFalse();
+        MessageSelector.ByMessageId("m-1").Matches(message).ShouldBeTrue();
+        MessageSelector.ByMessageId("m-2").Matches(message).ShouldBeFalse();
+        MessageSelector.BySequenceNumber(7).Matches(message).ShouldBeTrue();
+        MessageSelector.BySequenceNumber(8).Matches(message).ShouldBeFalse();
     }
 
     [Fact]
-    public void DeadLetterSelector_kind_never_carries_the_value()
+    public void MessageSelector_kind_never_carries_the_value()
     {
-        DeadLetterSelector.ByBodyField("order.id", "secret-value").Kind.ShouldBe("body field");
-        DeadLetterSelector.ByMessageId("secret-id").Kind.ShouldBe("message ID");
+        MessageSelector.ByBodyField("order.id", "secret-value").Kind.ShouldBe("body field");
+        MessageSelector.ByMessageId("secret-id").Kind.ShouldBe("message ID");
     }
 
     [Theory]

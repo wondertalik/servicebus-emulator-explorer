@@ -7,7 +7,7 @@ namespace ServiceBusEmulatorExplorer.Services;
 /// <summary>
 /// Peeks messages with a receiver created per operation; peeking never locks, completes or moves a message.
 /// </summary>
-public sealed class MessageService(
+public sealed partial class MessageService(
     ServiceBusClient client,
     WriteGuard guard,
     IEntityService entities,
@@ -266,7 +266,7 @@ public sealed class MessageService(
 
     public async Task<ResendSelection> ResendDeadLettersAsync(
         EntityAddress entity,
-        DeadLetterSelector selector,
+        MessageSelector selector,
         bool allMatches,
         MessageIdMode mode,
         CancellationToken cancellationToken)
@@ -526,35 +526,13 @@ public sealed class MessageService(
     }
 
     /// <summary>
-    /// Which of the sequence numbers are in the dead-letter queue now. A peek from a sequence number is exact,
-    /// wherever the message sits in the queue.
+    /// Which of the sequence numbers are in the dead-letter queue now.
     /// </summary>
     private async Task<IReadOnlySet<long>> StillDeadLetteredAsync(EntityAddress entity,
         IReadOnlySet<long> sequenceNumbers, CancellationToken cancellationToken)
     {
-        HashSet<long> found = [];
-        await using ServiceBusReceiver peeker = CreateReceiver(entity, SubQueue.DeadLetter);
-        // Every sequence number up to this one is settled by the peeks so far.
-        long covered = -1;
-        foreach (long sequenceNumber in sequenceNumbers.Order())
-        {
-            if (sequenceNumber <= covered)
-            {
-                continue;
-            }
-
-            IReadOnlyList<ServiceBusReceivedMessage> batch =
-                await peeker.PeekMessagesAsync(PeekBatchSize, sequenceNumber, cancellationToken);
-            found.UnionWith(batch.Select(message => message.SequenceNumber).Where(sequenceNumbers.Contains));
-            if (batch.Count == 0)
-            {
-                break;
-            }
-
-            covered = batch[^1].SequenceNumber;
-        }
-
-        return found;
+        return (await PeekBySequenceAsync(entity, SubQueue.DeadLetter, sequenceNumbers, cancellationToken)).Keys
+            .ToHashSet();
     }
 
     /// <summary>
@@ -710,6 +688,43 @@ public sealed class MessageService(
 
             await Task.Delay(TimeSpan.FromMilliseconds(500));
         }
+    }
+
+    /// <summary>
+    /// The messages with these sequence numbers that are in the sub-queue now, whatever their state. A peek from a
+    /// sequence number is exact, wherever the message sits in the queue.
+    /// </summary>
+    private async Task<Dictionary<long, ServiceBusReceivedMessage>> PeekBySequenceAsync(EntityAddress entity,
+        SubQueue subQueue, IReadOnlySet<long> sequenceNumbers, CancellationToken cancellationToken)
+    {
+        Dictionary<long, ServiceBusReceivedMessage> found = [];
+        await using ServiceBusReceiver peeker = CreateReceiver(entity, subQueue);
+        // Every sequence number up to this one is settled by the peeks so far.
+        long covered = -1;
+        foreach (long sequenceNumber in sequenceNumbers.Order())
+        {
+            if (sequenceNumber <= covered)
+            {
+                continue;
+            }
+
+            IReadOnlyList<ServiceBusReceivedMessage> batch =
+                await peeker.PeekMessagesAsync(PeekBatchSize, sequenceNumber, cancellationToken);
+            foreach (ServiceBusReceivedMessage message in batch.Where(message =>
+                         sequenceNumbers.Contains(message.SequenceNumber)))
+            {
+                found[message.SequenceNumber] = message;
+            }
+
+            if (batch.Count == 0)
+            {
+                break;
+            }
+
+            covered = batch[^1].SequenceNumber;
+        }
+
+        return found;
     }
 
     /// <summary>

@@ -19,7 +19,7 @@ public sealed class EntityTools(IEntityService entities, IMessageService message
         "and whether each requires sessions. Unless includeCounts is false, every queue and subscription has " +
         "active, scheduled and deadLetter counts, found by peeking one entity at a time. Counts are lower bounds: " +
         "atLeast is true when counting stopped at 1000. Read-only: changes nothing. This server works on the " +
-        "local emulator only. In read-only mode the write tools (resend_dead_letter, send_message, purge) are absent.")]
+        "local emulator only. In read-only mode the write tools (resend_dead_letter, dead_letter_message, send_message, purge) are absent.")]
     public async Task<EntityListResult> ListEntitiesAsync(
         [Description("Count the messages of every queue and subscription. Default true; false is faster and " +
                      "returns names and status only.")]

@@ -104,7 +104,7 @@ public sealed class ResendKeptIdVerificationTests
     {
         WriteGuard guard = new(Options.Create(TestOptions.Explorer()), _entities);
         MessageService service = new(_client, guard, _entities, NullLogger<MessageService>.Instance);
-        return service.ResendDeadLettersAsync(Orders, DeadLetterSelector.ByBodyField("k", "v"), true,
+        return service.ResendDeadLettersAsync(Orders, MessageSelector.ByBodyField("k", "v"), true,
             MessageIdMode.Keep, _testContextAccessor.Current.CancellationToken);
     }
 

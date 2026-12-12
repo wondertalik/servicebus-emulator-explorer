@@ -369,7 +369,7 @@ public sealed class ResendPassOutcomeTests
 
     private Task<ResendSelection> ResendKeepingIdsAsync()
     {
-        return Service().ResendDeadLettersAsync(Orders, DeadLetterSelector.ByBodyField("k", "v"), true,
+        return Service().ResendDeadLettersAsync(Orders, MessageSelector.ByBodyField("k", "v"), true,
             MessageIdMode.Keep, CancellationToken);
     }
 

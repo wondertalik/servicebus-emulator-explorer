@@ -1,6 +1,6 @@
 # servicebus-emulator-explorer
 
-A web UI for the [Azure Service Bus emulator](https://learn.microsoft.com/azure/service-bus-messaging/overview-emulator). It lists queues, topics and subscriptions with message counts. You can peek at messages and dead letters, and send, re-send and purge. It runs as a Docker image next to the emulator.
+A web UI for the [Azure Service Bus emulator](https://learn.microsoft.com/azure/service-bus-messaging/overview-emulator). It lists queues, topics and subscriptions with message counts. You can peek at messages and dead letters, and send, dead-letter, re-send and purge. It runs as a Docker image next to the emulator.
 
 This project is not affiliated with or endorsed by Microsoft.
 
@@ -25,7 +25,7 @@ Paste this service into the compose file that already runs your emulator, then o
       EXPLORER_HTTP_PORT: ${EXPLORER_HTTP_PORT:-8390}
       # Service name of the emulator in your compose file.
       EMULATOR_HOST: ${SERVICEBUS_EMULATOR_HOST:-servicebus-emulator}
-      # Hide send, re-send and purge.
+      # Hide send, dead-letter, re-send and purge.
       # EXPLORER_READONLY: "true"
       # MCP endpoint for AI agents, off by default; see "MCP server" below.
       # EXPLORER_MCP_ENABLED: "true"
@@ -41,7 +41,7 @@ Paste this service into the compose file that already runs your emulator, then o
 
 ## Security
 
-There is no login. Anyone who can reach the port can read every message body. Unless `EXPLORER_READONLY=true`, they can also send, re-send and purge messages.
+There is no login. Anyone who can reach the port can read every message body. Unless `EXPLORER_READONLY=true`, they can also send, dead-letter, re-send and purge messages.
 
 This is a local development tool for the emulator only. Do not expose its port beyond your own machine, and do not point it at anything that holds real data.
 
@@ -56,7 +56,7 @@ This is a local development tool for the emulator only. Do not expose its port b
 | `Emulator:AmqpPort` | `EMULATOR_AMQP_PORT` | `5672` | Emulator AMQP port |
 | `Emulator:HttpPort` | `EMULATOR_HTTP_PORT` | `5300` | Emulator management and health port |
 | `Explorer:HttpPort` | `EXPLORER_HTTP_PORT` | `8390` | Port the explorer listens on |
-| `Explorer:ReadOnly` | `EXPLORER_READONLY` | `false` | Hides send, re-send and purge |
+| `Explorer:ReadOnly` | `EXPLORER_READONLY` | `false` | Hides send, dead-letter, re-send and purge |
 | `Explorer:RefreshSeconds` | `EXPLORER_REFRESH_SECONDS` | `5` | Auto-refresh interval for message counts |
 | `Explorer:McpEnabled` | `EXPLORER_MCP_ENABLED` | `false` | Maps the MCP endpoint at `/mcp`; when false it answers 404 |
 | `Explorer:McpToken` | `EXPLORER_MCP_TOKEN` | (empty) | When set (at least 32 characters), every MCP request needs `Authorization: Bearer <token>` |
@@ -94,7 +94,7 @@ The image's Docker `HEALTHCHECK` runs `dotnet ServiceBusEmulatorExplorer.dll --h
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/queue-message-detail-dark.png">
-  <img src="docs/images/queue-message-detail.png" alt="Explorer page for the orders queue, Messages tab: active and scheduled order messages in a grid, with the detail panel open on a JSON order message showing its pretty-printed body, a Copy button and its system properties">
+  <img src="docs/images/queue-message-detail.png" alt="Explorer page for the orders queue, Messages tab: active and scheduled order messages in a grid, the first two ticked for Dead-letter selected, with the detail panel open on a JSON order message showing its pretty-printed body, a Copy button and its system properties">
 </picture>
 
 - **Navigation bar**: the product name (it leads to the queues), Queues and Topics with their counts, the connection state, and Settings. Every page has its own address, so Back, Forward, reload and a shared link work.
@@ -109,13 +109,18 @@ The image's Docker `HEALTHCHECK` runs `dotnet ServiceBusEmulatorExplorer.dll --h
 </picture>
 
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dead-letter-dialog-dark.png">
+  <img src="docs/images/dead-letter-dialog.png" alt="Dead-letter confirmation for two selected messages of the orders queue: the note that only the messages at the front of the queue can be dead-lettered, the required Reason field set to validation-failed and the optional Description">
+</picture>
+
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/topic-rules-dark.png">
   <img src="docs/images/topic-rules.png" alt="Topic page for the events topic: three subscriptions with their message counts, and their rules expanded: the default rule, a correlation filter on the subject and a SQL filter on a priority property">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/send-dialog-dark.png">
-  <img src="docs/images/send-dialog.png" alt="Send dialog for the orders queue: a JSON order body with its size, content type, subject, correlation ID and an application property priority set to high">
+  <img src="docs/images/send-dialog.png" alt="Send dialog for the orders queue: a JSON order body, marked as required, with its size, content type, subject, correlation ID and an application property priority set to high">
 </picture>
 
 ## What works on the emulator, and what does not
@@ -128,7 +133,7 @@ The emulator is not Azure Service Bus. These differences show up in the explorer
 - **Expiry is a sweep.** The emulator moves expired messages in a sweep that runs about every 30 to 40 seconds, so an expired message can take that long to appear on the Dead-letter tab.
 - **Messages are at most 256 KB.** The send dialog checks the size (UTF-8 bytes of the body and properties) before sending, and refuses a time to live over one hour.
 - **Nothing survives a restart.** The emulator keeps no messages across a container restart, and creates its entities from its config file at every start. The explorer never creates, changes or deletes entities.
-- **Sessions.** Peeking works on session-enabled entities without a session, and sending to a session-enabled queue needs a session ID. Re-send and purge need a session-aware receive, so they are disabled on those entities.
+- **Sessions.** Peeking works on session-enabled entities without a session, and sending to a session-enabled queue needs a session ID. Dead-letter, re-send and purge need a session-aware receive, so they are disabled on those entities.
 - **Duplicate detection.** The emulator honours it, with the configured window (at most 5 minutes): a second message with the same message ID inside the window is accepted by the send and then silently dropped. For an entity without duplicate detection the emulator reports the window as 00:10:00 whatever its config file says; with duplicate detection on, it reports the configured window. The explorer shows what the emulator reports.
 - **Delivery count in the dead-letter queue.** A re-send reads past dead-lettered messages it was not asked to move and releases them again. Azure Service Bus raises their delivery count by one; the emulator does not.
 - **No partitioning.** The emulator does not support partitioned entities, so there is no partitioning column.
@@ -142,11 +147,16 @@ The emulator is not Azure Service Bus. These differences show up in the explorer
   - A body that is not valid UTF-8 is shown as hex.
 - The display stops at 64 KB until you choose "Show all".
 
-### Sending, re-sending and purging
+### Sending, dead-lettering, re-sending and purging
 
 These actions are hidden, and refused by the explorer itself, when `EXPLORER_READONLY=true`.
 
 - **Send** to a queue, or to a topic from the topic page or a subscription. The dialog also checks that a JSON body is valid when the content type is JSON.
+- **Dead-letter** selected messages from the Messages tab, with a reason and description you type (each at most 4096 characters). It is there to test your dead-letter handling and the re-send without writing a client.
+  - Only the messages at the front of the queue can be dead-lettered. Service Bus hands out messages in order and cannot receive one chosen message, so the selected messages must be the first active ones. If others are in front, nothing is changed and the result says how many: select them too, or receive or purge them first.
+  - Scheduled and deferred messages have no checkbox, and do not count as being in front.
+  - The explorer receives exactly as many messages as you selected. If your running app changes the queue in that moment, a message you did not select can come out of the receive: it goes back at once, the result lists it, and on Azure Service Bus its delivery count is one higher. If that was its last allowed delivery (the entity's max delivery count), the broker dead-letters it.
+  - For a subscription only that subscription's copy is dead-lettered. If the entity forwards its dead-lettered messages, the result says where they went.
 - **Re-send** selected messages from the Dead-letter tab.
   - Each copy is sent first, and the dead-lettered message is removed only after that, so a failed send keeps it.
   - If the copy went out but the original could not be removed, the result says so. That message is then on the entity and also still in the dead-letter queue.
@@ -160,14 +170,14 @@ These actions are hidden, and refused by the explorer itself, when `EXPLORER_REA
 
 Set `EXPLORER_READONLY=true` to look without touching:
 
-- The send, re-send and purge controls are not rendered.
+- The send, dead-letter, re-send and purge controls are not rendered.
 - The explorer's message service refuses those calls as well, so read-only does not depend on the UI.
 - Counting and peeking still work, because peeking never changes a message.
 - The MCP server offers only its two read tools (see below).
 
 ## MCP server
 
-The explorer can also serve an AI coding agent on your machine through the [Model Context Protocol](https://modelcontextprotocol.io): the agent can list queues, read messages and dead letters, and, unless read-only mode is on, send, re-send and purge, instead of writing throwaway scripts against the emulator. The endpoint is part of the running explorer, at `/mcp` (Streamable HTTP), and is off by default.
+The explorer can also serve an AI coding agent on your machine through the [Model Context Protocol](https://modelcontextprotocol.io): the agent can list queues, read messages and dead letters, and, unless read-only mode is on, send, dead-letter, re-send and purge, instead of writing throwaway scripts against the emulator. The endpoint is part of the running explorer, at `/mcp` (Streamable HTTP), and is off by default.
 
 Turn it on with `EXPLORER_MCP_ENABLED=true`, and set a token:
 
@@ -193,17 +203,18 @@ The registration applies only to the folder you run the command in. Add `-s user
 | `peek_messages` | read-only | Messages or dead letters with properties, dead-letter reason and body; never changes anything |
 | `send_message` | changes data | Sends one message to a queue or topic, with the same checks as the UI |
 | `resend_dead_letter` | changes data | Re-sends dead letters selected by message ID, sequence number or a JSON body field, then removes them from the dead-letter queue |
+| `dead_letter_message` | changes data | Moves messages at the front of a queue or subscription to its dead-letter queue, with a reason and description, selected like `resend_dead_letter` |
 | `purge` | destructive | Removes every receivable message of one sub-queue |
 
 Security:
 
 - There is no login. Binding the port to `127.0.0.1` keeps other machines out, but any program on your machine can reach it: that is not authentication. Set the token whenever the endpoint is on; without one the explorer logs a warning at start-up. It is accepted only in the `Authorization` header, and never logged.
 - Requests whose `Host` or `Origin` is not in `EXPLORER_MCP_ALLOWED_HOSTS` (default `localhost;127.0.0.1;[::1]`) get 403; this blocks web pages that try to reach the endpoint through DNS rebinding. Add your compose service name when another container calls the endpoint.
-- With `EXPLORER_READONLY=true` the three changing tools do not exist for the agent, and the explorer refuses writes anyway.
-- Message bodies, property values and the values an agent selects by are never written to the explorer's log.
+- With `EXPLORER_READONLY=true` the four changing tools do not exist for the agent, and the explorer refuses writes anyway.
+- Message bodies, property values, dead-letter reasons and descriptions, and the values an agent selects by are never written to the explorer's log.
 - The server works only on the configured emulator; no tool takes a host, port or connection string.
 
-The tool reference, the message ID rule of `resend_dead_letter`, examples and limits are in [`docs/mcp-server.md`](docs/mcp-server.md).
+The tool reference, the message ID rule of `resend_dead_letter`, the front-of-queue rule of `dead_letter_message`, examples and limits are in [`docs/mcp-server.md`](docs/mcp-server.md).
 
 ## Local development
 

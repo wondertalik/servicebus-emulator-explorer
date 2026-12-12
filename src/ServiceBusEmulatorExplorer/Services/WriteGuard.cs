@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
@@ -5,6 +6,18 @@ using ServiceBusEmulatorExplorer.Configuration;
 using ServiceBusEmulatorExplorer.Models;
 
 namespace ServiceBusEmulatorExplorer.Services;
+
+/// <summary>
+/// What can be wrong with a dead-letter reason or description.
+/// </summary>
+public enum DeadLetterTextProblem
+{
+    ReasonMissing,
+
+    ReasonTooLong,
+
+    DescriptionTooLong
+}
 
 public enum WriteRefusal
 {
@@ -22,7 +35,13 @@ public enum WriteRefusal
 
     DuplicateDetectionUnknown,
 
-    KeptIdNotVerifiable
+    KeptIdNotVerifiable,
+
+    NotAtFront,
+
+    NotReceivable,
+
+    InvalidDeadLetterReason
 }
 
 /// <summary>
@@ -48,6 +67,16 @@ public sealed class WriteGuard(IOptions<ExplorerOptions> explorer, IEntityServic
     /// </summary>
     public static readonly TimeSpan MaxTimeToLive = TimeSpan.FromHours(1);
 
+    /// <summary>
+    /// The reason a message gets when none is given.
+    /// </summary>
+    public const string DefaultDeadLetterReason = "DeadLetteredByExplorer";
+
+    /// <summary>
+    /// Longest dead-letter reason and description, in characters: the limit of the Service Bus SDK for both.
+    /// </summary>
+    public const int MaxDeadLetterTextLength = 4096;
+
     public bool ReadOnly => explorer.Value.ReadOnly;
 
     public void EnsureWritable()
@@ -56,21 +85,92 @@ public sealed class WriteGuard(IOptions<ExplorerOptions> explorer, IEntityServic
         {
             throw new WriteRefusedException(
                 WriteRefusal.ReadOnly,
-                "The explorer runs in read-only mode (EXPLORER_READONLY=true); sending, re-sending and purging are off.");
+                "The explorer runs in read-only mode (EXPLORER_READONLY=true); sending, re-sending, dead-lettering and purging are off.");
         }
     }
 
     /// <summary>
-    /// Purge and re-send receive messages, which a session-enabled entity only allows inside a session.
+    /// Purge, re-send and dead-letter receive messages, which a session-enabled entity only allows inside a session.
     /// </summary>
     public async Task EnsureCanReceiveAsync(EntityAddress entity, CancellationToken cancellationToken)
     {
         EnsureWritable();
         if (await entities.GetRequiresSessionAsync(entity, cancellationToken))
         {
-            throw new WriteRefusedException(
-                WriteRefusal.SessionEntity,
-                $"{entity} requires sessions; purge and re-send need a session-aware receive, which the explorer does not do.");
+            throw SessionRefusal(entity);
+        }
+    }
+
+    private static WriteRefusedException SessionRefusal(EntityAddress entity)
+    {
+        return new WriteRefusedException(
+            WriteRefusal.SessionEntity,
+            $"{entity} requires sessions; purge, re-send and dead-letter need a session-aware receive, which the explorer does not do.");
+    }
+
+    /// <summary>
+    /// Read-only mode and the texts first, so that neither needs a call to the emulator; then the session rule.
+    /// Returns the entity's properties, which that rule had to read, so the caller does not read them again.
+    /// </summary>
+    public async Task<EntityProperties> EnsureCanDeadLetterAsync(EntityAddress entity, string? reason,
+        string? description, CancellationToken cancellationToken)
+    {
+        EnsureWritable();
+        ValidateDeadLetterText(reason, description);
+        EntityProperties properties = await entities.GetPropertiesAsync(entity, cancellationToken);
+        if (properties.RequiresSession == true)
+        {
+            throw SessionRefusal(entity);
+        }
+
+        return properties;
+    }
+
+    /// <summary>
+    /// What is wrong with a dead-letter reason and description, if anything. The one place that holds the rules.
+    /// </summary>
+    public static DeadLetterTextProblem? CheckDeadLetterText(string? reason, string? description)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return DeadLetterTextProblem.ReasonMissing;
+        }
+
+        if (reason.Length > MaxDeadLetterTextLength)
+        {
+            return DeadLetterTextProblem.ReasonTooLong;
+        }
+
+        return description is { Length: > MaxDeadLetterTextLength }
+            ? DeadLetterTextProblem.DescriptionTooLong
+            : null;
+    }
+
+    /// <summary>
+    /// The problem of <see cref="CheckDeadLetterText"/> as a sentence, or null. It names the field and the limit,
+    /// never the value.
+    /// </summary>
+    public static string? DeadLetterTextError(string? reason, string? description)
+    {
+        return CheckDeadLetterText(reason, description) switch
+        {
+            DeadLetterTextProblem.ReasonMissing => "The dead-letter reason is required.",
+            DeadLetterTextProblem.ReasonTooLong =>
+                $"The dead-letter reason is {reason!.Length} characters; at most {MaxDeadLetterTextLength} are allowed.",
+            DeadLetterTextProblem.DescriptionTooLong =>
+                $"The dead-letter description is {description!.Length} characters; at most {MaxDeadLetterTextLength} are allowed.",
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// Refuses a dead-letter reason or description that <see cref="CheckDeadLetterText"/> finds a problem with.
+    /// </summary>
+    public static void ValidateDeadLetterText(string? reason, string? description)
+    {
+        if (DeadLetterTextError(reason, description) is { } error)
+        {
+            throw new WriteRefusedException(WriteRefusal.InvalidDeadLetterReason, error);
         }
     }
 
@@ -99,7 +199,8 @@ public sealed class WriteGuard(IOptions<ExplorerOptions> explorer, IEntityServic
         {
             throw new WriteRefusedException(
                 WriteRefusal.TooLarge,
-                $"The message is {size:N0} bytes; the emulator accepts at most {MaxMessageBytes:N0} bytes (256 KB).");
+                string.Create(CultureInfo.InvariantCulture,
+                    $"The message is {size:N0} bytes; the emulator accepts at most {MaxMessageBytes:N0} bytes (256 KB)."));
         }
 
         if (message.TimeToLive is { } timeToLive && (timeToLive <= TimeSpan.Zero || timeToLive > MaxTimeToLive))
