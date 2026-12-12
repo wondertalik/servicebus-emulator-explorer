@@ -20,7 +20,9 @@ One commit per reviewed task, on `docs/aspire-example`.
   - Depends: none. Size: XS.
   - Commit: `build: format script uses the root solution only`
 
-- [ ] **Task 2: The example runs the emulator and the published explorer image** (needs approval: packages)
+- [x] **Task 2: The example runs the emulator and the published explorer image** (approved)
+  - Outcome: the four packages restore; `Microsoft.Bcl.Cryptography` resolves as `CentralTransitive` 11.0.1, and the Release build has 0 warnings. `jb cleanupcode` wraps the `AddContainer` call so that the tag sits alone on a line with its marker, and a second run changes nothing. `aspire run` in `examples/aspire` (found through `aspire.config.json`): the explorer's `/health/ready` reports "Emulator answered and listed queues", its container is healthy, and the generated emulator config holds `orders` and `events` with `audit` and `billing`. The explorer pages load their lists after start, so the server HTML does not show them, and the browser was in use elsewhere; the counts are seen in Task 3. With a temporary `AddDockerComposeEnvironment` (and `Aspire.Hosting.Docker`, then restored byte for byte), `aspire publish` succeeds and `docker-compose.yaml` has no explorer. After the run no containers or networks are left, and `aspire run` created no files. Config guard clean; the explorer's Release build is unchanged.
+  - Changed from the plan: the tag is written in the `AddContainer` call, not in a constant, so the copied block needs nothing else (spec updated).
   - Acceptance:
     - `examples/aspire/` has:
       - `AspireExample.slnx`;
@@ -33,7 +35,7 @@ One commit per reviewed task, on `docs/aspire-example`.
     - The AppHost:
       - runs the emulator with `orders`, `events`, `audit` and `billing`;
       - adds the explorer image block from the spec, inside `IsRunMode` and between `// <explorer>` markers;
-      - keeps the image tag in one constant line with `// x-release-please-version`.
+      - writes the image tag in the `AddContainer` call, on a line with `// x-release-please-version`.
     - `.gitignore` ignores `aspire-output/`.
   - Verify:
     - `dotnet restore examples/aspire/AspireExample.slnx --force-evaluate`, then `--locked-mode`.

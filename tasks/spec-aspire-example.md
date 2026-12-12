@@ -102,7 +102,7 @@ if (builder.ExecutionContext.IsRunMode)
     EndpointReference amqp = serviceBus.GetEndpoint("emulator");
     EndpointReference management = serviceBus.GetEndpoint("emulatorhealth");
 
-    builder.AddContainer("servicebus-explorer", "ghcr.io/wondertalik/servicebus-emulator-explorer", ExplorerImageTag)
+    builder.AddContainer("servicebus-explorer", "ghcr.io/wondertalik/servicebus-emulator-explorer", "1.2.0") // x-release-please-version
         .WithHttpEndpoint(targetPort: 8390, env: "EXPLORER_HTTP_PORT")
         .WithEnvironment("EMULATOR_HOST", amqp.Property(EndpointProperty.Host))
         .WithEnvironment("EMULATOR_AMQP_PORT", amqp.Property(EndpointProperty.Port))
@@ -115,7 +115,8 @@ if (builder.ExecutionContext.IsRunMode)
 
 - This block is what `docs/aspire.md` shows users. The AppHost keeps it in one method, so the doc and the code
   stay the same text.
-- `ExplorerImageTag` is a constant on one line with the `x-release-please-version` marker.
+- The image tag is written in the `AddContainer` call, on a line with the `x-release-please-version` marker, so the
+  block users copy needs nothing else, like the README's compose snippet.
 - The explorer gets the emulator's address only through endpoint references, never through fixed host names or
   ports. Aspire resolves them for the network the explorer runs in.
 - `/health/ready` is the health check, so the dashboard shows the explorer as unhealthy while it cannot reach the
