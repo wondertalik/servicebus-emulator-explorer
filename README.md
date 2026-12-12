@@ -94,7 +94,7 @@ The image's Docker `HEALTHCHECK` runs `dotnet ServiceBusEmulatorExplorer.dll --h
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/queue-message-detail-dark.png">
-  <img src="docs/images/queue-message-detail.png" alt="Explorer page for the orders queue, Messages tab: active and scheduled order messages in a grid, with the detail panel open on a JSON order message showing its pretty-printed body, a Copy button and its system properties">
+  <img src="docs/images/queue-message-detail.png" alt="Explorer page for the orders queue, Messages tab: active and scheduled order messages in a grid, the first two ticked for Dead-letter selected, with the detail panel open on a JSON order message showing its pretty-printed body, a Copy button and its system properties">
 </picture>
 
 - **Navigation bar**: the product name (it leads to the queues), Queues and Topics with their counts, the connection state, and Settings. Every page has its own address, so Back, Forward, reload and a shared link work.
@@ -109,13 +109,18 @@ The image's Docker `HEALTHCHECK` runs `dotnet ServiceBusEmulatorExplorer.dll --h
 </picture>
 
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dead-letter-dialog-dark.png">
+  <img src="docs/images/dead-letter-dialog.png" alt="Dead-letter confirmation for two selected messages of the orders queue: the note that only the messages at the front of the queue can be dead-lettered, the required Reason field set to validation-failed and the optional Description">
+</picture>
+
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/topic-rules-dark.png">
   <img src="docs/images/topic-rules.png" alt="Topic page for the events topic: three subscriptions with their message counts, and their rules expanded: the default rule, a correlation filter on the subject and a SQL filter on a priority property">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/send-dialog-dark.png">
-  <img src="docs/images/send-dialog.png" alt="Send dialog for the orders queue: a JSON order body with its size, content type, subject, correlation ID and an application property priority set to high">
+  <img src="docs/images/send-dialog.png" alt="Send dialog for the orders queue: a JSON order body, marked as required, with its size, content type, subject, correlation ID and an application property priority set to high">
 </picture>
 
 ## What works on the emulator, and what does not
