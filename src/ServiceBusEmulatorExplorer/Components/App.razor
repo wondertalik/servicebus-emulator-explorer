@@ -7,25 +7,30 @@
     <BasePath/>
     <ResourcePreloader/>
     <link rel="icon" type="image/svg+xml" href="@Assets["favicon.svg"]"/>
+    @* Until Fluent's script has defined its elements and set its colours, the prerendered page would show unstyled
+       on a white background. Only the theme's background shows until then. *@
     <style>
+        html:not([data-explorer-ready]) body {
+            background-color: #ffffff;
+            color: #242424;
+        }
+
         @@media (prefers-color-scheme: dark) {
-            body {
+            html:not([data-explorer-ready]):not([data-explorer-theme="light"]) body {
                 background-color: #292929;
                 color: #ffffff;
             }
         }
 
-        html[data-explorer-theme="dark"] body {
+        html:not([data-explorer-ready])[data-explorer-theme="dark"] body {
             background-color: #292929;
             color: #ffffff;
         }
 
-        html[data-explorer-theme="light"] body {
-            background-color: #ffffff;
-            color: #242424;
+        html:not([data-explorer-ready]) body > * {
+            visibility: hidden;
         }
     </style>
-    @* Paints the stored theme's background before the app's styles and scripts load, so it does not flash. *@
     <script>
         try {
             const theme = localStorage.getItem("explorer.theme");
@@ -34,6 +39,11 @@
             }
         } catch {
         }
+
+        // The page shows after three seconds at the latest, also when Fluent's script does not load.
+        const showPage = () => document.documentElement.dataset.explorerReady = "";
+        customElements.whenDefined("fluent-button").then(showPage);
+        setTimeout(showPage, 3000);
     </script>
     <link rel="stylesheet" href="@Assets["_content/Microsoft.FluentUI.AspNetCore.Components/css/reboot.css"]"/>
     <link rel="stylesheet" href="@Assets["_content/Microsoft.FluentUI.AspNetCore.Components/css/default-fuib.css"]"/>
