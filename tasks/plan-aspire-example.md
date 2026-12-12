@@ -43,9 +43,11 @@ pull request. The explorer's code does not change.
 
 - **Format script first.** The solution lookup is limited to the repository root (`-maxdepth 1`), so the default
   run keeps meaning `ServiceBusEmulatorExplorer.slnx`. It is its own commit, because it changes what CI checks.
-- **The explorer block is one method.** `AddServiceBusExplorer(builder, serviceBus, settings)` in `AppHost.cs`,
-  between `// <explorer>` and `// </explorer>` comments. `docs/aspire.md` copies the image-mode block, and Task 7
-  compares the two with a one-line `diff`. It is written after formatting, so the doc shows the formatted code.
+- **The explorer block is one method.** A static local function `AddServiceBusExplorer(builder, serviceBus)` at the
+  end of `AppHost.cs`, between `// <explorer>` and `// </explorer>`: the published image wired to the emulator,
+  exactly what users copy. The example applies its settings afterwards (`WithExampleSettings`), and the Dockerfile
+  and source modes use the same wiring through `WithEmulator` in `ExplorerResourceExtensions.cs`. `docs/aspire.md`
+  copies the function, and Task 7 compares the two with a one-line `diff`, after formatting.
 - **Settings are bound once** into an `ExampleSettings` record (`ExplorerMode` as an enum), validated at start.
   An unknown mode throws with the setting's name.
 - **The sender is plain and short.** `Host.CreateApplicationBuilder`, `AddAzureServiceBusClient("messaging")`, one

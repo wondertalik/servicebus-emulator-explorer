@@ -69,7 +69,13 @@ One commit per reviewed task, on `docs/aspire-example`.
   - Depends: 2. Size: M.
   - Commit: `docs: sample messages in the aspire example`
 
-- [ ] **Task 4: Settings choose the explorer mode, read-only, MCP and a persistent emulator**
+- [x] **Task 4: Settings choose the explorer mode, read-only, MCP and a persistent emulator**
+  - Outcome: `ExampleSettings` (record, every member `required`) reads the `Example` section by hand: an unknown mode stops the AppHost with "Example:ExplorerMode must be image, dockerfile or source, got 'bogus'", a flag that is not a bool with "Example:ReadOnly must be true or false, got 'yes'". The users' block is the static local function `AddServiceBusExplorer` between the markers; `ExplorerResourceExtensions` holds `WithEmulator` (the same wiring for the Dockerfile and source modes) and `WithExampleSettings`. The AppHost got a `UserSecretsId`, where Aspire keeps parameter values typed into the dashboard. Three runs:
+    1. Image, MCP on, persistent emulator: healthy; `/mcp` 401 without the token, six tools with it; the explorer's `list_entities` counts `orders` 10, `audit` 4, `billing` 4 (the check Task 3 could not make in the browser); the sender log has no Azure link lines.
+    2. Dockerfile, read-only, MCP on, persistent emulator again: the emulator containers of run 1 were reused (same names); the explorer runs `servicebus-explorer:<hash>` built from the repository; MCP lists only `list_entities` and `peek_messages`; `EXPLORER_READONLY=true`. `orders` held 20: the sender sends again into a reused emulator (for the docs).
+    3. Source, defaults: the explorer project is healthy on a dynamic port; the dashboard shows every resource healthy and the sender `Finished (exit code: 0)`.
+    - Afterwards the persistent containers, the persistent network and the built image were removed by hand, and the test token deleted. The UI's hidden controls in read-only mode were not looked at (the browser was in use elsewhere); the MCP tool list shows the setting reaches the explorer. The publish check of Task 2 was not repeated: the `IsRunMode` check is unchanged, only the code inside it.
+  - Changed from the plan: `ExplorerResourceExtensions.cs` and the `UserSecretsId` are added; settings are applied after `AddServiceBusExplorer`, which takes no settings.
   - Acceptance:
     - `appsettings.json` holds `Example:ExplorerMode` (`image`), `ReadOnly`, `McpEnabled` and
       `PersistentEmulator` (all `false`), bound to a record with every member `required`.

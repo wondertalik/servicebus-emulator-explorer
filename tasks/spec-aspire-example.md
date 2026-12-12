@@ -113,8 +113,9 @@ if (builder.ExecutionContext.IsRunMode)
 }
 ```
 
-- This block is what `docs/aspire.md` shows users. The AppHost keeps it in one method, so the doc and the code
-  stay the same text.
+- This block is what `docs/aspire.md` shows users. The AppHost keeps the explorer part in one static local function,
+  `AddServiceBusExplorer(builder, serviceBus)`, called inside the `IsRunMode` check, so the doc and the code stay
+  the same text.
 - The image tag is written in the `AddContainer` call, on a line with the `x-release-please-version` marker, so the
   block users copy needs nothing else, like the README's compose snippet.
 - The explorer gets the emulator's address only through endpoint references, never through fixed host names or

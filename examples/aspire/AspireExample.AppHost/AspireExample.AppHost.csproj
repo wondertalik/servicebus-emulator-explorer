@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- Where Aspire keeps parameter values typed into the dashboard, such as the MCP token -->
+    <UserSecretsId>57497803-6b08-4cd5-bca6-e9bb9fd6db1d</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
