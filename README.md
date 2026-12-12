@@ -1,5 +1,7 @@
 # servicebus-emulator-explorer
 
+[![codecov](https://codecov.io/gh/wondertalik/servicebus-emulator-explorer/branch/main/graph/badge.svg)](https://codecov.io/gh/wondertalik/servicebus-emulator-explorer)
+
 A web UI for the [Azure Service Bus emulator](https://learn.microsoft.com/azure/service-bus-messaging/overview-emulator). It lists queues, topics and subscriptions with message counts. You can peek at messages and dead letters, receive them under a lock and complete, abandon or dead-letter them, and send, re-send and purge. It runs as a Docker image next to the emulator.
 
 This project is not affiliated with or endorsed by Microsoft.
@@ -330,6 +332,14 @@ dotnet test tests/ServiceBusEmulatorExplorer.IntegrationTests --configuration Re
 - A change that touches only Markdown files and files under `docs/` and `site/` skips the `build-test` and `container` jobs; a skipped job counts as passed.
 - `scripts/inspect-code.sh` runs ReSharper's inspections over `.cs` and `.razor` and fails on any warning, including Razor markup that compiles but that Rider or ReSharper cannot parse.
 - The integration tests start their own emulator with Testcontainers, so they need Docker but not the compose stack.
+- CI also measures coverage of the app and Codecov reports it on the pull request: the changed lines need 80 % coverage. To see it locally, add the coverage options to a test run; the report is written to `TestResults/unit/coverage.cobertura.xml`:
+
+  ```bash
+  dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --configuration Release --no-build \
+    --results-directory TestResults/unit --coverage --coverage-output-format cobertura \
+    --coverage-output coverage.cobertura.xml --coverage-settings "$PWD/tests/CodeCoverage.config"
+  ```
+
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `deps:`, `ci:` and so on); release-please builds the changelog and the version from them.
 - After changing a package version in `Directory.Packages.props`, run `dotnet restore --force-evaluate` and commit the updated `packages.lock.json` files.
 - Committed config files are templates and must not hold credentials; a check enforces it (see [`docs/config-secret-guard.md`](docs/config-secret-guard.md)). AI coding agents get the rules in [`docs/agent-secret-access.md`](docs/agent-secret-access.md).
