@@ -103,21 +103,13 @@ One commit per reviewed task, on `docs/aspire-example`.
 
 ### Phase 2: Kept current
 
-- [ ] **Task 5: CI builds and format-checks the example** (needs approval: CI)
+- [x] **Task 5: CI builds and format-checks the example** (approved, as a workflow of its own)
+  - Outcome: at the maintainer's request a separate workflow, `.github/workflows/example-aspire.yml`, not a job in `build-and-test.yml`: the example is a project of its own, and a path filter keeps it from running on unrelated changes (safe, as the check is not required). Triggers: `pull_request` and `push` to `main` on `examples/aspire/**`, `global.json`, `Directory.Build.props`, `.editorconfig`, `.config/dotnet-tools.json`, `scripts/format-csharp.sh` and the workflow file; `workflow_dispatch`. Steps as planned, actions pinned to the SHAs of `build-and-test.yml`, the NuGet cache keyed by the example's lock files. The YAML parses (Ruby); actionlint is not installed. The steps, run locally with `CI=true`, pass; with a misformatted line committed temporarily the format step exits 1 (the commit was then dropped with `git reset --hard HEAD~1`). `CLAUDE.md` lists the workflow. The real run is on the pull request.
   - Acceptance:
-    - `build-and-test.yml` has a job `example-aspire`, with the same `needs: changes` and `if:` as `build-test`,
-      `contents: read`, and a timeout of 15 minutes.
-    - Its steps: checkout; setup-dotnet from `global.json` with the lock-file cache; tool restore; locked restore
-      of the example; Release build; and the format check with
-      `-s examples/aspire/AspireExample.slnx`, then `git diff --exit-code -- 'examples/**/*.cs'`.
-    - Actions are pinned to the same SHAs as the other jobs.
-    - No other job changes.
-  - Verify:
-    - The YAML parses.
-    - The job's commands, run locally, pass.
-    - The diff touches only the new job.
-    - The real check is the pull request.
-  - Files: `.github/workflows/build-and-test.yml`
+    - `.github/workflows/example-aspire.yml`, job `example-aspire`, `contents: read`, a timeout of 15 minutes, its own concurrency group.
+    - Steps: checkout; setup-dotnet from `global.json` with the lock-file cache; tool restore; locked restore of the example; the format check with `-s examples/aspire/AspireExample.slnx`, then `git diff --exit-code -- 'examples/**/*.cs'`; Release build.
+    - `build-and-test.yml` unchanged.
+  - Files: `.github/workflows/example-aspire.yml`, `CLAUDE.md`
   - Depends: Checkpoint A. Size: S.
   - Commit: `ci: build the aspire example`
 

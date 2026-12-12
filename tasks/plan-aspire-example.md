@@ -6,7 +6,7 @@ Branch: `docs/aspire-example`, from `main` at `a835571` (release 1.2.0).
 ## Overview
 
 `examples/aspire/` gets its own solution: an AppHost that runs the emulator, a sender that fills it with sample
-messages, and the explorer in one of three modes. CI builds and format-checks it in a new, optional job.
+messages, and the explorer in one of three modes. CI builds and format-checks it in a workflow of its own, not a required check.
 Release-please keeps its image tag current and ignores commits that touch only the example. Dependabot updates it
 in its own pull request. `docs/aspire.md` is the user guide; the README links to it. There are seven tasks and one
 pull request. The explorer's code does not change.
@@ -73,7 +73,7 @@ Task 2: example runs with the published image (solution, props, AppHost, gate)  
                 │
         Checkpoint A: every mode runs; maintainer reviews the AppHost code
                 │
-        ├── Task 5: CI job example-aspire                     ← CI change needs approval
+        ├── Task 5: workflow example-aspire.yml               ← CI change needs approval
         ├── Task 6: release-please and Dependabot settings    ← needs approval
         └── Task 7: docs (docs/aspire.md, example README, README, CLAUDE.md)
                 │
@@ -100,7 +100,7 @@ goes last, so that it copies the final code.
 
 ### Phase 2: Kept current
 
-- [ ] Task 5: CI builds and format-checks the example (job `example-aspire`)
+- [ ] Task 5: CI builds and format-checks the example (workflow `example-aspire.yml`)
 - [ ] Task 6: Release-please updates the image tag and skips example-only commits; Dependabot updates the example
 - [ ] Task 7: Docs: `docs/aspire.md`, the example README, the README section, `CLAUDE.md`
 

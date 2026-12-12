@@ -57,6 +57,8 @@ docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml down
   `pages.yml` (`pages-build`, `pages-deploy`) deploys the project page from `main`.
   `playground.yml` (`playground`, not a required check): scratch workflow for trying an Actions step on a
   `playground/**` branch or by `workflow_dispatch`; read-only, no secrets.
+  `example-aspire.yml` (`example-aspire`, not a required check): builds and format-checks `examples/aspire`, only when
+  it or what it builds with changes (`paths:`).
 - `site/`: the project page (GitHub Pages, `index.html` + `style.css`); `scripts/assemble-site.sh` builds the
   artifact folder and `scripts/preview-site.sh` previews it locally. Its quick start and MCP blocks mirror the
   README's compose snippet and `docs/mcp-server.md`: change them together.

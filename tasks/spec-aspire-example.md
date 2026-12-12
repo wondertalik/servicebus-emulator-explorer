@@ -170,9 +170,12 @@ The AppHost reads these from its `appsettings.json` (committed, no secrets) and 
 
 ### CI
 
-- `build-and-test.yml` gets one job, `example-aspire`. It is not a required check and does not rename or change
-  `build-test` or `container`.
-- It uses the same `changes` condition as `build-test`, so a docs-only change skips it.
+- A workflow of its own, `.github/workflows/example-aspire.yml`, with one job `example-aspire`. It is not a required
+  check; `build-and-test.yml` does not change.
+- It runs on `pull_request` and on `push` to `main` with a `paths:` filter: `examples/aspire/**` and what the example
+  builds with (`global.json`, `Directory.Build.props`, `.editorconfig`, `.config/dotnet-tools.json`,
+  `scripts/format-csharp.sh`, the workflow itself), and by `workflow_dispatch`. A path filter is safe because the
+  check is not required. `src/` is not in the filter: the example's build does not compile the explorer.
 - Steps: checkout, set up the SDK from `global.json`, `dotnet tool restore`, restore the example with
   `--locked-mode`, build it in Release (warnings are errors), and run the format check on its solution.
 - Actions pinned to commit SHAs as in the rest of the workflow; permissions `contents: read`.
@@ -240,7 +243,7 @@ CLAUDE.md                                          # structure, commands, change
 scripts/format-csharp.sh                           # solution lookup in the repository root only
 release-please-config.json                         # extra-files, exclude-paths
 .github/dependabot.yml                             # nuget entry for /examples/aspire
-.github/workflows/build-and-test.yml               # example-aspire job
+.github/workflows/example-aspire.yml               # build and format check of the example
 ```
 
 ## Code Style
@@ -282,7 +285,7 @@ Always:
 
 Ask first:
 - Adding the Aspire packages, and every later package or version change outside Dependabot.
-- Each change to `build-and-test.yml`, `dependabot.yml` and `release-please-config.json`.
+- Each change to the workflows, `dependabot.yml` and `release-please-config.json`.
 - Making `example-aspire` a required check, or skipping `build-test` and `container` for example-only changes.
 - Any change to the explorer's code or settings that the example seems to need.
 
@@ -296,8 +299,8 @@ Never:
 
 1. `aspire run --apphost examples/aspire/AspireExample.AppHost` starts the emulator, the sender and a healthy
    explorer that lists the example's entities with messages in them, in all three modes.
-2. The `example-aspire` job passes on the pull request, and fails when the example does not build or is not
-   formatted.
+2. The `example-aspire` workflow runs and passes on the pull request, and fails when the example does not build or
+   is not formatted.
 3. The explorer's own build, tests, inspection and the `build-test` and `container` jobs are unchanged and pass.
 4. The next release pull request updates the image tag in `AppHost.cs` along with the README and the project page.
 5. A Dependabot pull request that touches only `examples/aspire` is not listed in the next changelog and does not
@@ -319,7 +322,7 @@ Never:
 | Sample data | A sender that sends a fixed set of invented messages and exits |
 | Versions | Separate `Directory.Packages.props`; root build props imported |
 | Release | Tag updated by release-please; `examples/aspire` excluded from release commits |
-| CI | New job `example-aspire`, build and format only, not required |
+| CI | Own workflow `example-aspire.yml` with a path filter, build and format only, not required |
 
 ## Open Questions
 
