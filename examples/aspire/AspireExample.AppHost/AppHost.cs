@@ -9,6 +9,11 @@ IResourceBuilder<AzureServiceBusTopicResource> events = serviceBus.AddServiceBus
 events.AddServiceBusSubscription("audit");
 events.AddServiceBusSubscription("billing");
 
+// Fills the emulator with sample messages once it is healthy, then exits.
+builder.AddDotnetProject("sender", "../AspireExample.Sender/AspireExample.Sender.csproj")
+    .WithReference(serviceBus)
+    .WaitFor(serviceBus);
+
 // <explorer>
 // RunAsEmulator does nothing in publish mode, so the emulator's endpoints exist only when running.
 if (builder.ExecutionContext.IsRunMode)

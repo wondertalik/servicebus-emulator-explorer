@@ -61,7 +61,7 @@ Out of scope:
 | AppHost | A project-based AppHost (`.csproj`, `Microsoft.NET.Sdk`), C#, `Aspire.Hosting.AppHost` 17.0.1 |
 | Emulator | `Aspire.Hosting.Azure.ServiceBus` 17.0.1, `RunAsEmulator()` |
 | .NET projects | `Aspire.Hosting.Dotnet` 17.0.1, `AddDotnetProject(name, path)` for the sender and the explorer's source mode |
-| Sender | A console worker with `Aspire.Azure.Messaging.ServiceBus` 17.0.1 (`AddAzureServiceBusClient`) |
+| Sender | A worker (`Microsoft.NET.Sdk.Worker`) with `Aspire.Azure.Messaging.ServiceBus` 17.0.1 (`AddAzureServiceBusClient`) and `Microsoft.Extensions.Hosting` 11.0.1 |
 | Explorer image | `ghcr.io/wondertalik/servicebus-emulator-explorer`, the latest release's tag |
 | Security pin | `Microsoft.Bcl.Cryptography` 11.0.1, pinned in the example's `Directory.Packages.props` (transitive pinning) |
 

@@ -51,9 +51,10 @@ One commit per reviewed task, on `docs/aspire-example`.
   - Depends: 1. Size: M (mostly small files).
   - Commit: `docs: aspire example with the explorer image`
 
-- [ ] **Task 3: The sender fills the emulator with sample messages**
+- [x] **Task 3: The sender fills the emulator with sample messages** (approved)
+  - Outcome: `Microsoft.Extensions.Hosting` 11.0.1 was added with the maintainer's approval: `AddAzureServiceBusClient` needs a host builder, and neither `Aspire.Azure.Messaging.ServiceBus` nor the Worker SDK brings one in. Transitive pinning of it raised the AppHost's `Microsoft.Extensions.*` packages from 11.0.0 to 11.0.1 (patch only, no downgrade). `Azure.Messaging.ServiceBus` comes in transitively at 7.20.2. The sender is a `BackgroundService`: it sends, then calls `StopApplication`. `aspire describe sender` shows `Finished (exit code: 0)`, and its log reads "Sent 10 messages to orders" and "Sent 4 messages to events". A peek-only script in the scratchpad counted `orders` 10 (subject `order-created`, `application/json`, property `priority`), `events/audit` 4 and `events/billing` 4. The explorer UI was not opened: the Playwright browser was in use by another session. The Azure SDK logs every link at Information, so the sender filters `Azure` to Warning (checked in Task 4's runs). Build, format (stable on a second run) and locked restore clean; no containers left.
   - Acceptance:
-    - `AspireExample.Sender` (console app, `Aspire.Azure.Messaging.ServiceBus` 17.0.1, `AddAzureServiceBusClient`)
+    - `AspireExample.Sender` (Worker SDK, `Aspire.Azure.Messaging.ServiceBus` 17.0.1 and `Microsoft.Extensions.Hosting` 11.0.1, `AddAzureServiceBusClient`)
       sends 10 invented JSON orders to `orders` (subject, correlation ID, application property `priority`) and
       4 events to `events`, enough that both subscriptions hold messages, then exits with code 0.
     - The AppHost adds it with `AddDotnetProject(name, path)`, `WithReference(serviceBus)` and

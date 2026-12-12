@@ -11,6 +11,12 @@
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
     <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
     <PackageVersion Include="Aspire.Hosting.Azure.ServiceBus" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Azure.Messaging.ServiceBus" Version="17.0.1" />
+  </ItemGroup>
+
+  <!-- The sender's host -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
   </ItemGroup>
 
   <!-- Security pins of transitive packages -->
