@@ -528,6 +528,48 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Cancelling_the_dead_letter_dialog_closes_it_and_changes_nothing()
+    {
+        IReceivedBatch batch = await ViewWithAsync(Received(7));
+        await CheckAsync(7);
+        await ClickAsync(View, "Dead-letter (1)");
+
+        await ClickAsync(View.FindComponent<ConfirmDialog>(), "Cancel");
+
+        View.FindComponents<ConfirmDialog>().ShouldBeEmpty();
+        Buttons(View, "Dead-letter (1)").ShouldHaveSingleItem();
+        await batch.DidNotReceiveWithAnyArgs().DeadLetterAsync(null!, null!, null, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Unticking_a_message_takes_it_out_of_the_selection()
+    {
+        await ViewWithAsync(Received(7), Received(8));
+        await CheckAsync(7, 8);
+
+        await View.InvokeAsync(() => View.Find("input[aria-label='Select message 7']").Change(false));
+
+        Buttons(View, "Complete (1)").ShouldHaveSingleItem();
+        Buttons(View, "Abandon (1)").ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task Going_back_to_peek_lock_in_the_panel_brings_its_text_and_button_back()
+    {
+        IRenderedComponent<ReceiveView> view = RenderView();
+        await ClickAsync(view, "Receive messages");
+        IRenderedComponent<ReceivePanel> panel = view.FindComponent<ReceivePanel>();
+        await view.InvokeAsync(() => panel.Find("input[value='ReceiveAndDelete']").Change("ReceiveAndDelete"));
+
+        await view.InvokeAsync(() => panel.Find("input[value='PeekLock']").Change("PeekLock"));
+
+        panel.Find(".side-panel-body").TextContent.ShouldContain("locked for");
+        panel.FindAll(".receive-delete-note").ShouldBeEmpty();
+        Buttons(panel, "Receive and delete").ShouldBeEmpty();
+        Buttons(panel, "Receive").ShouldHaveSingleItem();
+    }
+
+    [Fact]
     public async Task Escape_closes_the_side_panel()
     {
         IRenderedComponent<ReceiveView> view = RenderView();

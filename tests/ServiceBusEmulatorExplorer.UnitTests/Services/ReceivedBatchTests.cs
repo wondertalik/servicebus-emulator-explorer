@@ -66,6 +66,8 @@ public sealed class ReceivedBatchTests
             await Service().ReceiveAsync(Orders, SubQueueKind.DeadLetter, One, CancellationToken);
 
         batch.Messages.ShouldBeEmpty();
+        batch.Entity.ShouldBe(Orders);
+        batch.SubQueue.ShouldBe(SubQueueKind.DeadLetter);
         _client.Received(1).CreateReceiver("orders",
             Arg.Is<ServiceBusReceiverOptions>(options => options.SubQueue == SubQueue.DeadLetter));
     }
