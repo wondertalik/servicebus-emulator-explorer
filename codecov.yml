@@ -1,0 +1,13 @@
+# Codecov: the changed lines of a pull request must be 80 % covered; the whole app is reported, not gated.
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        informational: true
+    patch:
+      default:
+        target: 80%
+comment:
+  layout: "condensed_header, diff, files"
+  require_changes: false

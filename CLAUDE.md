@@ -18,6 +18,7 @@ dotnet test ServiceBusEmulatorExplorer.slnx                       # all tests
 dotnet test tests/ServiceBusEmulatorExplorer.UnitTests            # unit + bUnit
 dotnet test tests/ServiceBusEmulatorExplorer.IntegrationTests     # integration (Docker for emulator tests)
 dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --filter "FullyQualifiedName~HomePage"
+dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --results-directory TestResults/unit --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml --coverage-settings "$PWD/tests/CodeCoverage.config"   # coverage as CI collects it (absolute settings path)
 
 scripts/format-csharp.sh                                          # format every project
 scripts/format-csharp.sh -p "ServiceBusEmulatorExplorer"          # format the projects you changed
