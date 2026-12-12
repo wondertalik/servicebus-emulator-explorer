@@ -12,11 +12,11 @@ public sealed partial class SampleSender(
     IHostApplicationLifetime lifetime,
     ILogger<SampleSender> logger) : BackgroundService
 {
-    public const string OrdersQueue = "orders";
+    private const string OrdersQueue = "orders";
 
-    public const string EventsTopic = "events";
+    private const string EventsTopic = "events";
 
-    public const int OrderCount = 10;
+    private const int OrderCount = 10;
 
     private static readonly string[] EventTypes = ["order-placed", "order-paid", "order-shipped", "order-delivered"];
 
@@ -31,9 +31,9 @@ public sealed partial class SampleSender(
     }
 
     /// <summary>
-    /// Ten JSON orders with a subject, a correlation ID and a priority property.
+    /// <see cref="OrderCount"/> JSON orders with a subject, a correlation ID and a priority property.
     /// </summary>
-    public static IReadOnlyList<ServiceBusMessage> CreateOrders()
+    private static IReadOnlyList<ServiceBusMessage> CreateOrders()
     {
         List<ServiceBusMessage> orders = [];
         for (int number = 1; number <= OrderCount; number++)
@@ -63,7 +63,7 @@ public sealed partial class SampleSender(
     /// <summary>
     /// Four JSON events for the topic; both subscriptions receive every one of them.
     /// </summary>
-    public static IReadOnlyList<ServiceBusMessage> CreateEvents()
+    private static IReadOnlyList<ServiceBusMessage> CreateEvents()
     {
         List<ServiceBusMessage> events = [];
         for (int index = 0; index < EventTypes.Length; index++)

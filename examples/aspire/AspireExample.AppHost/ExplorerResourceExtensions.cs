@@ -40,8 +40,8 @@ public static class ExplorerResourceExtensions
 
         if (settings.McpEnabled)
         {
-            // A secret parameter: set it in the AppHost's user secrets or as Parameters__explorer-mcp-token,
-            // or the dashboard asks for it.
+            // A secret parameter: set it in the AppHost's user secrets or as Parameters__explorer-mcp-token.
+            // Without a value the parameter shows ValueMissing and the explorer waits.
             IResourceBuilder<ParameterResource> token = builder.AddParameter("explorer-mcp-token", secret: true);
             explorer
                 .WithEnvironment("EXPLORER_MCP_ENABLED", "true")

@@ -330,8 +330,12 @@ Never:
 
 ## Open Questions
 
-- Whether Dependabot accepts `exclude-paths` on a `nuget` entry. It has existed since 2025-08, but no NuGet example
-  was found. GitHub checks `dependabot.yml` when it is pushed, so a rejected option shows on the pull request.
+None.
+
+Settled on 2026-12-13 from GitHub's Dependabot options reference:
+- ~~Whether Dependabot accepts `exclude-paths` on a `nuget` entry.~~ Yes: it is a general option, set per ecosystem
+  entry ("Each ecosystem can have its own `exclude-paths` settings"), with glob patterns relative to `directory`, so
+  `examples/**` under `directory: /` covers the example.
 
 Settled on 2026-12-12 with a throwaway AppHost:
 - ~~Whether Dependabot updates the version in `Sdk="Aspire.AppHost.Sdk/..."`.~~ Not needed: Aspire 17 AppHosts use
