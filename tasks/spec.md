@@ -1086,7 +1086,7 @@ Everything not named here stays as it is. Peek mode is the explorer as it is tod
 ### R2 Receiving
 
 - **Receive messages** opens a side panel at the right edge of the page, not a modal dialog: the page behind it is not dimmed, and the panel closes by its Close button, its cross, or a receive (maintainer's decision after the browser check). It has:
-  - Receive mode: **PeekLock** (default) or **ReceiveAndDelete**.
+  - Receive mode: **PeekLock** (default) or **ReceiveAndDelete**. The panel opens on PeekLock every time, also after a ReceiveAndDelete; only the number of messages and the max wait are remembered (confirmed by the maintainer).
   - Number of messages: 1 to 100, default 1.
   - Max wait: 1 to 60 seconds, default 10.
 - The panel says, for PeekLock, that the messages are locked for the entity's lock duration (the value is shown) and that every receive counts as a delivery: a message received as often as the entity's max delivery count without being completed is dead-lettered by the broker. The emulator counts as Azure does (measured in task 55): the received message shows the count including this delivery, a peek shows it once the message was abandoned or its lock ran out. For ReceiveAndDelete it says that the messages are removed from the entity and exist only on this page afterwards, and the Receive button reads "Receive and delete".
