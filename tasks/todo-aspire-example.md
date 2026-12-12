@@ -160,6 +160,23 @@ One commit per reviewed task, on `docs/aspire-example`.
   - Depends: Tasks 2-4 (final code). Size: S.
   - Commit: `docs: aspire guide`
 
+- [x] **Task 8: The project page shows how to use the explorer with Aspire** (maintainer's request)
+  - Outcome: section `#aspire` between Quick start and MCP server, with the function (generated from `AppHost.cs`, HTML-escaped, the tag marked with `<!-- x-release-please-version -->`) and the call, each with a Copy button, and links to the guide and the example; the footer links the guide. The text the Copy button copies (the code element's text: no comments, entities decoded) equals the function in `AppHost.cs` without the `// x-release-please-version` comment. Simulated release: the tag line and the compose image line change, nothing else. Previewed with `scripts/preview-site.sh` and headless Chrome under a throwaway profile (the Playwright browser was in use elsewhere): the section reads correctly in light and dark; long lines scroll inside the block (`pre { overflow-x: auto }`). `CLAUDE.md` names the page as the third copy of the block.
+  - Acceptance:
+    - `site/index.html` has a section `#aspire` after `#quick-start`: one paragraph, the `AddServiceBusExplorer`
+      function in a code block with a Copy button, the call in run mode in a second one, and links to
+      `docs/aspire.md` and `examples/aspire` on GitHub. The tag carries `<!-- x-release-please-version -->`.
+    - The footer links the Aspire guide.
+    - `CLAUDE.md` says the page's Aspire block mirrors `docs/aspire.md`.
+  - Verify:
+    - The block's text, as the Copy button copies it, equals the function in `AppHost.cs` without the
+      `// x-release-please-version` comment.
+    - The page parses; the simulated release changes only the tag on the marked line.
+    - `scripts/preview-site.sh` serves it; the section looks right in light and dark.
+  - Files: `site/index.html`, `CLAUDE.md`
+  - Depends: 7. Size: S.
+  - Commit: `docs: aspire on the project page`
+
 #### Checkpoint B: complete
 - [ ] The maintainer pushes `docs/aspire-example` and opens the PR
 - [ ] `example-aspire`, `build-test` and `container` pass; `dependabot.yml` is accepted

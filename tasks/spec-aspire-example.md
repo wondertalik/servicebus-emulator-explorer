@@ -52,7 +52,6 @@ Out of scope:
 - Deploying with Aspire (`aspire publish`, `aspire deploy`). The example only makes sure that the explorer stays
   out of them.
 - Skipping `build-test` and `container` for a change that only touches `examples/`.
-- The project page (`site/`).
 
 ## Tech Stack
 
@@ -202,6 +201,10 @@ root from now on. The example is formatted with `-s examples/aspire/AspireExampl
 - `examples/aspire/README.md`: prerequisites (Docker, the Aspire CLI) and the commands. Links to `docs/aspire.md`
   for the rest.
 - `README.md`: a short "Use it with Aspire" section, a sentence and a link, after "Add it to your compose file".
+- `site/index.html` (the project page): an "Aspire" section after "Quick start", added at the maintainer's request
+  after the first draft. It shows the `AddServiceBusExplorer` function with a Copy button (the text of
+  `docs/aspire.md` without the `// x-release-please-version` comment; the tag is marked with an HTML comment, as the
+  compose snippet is), the call in run mode, and links to the guide and the example. The footer links the guide.
 - `CLAUDE.md`: the example under Structure, its commands, and the rule that `docs/aspire.md` and the AppHost change
   together.
 
@@ -305,7 +308,8 @@ Never:
 4. The next release pull request updates the image tag in `AppHost.cs` along with the README and the project page.
 5. A Dependabot pull request that touches only `examples/aspire` is not listed in the next changelog and does not
    start a release on its own.
-6. `docs/aspire.md` contains the AppHost's explorer block word for word.
+6. `docs/aspire.md` contains the AppHost's explorer block word for word, and the project page the same block without
+   the release marker comment.
 
 ## Decisions
 

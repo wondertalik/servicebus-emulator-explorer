@@ -146,6 +146,44 @@
         <p>If your emulator service has another name, change <code>servicebus-emulator</code>. <code>EXPLORER_HTTP_PORT</code> changes the port, on your machine and in the container. The image is published for linux/amd64 and linux/arm64.</p>
       </section>
 
+      <section id="aspire" aria-labelledby="aspire-title">
+        <h2 id="aspire-title">Aspire</h2>
+        <p>If <a href="https://aspire.dev">Aspire</a> runs your emulator (<code>AddAzureServiceBus(...).RunAsEmulator()</code>), add the explorer to the same AppHost. This function wires the image to the emulator's two endpoints, <code>emulator</code> (AMQP) and <code>emulatorhealth</code> (management), and the explorer shows up in the dashboard, under the emulator. Copy it to the end of your AppHost file.</p>
+        <div class="code">
+          <button type="button" class="copy" data-target="aspire-function" aria-label="Copy the AddServiceBusExplorer function">Copy</button>
+          <pre><code id="aspire-function">// Adds the explorer's published image, connected to the Service Bus emulator. Call it only in run mode.
+static IResourceBuilder&lt;ContainerResource&gt; AddServiceBusExplorer(IDistributedApplicationBuilder builder,
+    IResourceBuilder&lt;AzureServiceBusResource&gt; serviceBus)
+{
+    // Aspire resolves these for the explorer's network: inside a container they are the emulator's
+    // container name with ports 5672 (AMQP) and 5300 (management and health).
+    EndpointReference amqp = serviceBus.GetEndpoint("emulator");
+    EndpointReference management = serviceBus.GetEndpoint("emulatorhealth");
+
+    return builder
+        .AddContainer("servicebus-explorer", "ghcr.io/wondertalik/servicebus-emulator-explorer",
+            "1.2.0")<!-- x-release-please-version -->
+        .WithHttpEndpoint(targetPort: 8390, env: "EXPLORER_HTTP_PORT")
+        .WithEnvironment("EMULATOR_HOST", amqp.Property(EndpointProperty.Host))
+        .WithEnvironment("EMULATOR_AMQP_PORT", amqp.Property(EndpointProperty.Port))
+        .WithEnvironment("EMULATOR_HTTP_PORT", management.Property(EndpointProperty.Port))
+        // Ready means the explorer reaches the emulator; WaitFor starts it after the emulator's own health check.
+        .WithHttpHealthCheck("/health/ready")
+        .WaitFor(serviceBus)
+        .WithParentRelationship(serviceBus);
+}</code></pre>
+        </div>
+        <p>Then call it after the emulator, in run mode only: when publishing, <code>RunAsEmulator()</code> does nothing and the emulator's endpoints do not exist.</p>
+        <div class="code">
+          <button type="button" class="copy" data-target="aspire-call" aria-label="Copy the call">Copy</button>
+          <pre><code id="aspire-call">if (builder.ExecutionContext.IsRunMode)
+{
+    AddServiceBusExplorer(builder, serviceBus);
+}</code></pre>
+        </div>
+        <p>Read-only, the MCP endpoint with its token as a secret parameter, and a persistent emulator are in the <a href="https://github.com/wondertalik/servicebus-emulator-explorer/blob/main/docs/aspire.md">Aspire guide</a>. The <a href="https://github.com/wondertalik/servicebus-emulator-explorer/tree/main/examples/aspire">Aspire example</a> is an AppHost you can run, with sample messages.</p>
+      </section>
+
       <section id="mcp" aria-labelledby="mcp-title">
         <h2 id="mcp-title">MCP server</h2>
         <p>With <code>EXPLORER_MCP_ENABLED</code> on, the explorer serves the Model Context Protocol at <code>/mcp</code>. An AI coding agent on your machine can list entities, read messages and dead letters and, unless read-only mode is on, send, dead-letter, re-send and purge, instead of writing throwaway scripts. Set a token whenever it is on.</p>
@@ -193,6 +231,7 @@
       <ul>
         <li><a href="https://github.com/wondertalik/servicebus-emulator-explorer#readme">Documentation</a></li>
         <li><a href="https://github.com/wondertalik/servicebus-emulator-explorer/blob/main/docs/mcp-server.md">MCP server</a></li>
+        <li><a href="https://github.com/wondertalik/servicebus-emulator-explorer/blob/main/docs/aspire.md">Aspire</a></li>
         <li><a href="https://github.com/wondertalik/servicebus-emulator-explorer/releases">Releases</a></li>
         <li><a href="https://github.com/wondertalik/servicebus-emulator-explorer/pkgs/container/servicebus-emulator-explorer">Container image</a></li>
         <li><a href="https://github.com/wondertalik/servicebus-emulator-explorer/blob/main/LICENSE">License</a></li>

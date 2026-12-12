@@ -103,6 +103,7 @@ goes last, so that it copies the final code.
 - [x] Task 5: CI builds and format-checks the example (workflow `example-aspire.yml`)
 - [x] Task 6: Release-please updates the image tag and skips example-only commits; Dependabot updates the example
 - [x] Task 7: Docs: `docs/aspire.md`, the example README, the README section, `CLAUDE.md`
+- [x] Task 8: The project page shows how to use the explorer with Aspire (added at the maintainer's request)
 
 ### Checkpoint B: Complete
 

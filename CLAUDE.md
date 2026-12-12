@@ -49,8 +49,9 @@ scripts/format-csharp.sh -s examples/aspire/AspireExample.slnx            # form
 - `src/ServiceBusEmulatorExplorer/`: the only app project (listed at the solution root, no `src` solution folder).
 - `examples/aspire/`: an Aspire AppHost (emulator, sample sender, the explorer in image, Dockerfile or source mode)
   with its own solution and `Directory.Packages.props`; not in `ServiceBusEmulatorExplorer.slnx`. Its
-  `AddServiceBusExplorer` function (between the `// <explorer>` markers) and the block in `docs/aspire.md` are the
-  same text: change them together. Release-please updates the image tag in both and ignores example-only commits.
+  `AddServiceBusExplorer` function (between the `// <explorer>` markers), the block in `docs/aspire.md` and the one on
+  the project page are the same text: change them together. Release-please updates the image tag in all three and
+  ignores example-only commits.
 - `Mcp/` in the app project: the MCP server; tools are thin (validate, call the services, map).
 - `docs/mcp-server.md`: tool reference and client setup; keep it in step with tool parameters and result fields.
 - `scripts/inspect-code.sh`: ReSharper inspections;
@@ -69,7 +70,8 @@ scripts/format-csharp.sh -s examples/aspire/AspireExample.slnx            # form
   it or what it builds with changes (`paths:`).
 - `site/`: the project page (GitHub Pages, `index.html` + `style.css`); `scripts/assemble-site.sh` builds the
   artifact folder and `scripts/preview-site.sh` previews it locally. Its quick start and MCP blocks mirror the
-  README's compose snippet and `docs/mcp-server.md`: change them together.
+  README's compose snippet and `docs/mcp-server.md`, and its Aspire block `docs/aspire.md` (without the release marker
+  comment): change them together.
 - `release-please-config.json` lists `README.md` and `site/index.html` as extra files: keep the
   `x-release-please-version` marker on their image lines so releases update the tag.
 
