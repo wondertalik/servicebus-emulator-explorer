@@ -762,7 +762,7 @@ Plan: [`plan.md`](plan.md), "Implementation Plan: Phase 11".
 #### Checkpoint R
 - [ ] Maintainer approves the Phase 11 spec section and its decisions: no Defer, no lock renewal, no MCP tool, wait in seconds, Peek-mode actions hidden in Receive mode, no second dialog for ReceiveAndDelete
 
-- [ ] **Task 55: Spike against the emulator**
+- [x] **Task 55: Spike against the emulator**
   - Acceptance:
     - Recorded in `plan.md` under "Outcomes (task 55)", measured on emulator 2.0.1: whether ReceiveAndDelete removes exactly what it returns (R37); the delivery count a message shows after an abandon and after an expired lock, on the main sub-queue (R38); whether a receiver held for most of a lock duration can still complete (R39).
     - Recorded from the Blazor documentation (`ctx7`): how long a disconnected circuit is kept by default.

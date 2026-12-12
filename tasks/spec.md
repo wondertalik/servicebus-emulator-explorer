@@ -1089,7 +1089,7 @@ Everything not named here stays as it is. Peek mode is the explorer as it is tod
   - Receive mode: **PeekLock** (default) or **ReceiveAndDelete**.
   - Number of messages: 1 to 100, default 1.
   - Max wait: 1 to 60 seconds, default 10.
-- The panel says, for PeekLock, that the messages are locked for the entity's lock duration (the value is shown) and that every receive counts as a delivery: a message received as often as the entity's max delivery count without being completed is dead-lettered by the broker. For ReceiveAndDelete it says that the messages are removed from the entity and exist only on this page afterwards, and the Receive button reads "Receive and delete".
+- The panel says, for PeekLock, that the messages are locked for the entity's lock duration (the value is shown) and that every receive counts as a delivery: a message received as often as the entity's max delivery count without being completed is dead-lettered by the broker. The emulator counts as Azure does (measured in task 55): the received message shows the count including this delivery, a peek shows it once the message was abandoned or its lock ran out. For ReceiveAndDelete it says that the messages are removed from the entity and exist only on this page afterwards, and the Receive button reads "Receive and delete".
 - The receive returns what arrived within the wait: possibly fewer messages than asked for, or none. None is not an error: the page says "No messages received within {n} s".
 - Invalid values are shown under the fields as they are typed and Receive stays disabled. The service checks the same limits in `WriteGuard`.
 - Receiving again keeps the locked messages already held and adds the new ones; rows that were settled or whose lock expired are cleared. At most 100 locked messages are held, and the number field is capped accordingly.
@@ -1104,7 +1104,7 @@ Everything not named here stays as it is. Peek mode is the explorer as it is tod
   - **Complete**: removes the messages.
   - **Abandon**: releases the locks; the messages are available again at once.
   - **Dead-letter**: the dialog of phase 10 (reason with its default, description, the limits of D3, the forwarding target when there is one), without the front-of-queue line: a locked message can be dead-lettered wherever it stands. Not offered on the Dead-letter tab.
-- Each action reports one outcome per message and updates the row's status; the counts are read again. When the broker reports the lock as lost, the row becomes Lock expired and the text says the message is back on the entity; nothing else in the selection is affected.
+- Each action reports one outcome per message and updates the row's status; the counts are read again. When the broker reports the lock as lost, the row becomes Lock expired and the text says the message is back on the entity; nothing else in the selection is affected. The emulator reports a lost lock for Complete and Dead-letter but accepts an Abandon after the lock ran out; that is reported as abandoned.
 - A lock that runs out while the page is idle turns the row to Lock expired and removes its checkbox without a call to the broker. The time is taken from the message's `LockedUntil`.
 - No action is retried. After a timeout the row is Failed and the text says that the outcome is not known.
 
@@ -1204,11 +1204,7 @@ Never:
 
 ### Open questions for the plan
 
-- ReceiveAndDelete has not been used against emulator 2.0.1 by this project: verify it by experiment before anything is built on it.
-- What delivery count the emulator shows after an abandon and after an expired lock on the main sub-queue (it does not count abandons in the dead-letter sub-queue), so the panel's text says what really happens.
-- Which fixture entity the integration tests use, given the limit of 50, and whether one with a short lock duration is needed for the expiry case or a substituted client is enough.
-- How the page learns that a lock ran out: one timer for the earliest lock, not one per row.
-- How long Blazor keeps a disconnected circuit by default, and whether that is ever shorter than a lock.
+None. The five questions this section had are answered in `plan.md`, "Outcomes (task 55)".
 
 ## Open Questions
 

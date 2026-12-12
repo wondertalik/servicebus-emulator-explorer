@@ -641,6 +641,21 @@ Written for one session at a time. If split: 57 and 58 can run in parallel after
 | R44 | A held lock makes other tests or the developer's own purge look broken (a purge skips locked messages) | Low | Peek-mode actions are not shown in Receive mode; README names the effect on consumers | 58, 60 |
 | R45 | `Explorer.razor` grows past what one task can review | Low | The view is its own component; the explorer gains the switch and one `@if` | 58 |
 
+## Outcomes
+
+### Outcomes (task 55)
+
+Measured on emulator 2.0.1, queue `dead-letter-action` (lock 1 minute, max delivery count 5), with the test-side client:
+
+- R37 retired: ReceiveAndDelete works. Asked for 3 of 5 messages, it returned the first three and exactly those were gone.
+- R38 retired: on the main sub-queue the emulator counts deliveries as Azure does. A first receive shows delivery count 1 on the received message, while a peek of the locked message still shows 0. After an abandon the peek shows 1 and the next receive 2. After an expired lock the same: peek 1, next receive 2.
+- R39 retired: a receiver that held a lock for 50 of its 60 seconds completed the message without an error.
+- A locked message is not handed to a second receiver, and a peek still shows it as Active. `LockedUntil` is the entity's lock duration from the receive.
+- After the lock ran out, Complete and Dead-letter fail with `ServiceBusFailureReason.MessageLockLost`. **Abandon does not fail on the emulator**: it returns without an error and the message stays active. So an abandon of an expired lock is reported as abandoned, which is true for the user (the message is back). The page turns a row to Lock expired by its `LockedUntil` anyway.
+- The spec's question on a timer is answered by the plan (one timer for the earliest lock); the question on the fixture by R43 (shared queue, no new entity).
+- Blazor keeps a disconnected circuit for `CircuitOptions.DisconnectedCircuitRetentionPeriod`, which the explorer does not set (framework default, 3 minutes). That is longer than the sample entities' 1-minute lock: when the browser vanishes without closing the page, the lock usually runs out before the release runs. A page that is closed or left ends its circuit at once. The spec's R4 already says both.
+- Kept as tests (`ReceiveModeTests`, three `Emulator_…` cases): ReceiveAndDelete, the delivery count after an abandon, a held message against a second receiver and a peek. The 50-second hold and the expiry were measured once and not kept: they would add two minutes to every run. The handle's behaviour on a lost lock is a unit test in task 57.
+
 ## Outside this plan
 
 - Defer, lock renewal, session-aware receive, an MCP tool for receiving: out of scope in the spec.
