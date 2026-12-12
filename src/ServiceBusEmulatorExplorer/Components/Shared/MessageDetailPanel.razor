@@ -92,7 +92,7 @@
     private FormattedBody? _body;
     private bool _loading;
     private EmulatorError? _error;
-    private (EntityAddress, SubQueueKind, long)? _loaded;
+    private (EntityAddress, SubQueueKind, long, MessageDetail?)? _loaded;
     private CancellationTokenSource? _copyStatusReset;
     private string? _copyStatus;
 
@@ -103,6 +103,13 @@
     [Parameter] public long SequenceNumber { get; set; }
 
     [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>
+    /// A message the page already has, such as a received one: shown as it is, without a peek. A received message
+    /// may no longer be on the entity.
+    /// </summary>
+    [Parameter]
+    public MessageDetail? Detail { get; set; }
 
     /// <summary>
     /// The entity's default time to live, which applies to a message without its own; null when not known.
@@ -120,7 +127,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        (EntityAddress, SubQueueKind, long) key = (Entity, SubQueue, SequenceNumber);
+        (EntityAddress, SubQueueKind, long, MessageDetail?) key = (Entity, SubQueue, SequenceNumber, Detail);
         if (_loaded == key)
         {
             return;
@@ -132,8 +139,16 @@
         _loadCancellation = new CancellationTokenSource();
         CancellationToken cancellationToken = _loadCancellation.Token;
 
-        _loading = true;
         _error = null;
+        if (Detail is not null)
+        {
+            _detail = Detail;
+            _body = BodyFormatter.Format(Detail.Body.ToMemory(), false);
+            _loading = false;
+            return;
+        }
+
+        _loading = true;
         try
         {
             _detail = await Messages.GetDetailAsync(Entity, SubQueue, SequenceNumber, cancellationToken);

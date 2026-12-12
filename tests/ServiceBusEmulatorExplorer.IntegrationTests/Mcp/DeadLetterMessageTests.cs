@@ -185,7 +185,7 @@ public sealed class DeadLetterMessageTests(EmulatorFixture fixture, ITestContext
             CancellationToken);
 
         McpTestClient.ErrorText(result).ShouldBe(
-            "mcp-peek-sessions requires sessions; purge, re-send and dead-letter need a session-aware receive, which the explorer does not do.");
+            "mcp-peek-sessions requires sessions; purge, re-send, dead-letter and receive need a session-aware receive, which the explorer does not do.");
     }
 
     [Theory]

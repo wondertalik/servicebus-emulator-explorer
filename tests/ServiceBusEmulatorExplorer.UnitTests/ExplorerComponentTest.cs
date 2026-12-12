@@ -27,6 +27,7 @@ public abstract class ExplorerComponentTest : BunitContext
         Services.AddSingleton(Options.Create(new EmulatorOptions
             { Host = "localhost", AmqpPort = 5672, HttpPort = 5300 }));
         Services.AddSingleton<WriteGuard>();
+        Services.AddSingleton<TimeProvider>(Time);
         Services.AddScoped<EntityCountState>();
         Services.AddScoped<BrowserScript>();
         Services.AddScoped<UiSettings>();
@@ -50,6 +51,11 @@ public abstract class ExplorerComponentTest : BunitContext
                 Arg.Any<CancellationToken>())
             .Returns([]);
     }
+
+    /// <summary>
+    /// The components' clock: one minute before the lock time of <see cref="ReceivedMessages.LockedUntil"/>.
+    /// </summary>
+    protected ManualTimeProvider Time { get; } = new(ReceivedMessages.LockedUntil.AddMinutes(-1));
 
     protected IEntityService Entities { get; } = Substitute.For<IEntityService>();
 

@@ -133,6 +133,62 @@ public sealed class WriteGuardTests(ITestContextAccessor testContextAccessor)
         await _entities.DidNotReceive().GetRequiresSessionAsync(Arg.Any<EntityAddress>(), Arg.Any<CancellationToken>());
     }
 
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(100, 60)]
+    public void WriteGuard_accepts_a_receive_at_the_limits(int maxMessages, int waitSeconds)
+    {
+        Should.NotThrow(() => WriteGuard.ValidateReceiveOptions(Receive(maxMessages, waitSeconds)));
+    }
+
+    [Theory]
+    [InlineData(0, 10, "number of messages")]
+    [InlineData(101, 10, "number of messages")]
+    [InlineData(1, 0, "wait")]
+    [InlineData(1, 61, "wait")]
+    public void WriteGuard_refuses_a_receive_outside_the_limits_and_names_the_argument(int maxMessages,
+        int waitSeconds, string named)
+    {
+        WriteRefusedException refused = Should.Throw<WriteRefusedException>(() =>
+            WriteGuard.ValidateReceiveOptions(Receive(maxMessages, waitSeconds)));
+
+        refused.Reason.ShouldBe(WriteRefusal.InvalidReceiveOptions);
+        refused.Message.ShouldContain(named);
+    }
+
+    [Fact]
+    public void WriteGuard_counts_the_locked_messages_already_held_towards_the_limit_of_a_receive()
+    {
+        WriteGuard.ReceiveOptionsError(10, TimeSpan.FromSeconds(10), 90).ShouldBeNull();
+        WriteGuard.ReceiveOptionsError(11, TimeSpan.FromSeconds(10), 90).ShouldNotBeNull().ShouldContain("at most 10");
+        WriteGuard.ReceiveOptionsError(1, TimeSpan.FromSeconds(10), 100).ShouldNotBeNull()
+            .ShouldContain("complete or abandon");
+    }
+
+    [Fact]
+    public async Task Receive_guard_refuses_read_only_and_invalid_options_before_it_asks_the_emulator()
+    {
+        CancellationToken cancellationToken = testContextAccessor.Current.CancellationToken;
+        EntityAddress carts = EntityAddress.ForQueue("carts");
+        _entities.GetRequiresSessionAsync(carts, Arg.Any<CancellationToken>()).Returns(true);
+
+        (await RefusalAsync(() => Guard(true).EnsureCanReceiveAsync(carts, Receive(1, 10), cancellationToken)))
+            .ShouldBe(WriteRefusal.ReadOnly);
+        (await RefusalAsync(() => Guard(false).EnsureCanReceiveAsync(carts, Receive(0, 10), cancellationToken)))
+            .ShouldBe(WriteRefusal.InvalidReceiveOptions);
+        await _entities.DidNotReceive().GetRequiresSessionAsync(Arg.Any<EntityAddress>(), Arg.Any<CancellationToken>());
+        (await RefusalAsync(() => Guard(false).EnsureCanReceiveAsync(carts, Receive(1, 10), cancellationToken)))
+            .ShouldBe(WriteRefusal.SessionEntity);
+    }
+
+    private static ReceiveOptions Receive(int maxMessages, int waitSeconds)
+    {
+        return new ReceiveOptions
+        {
+            Mode = ReceiveKind.PeekLock, MaxMessages = maxMessages, MaxWait = TimeSpan.FromSeconds(waitSeconds)
+        };
+    }
+
     [Fact]
     public async Task WriteGuard_refuses_every_write_in_read_only_mode()
     {

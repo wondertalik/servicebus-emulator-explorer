@@ -1,0 +1,99 @@
+@implements IDisposable
+@inject UiSettings Settings
+
+<div class="grid-scroll">
+    <FluentDataGrid Items="Rows.AsQueryable()" TGridItem="ReceivedMessage" ShowHover="true"
+                    GridTemplateColumns="4.5rem 9.5rem minmax(8rem, 2fr) 11.5rem 7.5rem 8.5rem 11.5rem 7.5rem minmax(7rem, 1.5fr)">
+        <EmptyContent>Receive messages to see them here.</EmptyContent>
+        <ChildContent>
+            <TemplateColumn TGridItem="ReceivedMessage" Title="Select">
+                @if (context.Status == ReceivedStatus.Locked)
+                {
+                    <input type="checkbox" class="select-received" checked="@Checked.Contains(context.SequenceNumber)"
+                           aria-label="@($"Select message {context.SequenceNumber}")"
+                           @onchange="@(args => OnToggle.InvokeAsync((context.SequenceNumber, args.Value is true)))"/>
+                }
+            </TemplateColumn>
+            <TemplateColumn Title="Sequence number" Align="DataGridCellAlignment.End">
+                <button type="button" class="link-button @(context.SequenceNumber == Selected ? "selected-message" : null)"
+                        title="@($"Show message {context.SequenceNumber}")" @onclick="@(() => OnSelect.InvokeAsync(context))">
+                    @context.SequenceNumber
+                </button>
+            </TemplateColumn>
+            <TemplateColumn Title="Message ID">@context.Detail.MessageId</TemplateColumn>
+            <TemplateColumn Title="Enqueued">
+                @{ var enqueued = TimeText.Format(context.Detail.EnqueuedTime, Settings); }
+                <span title="@enqueued.Hover">@enqueued.Shown</span>
+            </TemplateColumn>
+            <TemplateColumn Title="Delivery count" Align="DataGridCellAlignment.End">@context.Detail.DeliveryCount</TemplateColumn>
+            <TemplateColumn Title="Status">
+                <span class="received-status" data-status="@context.Status" title="@context.Error">@StatusText(context.Status)</span>
+            </TemplateColumn>
+            <TemplateColumn Title="Locked until">
+                @if (context.LockedUntil is { } lockedUntil)
+                {
+                    var locked = TimeText.Format(lockedUntil, Settings);
+                    <span class="locked-until" title="@locked.Hover">@locked.Shown</span>
+                }
+            </TemplateColumn>
+            <TemplateColumn Title="Body size" Align="DataGridCellAlignment.End">@context.Detail.Body.ToMemory().Length.ToString("N0")</TemplateColumn>
+            <TemplateColumn Title="Subject">@context.Detail.Subject</TemplateColumn>
+        </ChildContent>
+    </FluentDataGrid>
+</div>
+
+@code {
+
+    [Parameter] [EditorRequired] public required IReadOnlyList<ReceivedMessage> Rows { get; set; }
+
+    /// <summary>
+    /// Sequence numbers of the checked rows; only locked rows have a checkbox.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public required IReadOnlySet<long> Checked { get; set; }
+
+    /// <summary>
+    /// Sequence number of the message shown in the detail panel, if it is in this grid.
+    /// </summary>
+    [Parameter]
+    public long? Selected { get; set; }
+
+    [Parameter] public EventCallback<ReceivedMessage> OnSelect { get; set; }
+
+    [Parameter] public EventCallback<(long SequenceNumber, bool IsChecked)> OnToggle { get; set; }
+
+    public static string StatusText(ReceivedStatus status)
+    {
+        return status switch
+        {
+            ReceivedStatus.DeadLettered => "Dead-lettered",
+            ReceivedStatus.LockExpired => "Lock expired",
+            _ => status.ToString()
+        };
+    }
+
+    protected override void OnInitialized()
+    {
+        Settings.Changed += OnSettingsChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Settings.LoadAsync();
+        }
+    }
+
+    private void OnSettingsChanged()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Settings.Changed -= OnSettingsChanged;
+    }
+
+}

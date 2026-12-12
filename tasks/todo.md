@@ -743,3 +743,109 @@ Plan: [`plan.md`](plan.md), "Implementation Plan: Phase 10". Issue #21.
 - [ ] Every Phase 10 success criterion passes
 - [ ] CI green on the pull request
 - [ ] Maintainer: merge and close #21
+
+## Phase 11: Receive mode
+
+Plan: [`plan.md`](plan.md), "Implementation Plan: Phase 11".
+
+### Phase 11a: Spec and spike
+
+- [x] **Task 54: Spec section "Phase 11"**
+  - Acceptance:
+    - `tasks/spec.md` has "Phase 11: Receive mode" (R1 to R5, testing strategy, boundaries, success criteria, decisions).
+    - Lines elsewhere agree with it: the user story, the read-only row, the F4 line on receivers.
+  - Verify: the section names every option, status and action the later tasks build; no reference to an unwritten section.
+  - Files: `tasks/spec.md`, `tasks/plan.md`, `tasks/todo.md`
+  - Depends: none. Size: S.
+  - Commit: `docs: spec and plan for receive mode`
+
+#### Checkpoint R
+- [ ] Maintainer approves the Phase 11 spec section and its decisions: no Defer, no lock renewal, no MCP tool, wait in seconds, Peek-mode actions hidden in Receive mode, no second dialog for ReceiveAndDelete
+
+- [x] **Task 55: Spike against the emulator**
+  - Acceptance:
+    - Recorded in `plan.md` under "Outcomes (task 55)", measured on emulator 2.0.1: whether ReceiveAndDelete removes exactly what it returns (R37); the delivery count a message shows after an abandon and after an expired lock, on the main sub-queue (R38); whether a receiver held for most of a lock duration can still complete (R39).
+    - Recorded from the Blazor documentation (`ctx7`): how long a disconnected circuit is kept by default.
+    - The measurements stay as integration tests where they assert something the phase relies on; throwaway code is removed.
+    - A finding that contradicts the spec is in the spec, agreed with the maintainer, before task 56.
+  - Verify: `dotnet test tests/ServiceBusEmulatorExplorer.IntegrationTests --filter "FullyQualifiedName~ReceiveMode"`
+  - Files: `IntegrationTests/Messages/ReceiveModeTests.cs`, `tasks/plan.md`, `tasks/spec.md` (only if a finding changes it)
+  - Depends: 54. Size: S.
+  - Commit: `test: emulator behaviour receive mode relies on`
+
+### Phase 11b: Service
+
+- [x] **Task 56: Receive under a lock, complete, abandon, release**
+  - Acceptance:
+    - `IMessageService.ReceiveAsync(entity, subQueue, options, ct)` returns an `IReceivedBatch` with the received messages as models (detail, status, `LockedUntil`); `ReceiveMoreAsync` adds to it over the same receiver, up to 100 locked messages. An empty receive is an empty result, not an error.
+    - `CompleteAsync` and `AbandonAsync` take sequence numbers and return one outcome per message; the batch's statuses follow.
+    - `DisposeAsync` abandons what is still locked and closes the receiver, on its own timeout, without throwing; a cancelled receive releases what had arrived.
+    - `WriteGuard` refuses read-only mode, a session-enabled entity, and a number or wait outside 1 to 100 and 1 to 60 s (`WriteRefusal.InvalidReceiveOptions`, naming the argument and the limit). The refusal texts that list the write actions name receiving.
+    - Prefetch 0; calls on one handle do not overlap (R42). No body or property value in any log line at Trace.
+  - Verify: `dotnet test tests/ServiceBusEmulatorExplorer.IntegrationTests --filter "FullyQualifiedName~ReceiveMode"` and `dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --filter "FullyQualifiedName~WriteGuard|FullyQualifiedName~ReceivedBatch"`. Integration cases: complete removes only that message; abandon makes it receivable at once; dispose releases, a second receive gets the same message; a held message is skipped by a second receive and still peeked and counted; empty queue; dead-letter sub-queue then complete; session queue and read-only refused; log capture.
+  - Files: `Services/IMessageService.cs`, `Services/IReceivedBatch.cs`, `Services/MessageService.Receive.cs`, `Services/WriteGuard.cs`, `Models/ReceiveResults.cs`, `IntegrationTests/Messages/ReceiveModeTests.cs`, `UnitTests/Services/WriteGuardTests.cs`, `UnitTests/Services/ReceivedBatchTests.cs`
+  - Depends: 55. Size: M.
+  - Commit: `feat: receive messages under a lock and settle them`
+
+- [x] **Task 57: Dead-letter held messages, ReceiveAndDelete, lost locks**
+  - Acceptance:
+    - `IReceivedBatch.DeadLetterAsync(sequenceNumbers, reason, description, ct)` under phase 10's text rules; the result names the forwarding target when the entity has one. Refused on a batch from the dead-letter sub-queue.
+    - `ReceiveAsync` with ReceiveAndDelete returns the messages with status Removed, holds nothing and has closed its receiver.
+    - A settle call the broker answers with a lost lock gives the outcome and status Lock expired for that message only; a timeout gives Failed with "outcome not known". Texts name the failure reason or exception type only.
+    - No reason, description or body in any log line or exception message at Trace.
+  - Verify: the filters of task 56. Integration: dead-letter with reason and description, peeked on the dead-letter queue; ReceiveAndDelete 3 of 5 leaves 2. Unit, substituted client: lock lost on each action, timeout, forwarded dead letters, dispose after a failed abandon.
+  - Files: `Services/IReceivedBatch.cs`, `Services/MessageService.Receive.cs`, `Models/ReceiveResults.cs`, `IntegrationTests/Messages/ReceiveModeTests.cs`, `UnitTests/Services/ReceivedBatchTests.cs`
+  - Depends: 56. Size: M.
+  - Commit: `feat: dead-letter held messages and receive-and-delete`
+
+### Phase 11c: UI
+
+- [x] **Task 58: Receive mode on the explorer page (PeekLock path)**
+  - Acceptance:
+    - A Peek mode / Receive mode switch in the toolbar, default Peek; not rendered in read-only mode; disabled with the session tooltip on a session-enabled entity. Nothing about it in the URL.
+    - In Receive mode the open tab shows `ReceiveView` instead of the peeked grid, and Purge, Re-send, the front-of-queue Dead-letter and paging are not shown. Send and the counts stay.
+    - **Receive messages** opens the panel: PeekLock, number (1 to 100, default 1), wait (1 to 60 s, default 10), the lock duration, the delivery-count and consumer lines with the wording task 55 settled; invalid values shown as typed, Receive disabled.
+    - The received rows show Status and Locked until (time setting applied); a row opens the detail from the held message without a peek; Copy works.
+    - Complete and Abandon on the checked Locked rows: outcomes shown, statuses updated, counts read again. "No messages received within {n} s" for an empty receive. A service refusal is shown with its text.
+    - Switching the mode, the tab or the entity, and disposing the page, dispose the handle (R40). Peek mode behaves exactly as before.
+  - Verify: `dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --filter "FullyQualifiedName~Explorer|FullyQualifiedName~ReceiveView|FullyQualifiedName~MessageDetailPanel"`. Browser check against the running explorer: success criteria 1 and 2 on `orders`.
+  - Files: `Components/Pages/Explorer.razor`, `Components/Shared/ReceiveView.razor`, `Components/Shared/ReceivePanel.razor`, `Components/Shared/ReceivedGrid.razor`, `Components/Shared/MessageDetailPanel.razor`, `wwwroot/app.css`, `UnitTests/Shared/ReceiveViewTests.cs`, `UnitTests/Pages/ExplorerReceiveModeTests.cs`
+  - Depends: 56. Size: L (split the grid's tests into their own commit if the review asks).
+  - Commit: `feat: receive mode on the explorer page`
+
+- [x] **Task 59: Dead-letter, ReceiveAndDelete and lock expiry in the UI**
+  - Acceptance:
+    - Dead-letter on the checked Locked rows with phase 10's dialog fields and validation, without the front-of-queue line; names the forwarding target; not offered on the Dead-letter tab.
+    - The panel offers ReceiveAndDelete with its warning; the button reads "Receive and delete"; the rows show Removed, have no checkbox and can be opened and copied.
+    - A row whose `LockedUntil` has passed turns to Lock expired and loses its checkbox, by one timer for the earliest lock; nothing renders after the view was disposed (R41).
+    - Receiving again keeps Locked rows, clears the others and caps the number at 100 minus the rows held.
+  - Verify: the filter of task 58. Browser check: success criteria 3 to 6.
+  - Files: `Components/Shared/ReceiveView.razor`, `Components/Shared/ReceivePanel.razor`, `Components/Shared/ReceivedGrid.razor`, `UnitTests/Shared/ReceiveViewTests.cs`
+  - Depends: 57, 58. Size: M.
+  - Commit: `feat: dead-letter, receive-and-delete and lock expiry in receive mode`
+
+#### Checkpoint S
+- [ ] Success criteria 1 to 7 of the spec pass against the local stack, in a browser
+- [x] Closing the browser tab with a locked message: the message is receivable again after at most the lock duration
+- [x] R37 to R45 retired or recorded
+- [x] Full suite, format check and code inspection green
+- [ ] Maintainer review
+
+### Phase 11d: Documentation
+
+- [x] **Task 60: README, project page, screenshots, spec structure**
+  - Acceptance:
+    - README: Receive mode under the actions, with its effect on delivery counts and on consumers, the lock duration, what read-only mode hides; the out-of-scope list (Defer, renewal, sessions).
+    - `site/index.html`: feature list in step with the README.
+    - A screenshot of Receive mode in light and dark, 1440x900, sample entities and invented data.
+    - `tasks/spec.md`: project structure lines for the files as built; status line of the phase.
+    - `scripts/config-guard/check-config-secrets.sh` clean.
+  - Verify: links resolve; `scripts/preview-site.sh` shows the page; the full suite green.
+  - Files: `README.md`, `site/index.html`, `docs/images/receive-mode.png`, `docs/images/receive-mode-dark.png`, `tasks/spec.md`
+  - Depends: 59. Size: S.
+  - Commit: `docs: receive mode in the readme and project page`
+
+#### Checkpoint T
+- [ ] Every Phase 11 success criterion passes
+- [ ] CI green on the pull request
+- [ ] Maintainer: merge

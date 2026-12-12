@@ -98,4 +98,14 @@ public interface IMessageService
         string reason,
         string? description,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Receives the next messages, under a lock or by removing them, and returns the handle that holds them. The
+    /// caller disposes it, which releases what is still locked. An empty receive is an empty handle, not an error.
+    /// </summary>
+    Task<IReceivedBatch> ReceiveAsync(
+        EntityAddress entity,
+        SubQueueKind subQueue,
+        ReceiveOptions options,
+        CancellationToken cancellationToken);
 }

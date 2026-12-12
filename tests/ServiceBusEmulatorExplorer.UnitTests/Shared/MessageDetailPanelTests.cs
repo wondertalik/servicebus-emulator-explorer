@@ -336,6 +336,22 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
             .NextElementSibling!.GetAttribute("title");
     }
 
+    [Fact]
+    public async Task MessageDetail_shows_a_message_it_is_given_without_reading_it_from_the_emulator()
+    {
+        MessageDetail received = Detail(BinaryData.FromString("""{"id":7}""")) with { DeliveryCount = 2 };
+
+        IRenderedComponent<MessageDetailPanel> panel = Render<MessageDetailPanel>(parameters => parameters
+            .Add(component => component.Entity, Queue)
+            .Add(component => component.SequenceNumber, 42L)
+            .Add(component => component.Detail, received));
+
+        panel.Find("pre.message-body").TextContent.ShouldBe("{\n  \"id\": 7\n}");
+        Properties(panel).ShouldContain(("Delivery count", "2"));
+        await Messages.DidNotReceive().GetDetailAsync(Arg.Any<EntityAddress>(), Arg.Any<SubQueueKind>(),
+            Arg.Any<long>(), Arg.Any<CancellationToken>());
+    }
+
     private IRenderedComponent<MessageDetailPanel> RenderPanel(
         SubQueueKind subQueue = SubQueueKind.Main,
         TimeSpan? entityDefault = null)

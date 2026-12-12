@@ -119,7 +119,8 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
             Buttons(page, "Purge").ShouldAllBe(button => button.Instance.Disabled == true);
             Buttons(page, "Re-send selected (0)").ShouldAllBe(button => button.Instance.Disabled == true);
             Buttons(page, "Dead-letter selected (0)").ShouldHaveSingleItem().Instance.Disabled.ShouldBe(true);
-            page.FindAll("span[title*='requires sessions']").Count.ShouldBe(4);
+            // The three actions of the two tabs, and the mode switch.
+            page.FindAll("span[title*='requires sessions']").Count.ShouldBe(5);
             page.FindAll("input.select-message").ShouldBeEmpty();
             ButtonTexts(page).ShouldContain("Send message");
         });
@@ -361,6 +362,36 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
                 "Re-send not started: the explorer could not read whether queue orders has duplicate detection");
         await Messages.DidNotReceive().ResendDeadLettersAsync(Arg.Any<EntityAddress>(),
             Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task A_selection_made_in_peek_mode_is_gone_after_a_visit_to_receive_mode()
+    {
+        Messages.PeekAsync(Orders, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(1)]);
+        Messages.PeekAsync(Orders, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(3)]);
+        IRenderedComponent<Explorer> page = RenderOrders();
+        page.WaitForAssertion(() => page.Find("input[aria-label='Select message 3']"));
+        await page.InvokeAsync(() => page.Find("input[aria-label='Select message 1']").Change(true));
+        await page.InvokeAsync(() => page.Find("input[aria-label='Select message 3']").Change(true));
+        ButtonTexts(page).ShouldContain("Dead-letter selected (1)");
+        ButtonTexts(page).ShouldContain("Re-send selected (1)");
+
+        await SwitchModeAsync(page, "Receive mode");
+        await SwitchModeAsync(page, "Peek mode");
+        page.WaitForAssertion(() => page.Find("input[aria-label='Select message 3']"));
+
+        // The lists are peeked anew without ticks, so no action may still count the old ones.
+        page.Find("input[aria-label='Select message 1']").HasAttribute("checked").ShouldBe(false);
+        ButtonTexts(page).ShouldContain("Dead-letter selected (0)");
+        ButtonTexts(page).ShouldContain("Re-send selected (0)");
+    }
+
+    private static Task SwitchModeAsync(IRenderedComponent<Explorer> page, string option)
+    {
+        return page.InvokeAsync(() =>
+            page.FindComponent<FluentSelect<string, string>>().Instance.ValueChanged.InvokeAsync(option));
     }
 
     [Fact]
