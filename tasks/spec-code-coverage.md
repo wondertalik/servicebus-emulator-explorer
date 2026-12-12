@@ -1,6 +1,6 @@
 # Spec: Code coverage with Codecov
 
-Status: built on `ci/code-coverage` (see `todo-code-coverage.md`). Kept apart from `tasks/spec.md`, which this change does not touch.
+Status: done, merged in #28 (`1f847ff`); requiring `codecov/patch` is issue #30. Kept apart from `tasks/spec.md`, which this change does not touch.
 
 ## Assumptions
 
