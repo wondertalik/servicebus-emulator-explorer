@@ -183,7 +183,10 @@ public sealed class WriteGuardTests(ITestContextAccessor testContextAccessor)
 
     private static ReceiveOptions Receive(int maxMessages, int waitSeconds)
     {
-        return new ReceiveOptions { MaxMessages = maxMessages, MaxWait = TimeSpan.FromSeconds(waitSeconds) };
+        return new ReceiveOptions
+        {
+            Mode = ReceiveKind.PeekLock, MaxMessages = maxMessages, MaxWait = TimeSpan.FromSeconds(waitSeconds)
+        };
     }
 
     [Fact]

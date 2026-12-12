@@ -15,7 +15,8 @@ public sealed partial class MessageService
         CancellationToken cancellationToken)
     {
         await guard.EnsureCanReceiveAsync(entity, options, cancellationToken);
-        ReceivedBatch batch = new(guard, logger, () => CreateReceiver(entity, ToSubQueue(subQueue)), entity, subQueue);
+        ReceivedBatch batch = new(guard, logger, mode => CreateReceiver(entity, ToSubQueue(subQueue), mode), entity,
+            subQueue);
         try
         {
             await batch.ReceiveMoreAsync(options, cancellationToken);
@@ -36,7 +37,7 @@ public sealed partial class MessageService
     private sealed class ReceivedBatch(
         WriteGuard guard,
         ILogger logger,
-        Func<ServiceBusReceiver> createReceiver,
+        Func<ServiceBusReceiveMode, ServiceBusReceiver> createReceiver,
         EntityAddress entity,
         SubQueueKind subQueue)
         : IReceivedBatch
@@ -84,16 +85,29 @@ public sealed partial class MessageService
                     _held.RemoveAll(held => held.StatusAt(now) != ReceivedStatus.Locked);
                 }
 
-                _lease ??= new ReceiverLease(createReceiver(), logger);
-                IReadOnlyList<ServiceBusReceivedMessage> received = await _lease.Receiver.ReceiveMessagesAsync(
-                    options.MaxMessages, options.MaxWait, cancellationToken);
-                lock (_held)
+                IReadOnlyList<ServiceBusReceivedMessage> received;
+                if (options.Mode == ReceiveKind.ReceiveAndDelete)
                 {
-                    _held.AddRange(received.Select(message => new Held(message, ToDetail(message))));
+                    // Nothing to settle afterwards, so this receiver does not outlive the call.
+                    await using ReceiverLease deleting =
+                        new(createReceiver(ServiceBusReceiveMode.ReceiveAndDelete), logger);
+                    received = await deleting.Receiver.ReceiveMessagesAsync(options.MaxMessages, options.MaxWait,
+                        cancellationToken);
+                }
+                else
+                {
+                    _lease ??= new ReceiverLease(createReceiver(ServiceBusReceiveMode.PeekLock), logger);
+                    received = await _lease.Receiver.ReceiveMessagesAsync(options.MaxMessages, options.MaxWait,
+                        cancellationToken);
                 }
 
-                logger.LogInformation("Received {Count} messages from {Entity} {SubQueue} under a lock",
-                    received.Count, entity, subQueue);
+                lock (_held)
+                {
+                    _held.AddRange(received.Select(message => new Held(message, ToDetail(message), options.Mode)));
+                }
+
+                logger.LogInformation("Received {Count} messages from {Entity} {SubQueue} in {Mode} mode",
+                    received.Count, entity, subQueue, options.Mode);
                 return received.Count;
             }
             finally
@@ -115,6 +129,24 @@ public sealed partial class MessageService
             return SettleAsync(sequenceNumbers, "Abandoning", ReceivedStatus.Abandoned,
                 (receiver, message, token) => receiver.AbandonMessageAsync(message, cancellationToken: token),
                 cancellationToken);
+        }
+
+        public async Task<HeldDeadLetterResult> DeadLetterAsync(IReadOnlyCollection<long> sequenceNumbers,
+            string reason, string? description, CancellationToken cancellationToken)
+        {
+            if (subQueue == SubQueueKind.DeadLetter)
+            {
+                throw new WriteRefusedException(WriteRefusal.AlreadyDeadLettered,
+                    $"These messages are already in the dead-letter queue of {entity}.");
+            }
+
+            EntityProperties properties =
+                await guard.EnsureCanDeadLetterAsync(entity, reason, description, cancellationToken);
+            IReadOnlyList<SettleOutcome> outcomes = await SettleAsync(sequenceNumbers, "Dead-lettering",
+                ReceivedStatus.DeadLettered,
+                (receiver, message, token) => receiver.DeadLetterMessageAsync(message, reason, description, token),
+                cancellationToken);
+            return new HeldDeadLetterResult(outcomes, NullIfEmpty(properties.ForwardDeadLetteredMessagesTo));
         }
 
         /// <summary>
@@ -195,7 +227,24 @@ public sealed partial class MessageService
                 string kind = exception.GetType().Name;
                 logger.LogWarning("{Action} message {SequenceNumber} failed with {ExceptionType}", action,
                     message.SequenceNumber, kind);
-                return (ReceivedStatus.Failed, $"{action} it failed ({kind}).");
+                ServiceBusFailureReason? reason = (exception as ServiceBusException)?.Reason;
+                if (reason == ServiceBusFailureReason.MessageLockLost)
+                {
+                    return (ReceivedStatus.LockExpired,
+                        "Its lock expired before the action; the message is available again and was not changed.");
+                }
+
+                if (exception is OperationCanceledException || reason == ServiceBusFailureReason.ServiceTimeout)
+                {
+                    // The broker may have applied it although the answer never came.
+                    return (ReceivedStatus.Failed,
+                        $"{action} it timed out; whether it worked is not known. Peek the entity to see where " +
+                        "the message is.");
+                }
+
+                return (ReceivedStatus.Failed,
+                    $"{action} it failed ({(reason is not null ? reason.ToString() : kind)}); it stays locked " +
+                    "until its lock runs out or this page lets go of it.");
             }
         }
 
@@ -248,15 +297,16 @@ public sealed partial class MessageService
             }
         }
 
-        private sealed class Held(ServiceBusReceivedMessage raw, MessageDetail detail)
+        private sealed class Held(ServiceBusReceivedMessage raw, MessageDetail detail, ReceiveKind mode)
         {
             public ServiceBusReceivedMessage Raw { get; } = raw;
 
             public MessageDetail Detail { get; } = detail;
 
-            public DateTimeOffset LockedUntil { get; } = raw.LockedUntil;
+            public DateTimeOffset? LockedUntil { get; } = mode == ReceiveKind.PeekLock ? raw.LockedUntil : null;
 
-            public ReceivedStatus Status { get; set; } = ReceivedStatus.Locked;
+            public ReceivedStatus Status { get; set; } =
+                mode == ReceiveKind.PeekLock ? ReceivedStatus.Locked : ReceivedStatus.Removed;
 
             public string? Error { get; set; }
 

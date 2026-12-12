@@ -16,7 +16,10 @@ public sealed class ReceivedBatchTests
 {
     private static readonly EntityAddress Orders = EntityAddress.ForQueue("orders");
 
-    private static readonly ReceiveOptions One = new() { MaxMessages = 1, MaxWait = TimeSpan.FromSeconds(10) };
+    private static readonly ReceiveOptions One = new()
+    {
+        Mode = ReceiveKind.PeekLock, MaxMessages = 1, MaxWait = TimeSpan.FromSeconds(10)
+    };
 
     private readonly ServiceBusClient _client = Substitute.For<ServiceBusClient>();
 
@@ -30,6 +33,8 @@ public sealed class ReceivedBatchTests
     {
         _testContextAccessor = testContextAccessor;
         _client.CreateReceiver("orders", Arg.Any<ServiceBusReceiverOptions>()).Returns(_receiver);
+        _entities.GetPropertiesAsync(Arg.Any<EntityAddress>(), Arg.Any<CancellationToken>())
+            .Returns(Properties(null));
     }
 
     private CancellationToken CancellationToken => _testContextAccessor.Current.CancellationToken;
@@ -41,7 +46,7 @@ public sealed class ReceivedBatchTests
         Hands(Message(7, lockedUntil));
 
         await using IReceivedBatch batch = await Service().ReceiveAsync(Orders, SubQueueKind.Main,
-            new ReceiveOptions { MaxMessages = 5, MaxWait = TimeSpan.FromSeconds(3) }, CancellationToken);
+            One with { MaxMessages = 5, MaxWait = TimeSpan.FromSeconds(3) }, CancellationToken);
 
         ReceivedMessage message = batch.Messages.ShouldHaveSingleItem();
         (message.SequenceNumber, message.Status, message.LockedUntil, message.Detail.MessageId)
@@ -199,10 +204,10 @@ public sealed class ReceivedBatchTests
     {
         Hands([.. Enumerable.Range(1, 60).Select(index => Message(index))]);
         await using IReceivedBatch batch = await Service().ReceiveAsync(Orders, SubQueueKind.Main,
-            new ReceiveOptions { MaxMessages = 60, MaxWait = TimeSpan.FromSeconds(1) }, CancellationToken);
+            One with { MaxMessages = 60 }, CancellationToken);
 
         WriteRefusedException refused = await Should.ThrowAsync<WriteRefusedException>(() =>
-            batch.ReceiveMoreAsync(new ReceiveOptions { MaxMessages = 41, MaxWait = TimeSpan.FromSeconds(1) },
+            batch.ReceiveMoreAsync(One with { MaxMessages = 41 },
                 CancellationToken));
 
         refused.Reason.ShouldBe(WriteRefusal.InvalidReceiveOptions);
@@ -255,6 +260,147 @@ public sealed class ReceivedBatchTests
             .ShouldBe([ReceivedStatus.Completed, ReceivedStatus.Abandoned]);
     }
 
+    [Fact]
+    public async Task DeadLetter_moves_the_named_messages_with_the_reason_and_names_the_forwarding_target()
+    {
+        ServiceBusReceivedMessage[] messages = [Message(1), Message(2)];
+        Hands(messages);
+        _entities.GetPropertiesAsync(Orders, Arg.Any<CancellationToken>()).Returns(Properties("orders-failed"));
+        await using IReceivedBatch batch = await Service().ReceiveAsync(Orders, SubQueueKind.Main, One,
+            CancellationToken);
+
+        HeldDeadLetterResult result = await batch.DeadLetterAsync([2], "TestReason", "why", CancellationToken);
+
+        result.Outcomes.ShouldBe([new SettleOutcome(2, ReceivedStatus.DeadLettered)]);
+        result.ForwardedTo.ShouldBe("orders-failed");
+        batch.Messages.Select(message => message.Status)
+            .ShouldBe([ReceivedStatus.Locked, ReceivedStatus.DeadLettered]);
+        await _receiver.Received(1)
+            .DeadLetterMessageAsync(messages[1], "TestReason", "why", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task DeadLetter_is_refused_for_an_invalid_reason_and_on_dead_letters_before_the_broker_is_called()
+    {
+        Hands(Message(1));
+        await using IReceivedBatch active = await Service().ReceiveAsync(Orders, SubQueueKind.Main, One,
+            CancellationToken);
+        await using IReceivedBatch dead = await Service().ReceiveAsync(Orders, SubQueueKind.DeadLetter, One,
+            CancellationToken);
+
+        WriteRefusedException invalid = await Should.ThrowAsync<WriteRefusedException>(() =>
+            active.DeadLetterAsync([1], " ", null, CancellationToken));
+        WriteRefusedException already = await Should.ThrowAsync<WriteRefusedException>(() =>
+            dead.DeadLetterAsync([1], "TestReason", null, CancellationToken));
+
+        (invalid.Reason, already.Reason)
+            .ShouldBe((WriteRefusal.InvalidDeadLetterReason, WriteRefusal.AlreadyDeadLettered));
+        active.Messages.ShouldHaveSingleItem().Status.ShouldBe(ReceivedStatus.Locked);
+        await _receiver.DidNotReceive().DeadLetterMessageAsync(Arg.Any<ServiceBusReceivedMessage>(),
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("complete")]
+    [InlineData("abandon")]
+    [InlineData("dead-letter")]
+    public async Task A_lost_lock_turns_only_that_message_to_lock_expired(string action)
+    {
+        ServiceBusReceivedMessage[] messages = [Message(1), Message(2)];
+        Hands(messages);
+        ServiceBusException lost = new("secret-reason lock lost", ServiceBusFailureReason.MessageLockLost);
+        _receiver.CompleteMessageAsync(messages[0], Arg.Any<CancellationToken>()).ThrowsAsync(lost);
+        _receiver.AbandonMessageAsync(messages[0], cancellationToken: Arg.Any<CancellationToken>())
+            .ThrowsAsync(lost);
+        _receiver.DeadLetterMessageAsync(messages[0], Arg.Any<string>(), Arg.Any<string>(),
+            Arg.Any<CancellationToken>()).ThrowsAsync(lost);
+        await using IReceivedBatch batch = await Service().ReceiveAsync(Orders, SubQueueKind.Main, One,
+            CancellationToken);
+
+        IReadOnlyList<SettleOutcome> outcomes = action switch
+        {
+            "complete" => await batch.CompleteAsync([1, 2], CancellationToken),
+            "abandon" => await batch.AbandonAsync([1, 2], CancellationToken),
+            _ => (await batch.DeadLetterAsync([1, 2], "secret-reason", null, CancellationToken)).Outcomes
+        };
+
+        outcomes[0].Status.ShouldBe(ReceivedStatus.LockExpired);
+        string error = outcomes[0].Error.ShouldNotBeNull();
+        error.ShouldContain("lock expired");
+        error.ShouldNotContain("secret-reason");
+        outcomes[1].Status.ShouldBeOneOf(ReceivedStatus.Completed, ReceivedStatus.Abandoned,
+            ReceivedStatus.DeadLettered);
+        batch.Messages[0].Status.ShouldBe(ReceivedStatus.LockExpired);
+    }
+
+    [Fact]
+    public async Task A_timeout_is_reported_as_failed_with_an_unknown_outcome_and_other_failures_by_their_reason()
+    {
+        ServiceBusReceivedMessage[] messages = [Message(1), Message(2), Message(3)];
+        Hands(messages);
+        _receiver.CompleteMessageAsync(messages[0], Arg.Any<CancellationToken>())
+            .ThrowsAsync(new OperationCanceledException());
+        _receiver.CompleteMessageAsync(messages[1], Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ServiceBusException("slow", ServiceBusFailureReason.ServiceTimeout));
+        _receiver.CompleteMessageAsync(messages[2], Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ServiceBusException("busy", ServiceBusFailureReason.ServiceBusy));
+        IReceivedBatch batch = await Service().ReceiveAsync(Orders, SubQueueKind.Main, One, CancellationToken);
+
+        IReadOnlyList<SettleOutcome> outcomes = await batch.CompleteAsync([1, 2, 3], CancellationToken);
+        await batch.DisposeAsync();
+
+        outcomes.ShouldAllBe(outcome => outcome.Status == ReceivedStatus.Failed);
+        outcomes[0].Error.ShouldNotBeNull().ShouldContain("not known");
+        outcomes[1].Error.ShouldNotBeNull().ShouldContain("not known");
+        outcomes[2].Error.ShouldNotBeNull().ShouldContain("ServiceBusy");
+        // A failed message may still be locked: letting go of the handle releases it too.
+        await _receiver.Received(3).AbandonMessageAsync(Arg.Any<ServiceBusReceivedMessage>(),
+            cancellationToken: Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Receive_and_delete_returns_removed_messages_holds_nothing_and_closes_its_receiver()
+    {
+        Hands(Message(1), Message(2));
+
+        IReceivedBatch batch = await Service().ReceiveAsync(Orders, SubQueueKind.Main,
+            One with { Mode = ReceiveKind.ReceiveAndDelete, MaxMessages = 2 }, CancellationToken);
+        await _receiver.Received(1).DisposeAsync();
+        IReadOnlyList<SettleOutcome> outcomes = await batch.CompleteAsync([1], CancellationToken);
+        await batch.DisposeAsync();
+
+        batch.Messages.Select(message => (message.Status, message.LockedUntil))
+            .ShouldBe([(ReceivedStatus.Removed, null), (ReceivedStatus.Removed, null)]);
+        outcomes.ShouldHaveSingleItem().Status.ShouldBe(ReceivedStatus.Failed);
+        _client.Received(1).CreateReceiver("orders", Arg.Is<ServiceBusReceiverOptions>(options =>
+            options.ReceiveMode == ServiceBusReceiveMode.ReceiveAndDelete && options.PrefetchCount == 0));
+        await _receiver.DidNotReceive().AbandonMessageAsync(Arg.Any<ServiceBusReceivedMessage>(),
+            cancellationToken: Arg.Any<CancellationToken>());
+        await _receiver.Received(1).DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Receive_and_delete_on_a_handle_with_locked_messages_keeps_them_on_their_own_receiver()
+    {
+        ServiceBusReceiver deleting = Substitute.For<ServiceBusReceiver>();
+        _client.CreateReceiver("orders", Arg.Is<ServiceBusReceiverOptions>(options =>
+            options.ReceiveMode == ServiceBusReceiveMode.ReceiveAndDelete)).Returns(deleting);
+        Hands(Message(1));
+        deleting.ReceiveMessagesAsync(Arg.Any<int>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>())
+            .Returns([Message(2)]);
+        await using IReceivedBatch batch = await Service().ReceiveAsync(Orders, SubQueueKind.Main, One,
+            CancellationToken);
+
+        await batch.ReceiveMoreAsync(One with { Mode = ReceiveKind.ReceiveAndDelete }, CancellationToken);
+        IReadOnlyList<SettleOutcome> outcomes = await batch.CompleteAsync([1], CancellationToken);
+
+        batch.Messages.Select(message => (message.SequenceNumber, message.Status))
+            .ShouldBe([(1, ReceivedStatus.Completed), (2, ReceivedStatus.Removed)]);
+        outcomes.ShouldHaveSingleItem().Status.ShouldBe(ReceivedStatus.Completed);
+        await deleting.Received(1).DisposeAsync();
+        await _receiver.DidNotReceive().DisposeAsync();
+    }
+
     private void Hands(params ServiceBusReceivedMessage[] messages)
     {
         _receiver.ReceiveMessagesAsync(Arg.Any<int>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>())
@@ -265,6 +411,18 @@ public sealed class ReceivedBatchTests
     {
         WriteGuard guard = new(Options.Create(TestOptions.Explorer(readOnly)), _entities);
         return new MessageService(_client, guard, _entities, NullLogger<MessageService>.Instance);
+    }
+
+    private static EntityProperties Properties(string? forwardDeadLetteredMessagesTo)
+    {
+        return new EntityProperties
+        {
+            Kind = EntityKind.Queue,
+            Status = "Active",
+            DefaultMessageTimeToLive = TimeSpan.FromHours(1),
+            RequiresSession = false,
+            ForwardDeadLetteredMessagesTo = forwardDeadLetteredMessagesTo
+        };
     }
 
     private static ServiceBusReceivedMessage Message(long sequenceNumber, DateTimeOffset? lockedUntil = null)

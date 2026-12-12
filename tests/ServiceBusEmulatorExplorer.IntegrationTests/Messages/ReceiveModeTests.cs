@@ -149,7 +149,7 @@ public sealed class ReceiveModeTests(EmulatorFixture fixture, ITestContextAccess
         await SeedAsync();
 
         await using IReceivedBatch batch = await Messages.ReceiveAsync(Queue, SubQueueKind.Main,
-            new ReceiveOptions { MaxMessages = 5, MaxWait = WriteGuard.MinReceiveWait }, CancellationToken);
+            Next(5) with { MaxWait = WriteGuard.MinReceiveWait }, CancellationToken);
 
         batch.Messages.ShouldBeEmpty();
     }
@@ -169,6 +169,41 @@ public sealed class ReceiveModeTests(EmulatorFixture fixture, ITestContextAccess
         (dead.Detail.MessageId, dead.Detail.DeadLetterReason).ShouldBe(("dead-1", "TestReason"));
         outcomes.ShouldHaveSingleItem().Status.ShouldBe(ReceivedStatus.Completed);
         (await Messages.PeekAsync(Queue, SubQueueKind.DeadLetter, null, 10, CancellationToken)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task DeadLetter_moves_a_held_message_with_its_reason_and_description()
+    {
+        long[] sequences = await SeedAsync("held-dead-1", "held-dead-2");
+        await using IReceivedBatch batch = await Messages.ReceiveAsync(Queue, SubQueueKind.Main, Next(2),
+            CancellationToken);
+        batch.Messages.Count.ShouldBe(2);
+
+        HeldDeadLetterResult result =
+            await batch.DeadLetterAsync([sequences[1]], "TestReason", "set by hand", CancellationToken);
+        await batch.AbandonAsync([sequences[0]], CancellationToken);
+
+        result.Outcomes.ShouldBe([new SettleOutcome(sequences[1], ReceivedStatus.DeadLettered)]);
+        result.ForwardedTo.ShouldBeNull();
+        (await ActiveAsync()).ShouldHaveSingleItem().MessageId.ShouldBe("held-dead-1");
+        MessageDetail dead = await DeadLetterAsync();
+        (dead.MessageId, dead.DeadLetterReason, dead.DeadLetterErrorDescription)
+            .ShouldBe(("held-dead-2", "TestReason", "set by hand"));
+    }
+
+    [Fact]
+    public async Task Receive_and_delete_removes_three_of_five_and_keeps_them_readable()
+    {
+        await SeedAsync("gone-1", "gone-2", "gone-3", "stay-4", "stay-5");
+
+        await using IReceivedBatch batch = await Messages.ReceiveAsync(Queue, SubQueueKind.Main,
+            Next(3) with { Mode = ReceiveKind.ReceiveAndDelete }, CancellationToken);
+
+        batch.Messages.Select(message => (message.Detail.MessageId, message.Status)).ShouldBe([
+            ("gone-1", ReceivedStatus.Removed), ("gone-2", ReceivedStatus.Removed), ("gone-3", ReceivedStatus.Removed)
+        ]);
+        batch.Messages[0].Detail.Body.ToString().ShouldBe("{}");
+        (await ActiveAsync()).Select(message => message.MessageId).ShouldBe(["stay-4", "stay-5"]);
     }
 
     [Fact]
@@ -193,6 +228,8 @@ public sealed class ReceiveModeTests(EmulatorFixture fixture, ITestContextAccess
         await SeedAsync();
         const string bodyMarker = "body-marker-3c1e";
         const string propertyMarker = "property-marker-88af";
+        const string reasonMarker = "reason-marker-47d0";
+        const string descriptionMarker = "description-marker-a2b9";
         await using (ServiceBusSender sender = fixture.Client.CreateSender(QueueName))
         {
             await sender.SendMessageAsync(
@@ -214,14 +251,39 @@ public sealed class ReceiveModeTests(EmulatorFixture fixture, ITestContextAccess
             long sequence = batch.Messages.ShouldHaveSingleItem().SequenceNumber;
             await batch.AbandonAsync([sequence], CancellationToken);
             await batch.ReceiveMoreAsync(Next(1), CancellationToken);
-            await batch.CompleteAsync([sequence], CancellationToken);
+            await batch.DeadLetterAsync([sequence], reasonMarker, descriptionMarker, CancellationToken);
+        }
+
+        await using (IReceivedBatch removed = await messages.ReceiveAsync(Queue, SubQueueKind.DeadLetter,
+                         Next(1) with { Mode = ReceiveKind.ReceiveAndDelete }, CancellationToken))
+        {
+            removed.Messages.ShouldHaveSingleItem().Status.ShouldBe(ReceivedStatus.Removed);
         }
 
         capture.Entries.ShouldContain(entry => entry.Level == LogLevel.Trace, "Trace must reach the provider");
         capture.Entries.ShouldContain(entry => entry.Message.Contains("Received 1 messages"));
-        foreach (string marker in new[] { bodyMarker, propertyMarker })
+        foreach (string marker in new[] { bodyMarker, propertyMarker, reasonMarker, descriptionMarker })
         {
             capture.Entries.ShouldNotContain(entry => entry.Text.Contains(marker));
+        }
+    }
+
+    /// <summary>
+    /// The one dead letter, once a peek sees it: the emulator can show it a moment late.
+    /// </summary>
+    private async Task<MessageDetail> DeadLetterAsync()
+    {
+        DateTimeOffset until = DateTimeOffset.UtcNow.AddSeconds(10);
+        while (true)
+        {
+            IReadOnlyList<MessageDetail> dead =
+                await Messages.PeekDetailsAsync(Queue, SubQueueKind.DeadLetter, null, 10, CancellationToken);
+            if (dead.Count > 0 || DateTimeOffset.UtcNow > until)
+            {
+                return dead.ShouldHaveSingleItem();
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(300), CancellationToken);
         }
     }
 
@@ -230,7 +292,10 @@ public sealed class ReceiveModeTests(EmulatorFixture fixture, ITestContextAccess
     /// </summary>
     private static ReceiveOptions Next(int maxMessages)
     {
-        return new ReceiveOptions { MaxMessages = maxMessages, MaxWait = WriteGuard.MaxReceiveWait };
+        return new ReceiveOptions
+        {
+            Mode = ReceiveKind.PeekLock, MaxMessages = maxMessages, MaxWait = WriteGuard.MaxReceiveWait
+        };
     }
 
     /// <summary>

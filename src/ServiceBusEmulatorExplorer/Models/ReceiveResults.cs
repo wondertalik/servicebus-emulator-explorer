@@ -1,10 +1,25 @@
 namespace ServiceBusEmulatorExplorer.Models;
 
+public enum ReceiveKind
+{
+    /// <summary>
+    /// The messages are locked and stay on the entity until they are settled.
+    /// </summary>
+    PeekLock,
+
+    /// <summary>
+    /// The messages are removed from the entity as they are received.
+    /// </summary>
+    ReceiveAndDelete
+}
+
 /// <summary>
-/// How many messages a receive asks for and how long it waits for the first one.
+/// How a receive takes messages, how many it asks for and how long it waits for the first one.
 /// </summary>
 public sealed record ReceiveOptions
 {
+    public required ReceiveKind Mode { get; init; }
+
     public required int MaxMessages { get; init; }
 
     public required TimeSpan MaxWait { get; init; }
@@ -59,3 +74,9 @@ public sealed record ReceivedMessage(
 /// What an action did to one held message.
 /// </summary>
 public sealed record SettleOutcome(long SequenceNumber, ReceivedStatus Status, string? Error = null);
+
+/// <summary>
+/// Outcome of dead-lettering held messages. <see cref="ForwardedTo"/> is set when the entity forwards its
+/// dead-lettered messages, which then are not in its own dead-letter queue.
+/// </summary>
+public sealed record HeldDeadLetterResult(IReadOnlyList<SettleOutcome> Outcomes, string? ForwardedTo);

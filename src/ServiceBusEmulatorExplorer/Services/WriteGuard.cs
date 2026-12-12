@@ -43,7 +43,9 @@ public enum WriteRefusal
 
     InvalidDeadLetterReason,
 
-    InvalidReceiveOptions
+    InvalidReceiveOptions,
+
+    AlreadyDeadLettered
 }
 
 /// <summary>
@@ -134,6 +136,12 @@ public sealed class WriteGuard(IOptions<ExplorerOptions> explorer, IEntityServic
             return $"The number of messages must be between 1 and {MaxReceiveCount}.";
         }
 
+        if (maxWait < MinReceiveWait || maxWait > MaxReceiveWait)
+        {
+            return
+                $"The wait must be between {MinReceiveWait.TotalSeconds:0} and {MaxReceiveWait.TotalSeconds:0} seconds.";
+        }
+
         if (held + maxMessages > MaxReceiveCount)
         {
             return held >= MaxReceiveCount
@@ -141,9 +149,7 @@ public sealed class WriteGuard(IOptions<ExplorerOptions> explorer, IEntityServic
                 : $"{held} locked messages are held and at most {MaxReceiveCount} at a time; the number of messages can be at most {MaxReceiveCount - held}.";
         }
 
-        return maxWait < MinReceiveWait || maxWait > MaxReceiveWait
-            ? $"The wait must be between {MinReceiveWait.TotalSeconds:0} and {MaxReceiveWait.TotalSeconds:0} seconds."
-            : null;
+        return null;
     }
 
     /// <summary>
@@ -151,7 +157,9 @@ public sealed class WriteGuard(IOptions<ExplorerOptions> explorer, IEntityServic
     /// </summary>
     public static void ValidateReceiveOptions(ReceiveOptions options, int held = 0)
     {
-        if (ReceiveOptionsError(options.MaxMessages, options.MaxWait, held) is { } error)
+        // Messages that are removed as they are received hold no lock, so the cap on held locks is not theirs.
+        int counted = options.Mode == ReceiveKind.PeekLock ? held : 0;
+        if (ReceiveOptionsError(options.MaxMessages, options.MaxWait, counted) is { } error)
         {
             throw new WriteRefusedException(WriteRefusal.InvalidReceiveOptions, error);
         }

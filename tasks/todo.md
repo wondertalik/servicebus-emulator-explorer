@@ -787,7 +787,7 @@ Plan: [`plan.md`](plan.md), "Implementation Plan: Phase 11".
   - Depends: 55. Size: M.
   - Commit: `feat: receive messages under a lock and settle them`
 
-- [ ] **Task 57: Dead-letter held messages, ReceiveAndDelete, lost locks**
+- [x] **Task 57: Dead-letter held messages, ReceiveAndDelete, lost locks**
   - Acceptance:
     - `IReceivedBatch.DeadLetterAsync(sequenceNumbers, reason, description, ct)` under phase 10's text rules; the result names the forwarding target when the entity has one. Refused on a batch from the dead-letter sub-queue.
     - `ReceiveAsync` with ReceiveAndDelete returns the messages with status Removed, holds nothing and has closed its receiver.

@@ -19,8 +19,8 @@ public interface IReceivedBatch : IAsyncDisposable
     IReadOnlyList<ReceivedMessage> Messages { get; }
 
     /// <summary>
-    /// Receives again over the same receiver and returns the number of new messages. Messages still locked are
-    /// kept; the others are cleared.
+    /// Receives again and returns the number of new messages: under a lock over the same receiver, or in
+    /// receive-and-delete mode over one of its own. Messages still locked are kept; the others are cleared.
     /// </summary>
     Task<int> ReceiveMoreAsync(ReceiveOptions options, CancellationToken cancellationToken);
 
@@ -35,4 +35,11 @@ public interface IReceivedBatch : IAsyncDisposable
     /// </summary>
     Task<IReadOnlyList<SettleOutcome>> AbandonAsync(IReadOnlyCollection<long> sequenceNumbers,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Moves the held messages with these sequence numbers to the dead-letter queue with a reason and
+    /// description. Refused when the messages were received from the dead-letter queue.
+    /// </summary>
+    Task<HeldDeadLetterResult> DeadLetterAsync(IReadOnlyCollection<long> sequenceNumbers, string reason,
+        string? description, CancellationToken cancellationToken);
 }
