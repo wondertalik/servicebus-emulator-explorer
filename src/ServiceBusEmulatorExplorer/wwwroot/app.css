@@ -346,6 +346,11 @@ h1:focus {
     font-size: 0.875rem;
 }
 
+/* Native checkboxes follow the dark theme, which Fluent marks on the body. */
+body[data-theme="dark"] input[type="checkbox"] {
+    color-scheme: dark;
+}
+
 /* The red star of a required field, as the Fluent fields show it. */
 .native-field .required::after {
     content: "*" / "";
