@@ -116,14 +116,16 @@ public static class ToolArguments
                 throw new ToolArgumentException(argument, $"{argument} names must not be empty.");
             }
 
-            result[key] = value.ValueKind switch
+            try
             {
-                JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False =>
-                    PropertyValue.FromJson(key, value),
+                result[key] = PropertyValue.FromJson(key, value);
+            }
+            catch (FormatException)
+            {
                 // The key is named; the value is not repeated.
-                _ => throw new ToolArgumentException(argument,
-                    $"{argument} value of \"{key}\" must be a string, number or boolean.")
-            };
+                throw new ToolArgumentException(argument,
+                    $"{argument} value of \"{key}\" must be a string, number or boolean.");
+            }
         }
 
         return result;
