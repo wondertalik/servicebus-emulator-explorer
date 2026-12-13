@@ -1,8 +1,10 @@
 # servicebus-emulator-explorer
 
 Blazor Server (.NET 11) web UI for the Azure Service Bus emulator, shipped as a Docker image.
-Source of truth: [`tasks/spec.md`](tasks/spec.md) (requirements, boundaries), [`tasks/plan.md`](tasks/plan.md), [`tasks/todo.md`](tasks/todo.md).
-Update the spec first when a decision changes.
+Source of truth: [`docs/features/`](docs/features/README.md), one page per feature (behaviour, rules, decisions).
+A new feature gets its own board in `tasks/` (`spec-<feature>.md`, `plan-<feature>.md`, `todo-<feature>.md`); when it
+ships, its page in `docs/features/` is written or updated and the board moves to `tasks/archive/<feature>/`.
+Change the feature page when a decision changes. `tasks/archive/` is history: do not edit it.
 
 ## Commands
 
@@ -56,7 +58,7 @@ scripts/format-csharp.sh -s examples/aspire/AspireExample.slnx            # form
 - `docs/mcp-server.md`: tool reference and client setup; keep it in step with tool parameters and result fields.
 - `scripts/inspect-code.sh`: ReSharper inspections;
   fix findings at the cause, suppress only a proven false positive with the reason.
-- `docs/`: guard guides (`agent-secret-access.md`, `config-secret-guard.md`) and `images/`
+- `docs/`: `features/` (see above), guard guides (`agent-secret-access.md`, `config-secret-guard.md`) and `images/`
   (README screenshots: light and dark, the dark copy with a `-dark.png` suffix and shown through `<picture>`;
   1440x900, sample entities and invented data only).
 - `.github/workflows/`: `build-and-test.yml` (`build-test`, `container`), `agent-config-check.yml`,

@@ -363,4 +363,4 @@ Once the file is on `main`, `gh workflow run playground.yml --ref <branch>` runs
 
 [MIT](LICENSE)
 
-Design notes: the specification, plan and task list this project was built from are in [`tasks/`](tasks/spec.md).
+Design notes: how each feature behaves and why is in [`docs/features/`](docs/features/README.md). The specification, plan and task list this project was built from are archived in [`tasks/archive/`](tasks/archive/main/spec.md).

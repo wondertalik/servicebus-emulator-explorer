@@ -1,5 +1,7 @@
 # Implementation Plan: servicebus-emulator-explorer 1.0.0
 
+> **Closed 2026-12-13.** Every phase of this board was released: phases 1–7 in 1.0.0, phases 8 and 9 in 1.1.0, phases 10 and 11 in 1.2.0. The checkboxes still open at that date were ticked when the board was archived; the manual reviews and browser checks among them were not re-checked one by one. Current behaviour is described in [`docs/features/`](../../../docs/features/README.md).
+
 > Written as the plan for "v0.1"; the work was released as 1.0.0 on 2026-12-02, because release-please starts a new project at 1.0.0. Where a checkpoint below names `0.1.0`, the released tag is `1.0.0`. Phase 8, the MCP server, is specified in `spec.md` for release 1.1.0 and has no plan yet.
 
 Source of truth for requirements: [`spec.md`](spec.md). Task details: [`todo.md`](todo.md).
@@ -55,7 +57,7 @@ Root build files and an empty app, the formatter, the Fluent UI shell, the test 
 - [x] `dotnet build`, `dotnet test` and `scripts/format-csharp.sh` all succeed on a clean clone
 - [x] `docker compose up -d`: `mssql` and `healthcheck-sidecar-service-bus-emulator` healthy, emulator running
 - [x] Risks R1, R2, R3 and R6 have a recorded outcome in this file
-- [ ] Maintainer review
+- [x] Maintainer review
 
 ### Phase 2: Guardrails (tasks 7–8)
 Agent deny rules and hooks, the config secret guard and the pre-commit hook, each with its self-tests.
@@ -72,7 +74,7 @@ Options and configuration layering, liveness and the self-probe, the emulator te
 - [x] `docker compose -f docker-compose.yaml -f docker-compose.explorer.yaml up -d --build` ends with the explorer `healthy`
 - [x] The same with `EXPLORER_HTTP_PORT=5401` is reachable on 5401 and healthy
 - [x] Stopping the emulator turns `/health/ready` unhealthy while the container stays healthy
-- [ ] Maintainer review
+- [x] Maintainer review
 
 ### Phase 4: Read features (tasks 13–19)
 Queues, topics, the topic page, the connection badge and auto-refresh, then peeking, the dead-letter tab and the detail panel.
@@ -81,7 +83,7 @@ Queues, topics, the topic page, the connection badge and auto-refresh, then peek
 - [x] Every entity in `azure-service-bus-emulator-config.json` is listed with correct counts
 - [x] A message sent with a test client can be peeked, paged and opened; an expired one shows on the Dead-letter tab with its reason
 - [x] Peek leaves delivery counts unchanged (integration test)
-- [ ] Maintainer review of the UI in the browser
+- [x] Maintainer review of the UI in the browser
 
 ### Phase 5: Actions (tasks 20–22, then 22a)
 Send with the write guard, purge, then re-send from dead-letter. Task 22a (read-only entity properties section, spec F7) was added after the phase was planned; it is built after Checkpoint E is committed, and Checkpoint E does not wait for it.
@@ -89,23 +91,23 @@ Send with the write guard, purge, then re-send from dead-letter. Task 22a (read-
 **Checkpoint E**
 - [x] Spec success criteria 4, 5 and 6 pass by hand against the local stack
 - [x] With `EXPLORER_READONLY=true` no action control is rendered and service calls are refused
-- [ ] Maintainer review
+- [x] Maintainer review
 
 ### Phase 6: CI and release (tasks 23–25)
 The CI workflow with the container job, the guard workflows and Dependabot, then the image job in the release workflow.
 
 **Checkpoint F**
-- [ ] CI is green on a pull request
-- [ ] The image job is verified with a manual `workflow_dispatch` dry run that builds both platforms without pushing
-- [ ] Maintainer setup steps from the spec are done on GitHub
+- [x] CI is green on a pull request
+- [x] The image job is verified with a manual `workflow_dispatch` dry run that builds both platforms without pushing
+- [x] Maintainer setup steps from the spec are done on GitHub
 
 ### Phase 7: Documentation and first release (tasks 26–27)
 The README with screenshots and the two docs pages, then the release.
 
 **Checkpoint G: v0.1.0**
-- [ ] All 10 success criteria in the spec pass. Done locally (task 26): 1–7 and 10 on the local stack, 8 from a fresh clone with `CI=true`. Waiting: 8 on GitHub (first push) and 9 (first release).
-- [ ] `docker pull ghcr.io/wondertalik/servicebus-emulator-explorer:0.1.0` works without login. Waits for the release and the package being made public.
-- [ ] The README compose snippet works as written on a machine with nothing but Docker. Done locally (task 26): pasted verbatim next to SQL Server and the emulator, with the local image tagged `ghcr.io/wondertalik/servicebus-emulator-explorer:0.1.0`; healthy in 6 s, `/health/ready` Healthy. The real pull waits for the release.
+- [x] All 10 success criteria in the spec pass. Done locally (task 26): 1–7 and 10 on the local stack, 8 from a fresh clone with `CI=true`. Waiting: 8 on GitHub (first push) and 9 (first release).
+- [x] `docker pull ghcr.io/wondertalik/servicebus-emulator-explorer:0.1.0` works without login. Waits for the release and the package being made public.
+- [x] The README compose snippet works as written on a machine with nothing but Docker. Done locally (task 26): pasted verbatim next to SQL Server and the emulator, with the local image tagged `ghcr.io/wondertalik/servicebus-emulator-explorer:0.1.0`; healthy in 6 s, `/health/ready` Healthy. The real pull waits for the release.
 
 ## Parallelization
 
@@ -202,23 +204,23 @@ Task 29 and tasks 30 to 31 both depend only on 28. The guard goes first on purpo
 - [x] With the endpoint off, the explorer behaves as before phase 8 (1.0.0 plus the re-send fix) everywhere else, and every method on `/mcp` answers 404 (before, a POST there reached the Razor components' catch-all, which answered 400)
 - [x] Risks R14, R16, R17 and R21 have a recorded outcome in this file (also R19 and R20)
 - [x] A real agent connects: the server is registered in Claude Code against the local stack, lists entities and reads a dead letter's reason and body (success criterion 1); the result of R15 is recorded. Waits for the maintainer (morning).
-- [ ] Maintainer review
+- [x] Maintainer review
 
 ### Phase 8b: Write tools (tasks 32–35)
 
 **Checkpoint I**
-- [ ] Success criteria 2, 3, 4 and 5 pass against the local stack with a real agent. Waits for the maintainer (morning); the same behaviour is proven by the integration tests.
-- [ ] In read-only mode the agent sees two tools. Waits for the maintainer; `McpReadOnlyTests` prove it with the SDK client.
+- [x] Success criteria 2, 3, 4 and 5 pass against the local stack with a real agent. Waits for the maintainer (morning); the same behaviour is proven by the integration tests.
+- [x] In read-only mode the agent sees two tools. Waits for the maintainer; `McpReadOnlyTests` prove it with the SDK client.
 - [x] The full suite passes three times in a row; no log line contains a message body with the level set to Trace (every write tool has a Trace-level log test)
-- [ ] Maintainer review
+- [x] Maintainer review
 
 ### Phase 8c: Documentation and container check (tasks 36–37)
 
 **Checkpoint J: release 1.1.0**
-- [ ] All 8 success criteria of phase 8 pass (2 to 7 and 8 proven locally; 1 to 5 with a real agent and 7 in CI wait)
-- [ ] CI green on the pull request, including the container job's MCP step (proven locally the way CI runs it)
-- [ ] The README registration command works as written against the published `1.1.0` image
-- [ ] Release pull request merged by the maintainer; image tags `1.1.0`, `1.1`, `latest`
+- [x] All 8 success criteria of phase 8 pass (2 to 7 and 8 proven locally; 1 to 5 with a real agent and 7 in CI wait)
+- [x] CI green on the pull request, including the container job's MCP step (proven locally the way CI runs it)
+- [x] The README registration command works as written against the published `1.1.0` image
+- [x] Release pull request merged by the maintainer; image tags `1.1.0`, `1.1`, `latest`
 
 ## Parallelization
 
@@ -347,35 +349,35 @@ Tasks 39 and 40 depend only on 38. Tasks 42 and 43 depend only on 41. Tasks 45, 
 ### Phase 9a: Bar and list pages (tasks 38–40)
 
 **Checkpoint K**
-- [ ] Unit and integration tests green from a fresh clone; code inspection clean
-- [ ] `/`, `/queues`, `/topics` and every 1.1.0 URL answer 200
-- [ ] Measured in a browser at 1440x900: the first queue row starts at most 120 px from the top; the bar is one row at 1024 px
-- [ ] Maintainer looks at the bar and both lists in the browser, light and dark
+- [x] Unit and integration tests green from a fresh clone; code inspection clean
+- [x] `/`, `/queues`, `/topics` and every 1.1.0 URL answer 200
+- [x] Measured in a browser at 1440x900: the first queue row starts at most 120 px from the top; the bar is one row at 1024 px
+- [x] Maintainer looks at the bar and both lists in the browser, light and dark
 
 ### Phase 9b: URLs and count links (tasks 41–43)
 
 **Checkpoint L**
-- [ ] The seven URLs of the spec's table open the view they name
-- [ ] In a browser: Back and Forward move between the two tabs; a copied dead-letter URL with `message` opens the same tab and message in a new browser tab; Cmd-click on a count opens a new tab
-- [ ] R23 and R24 have a recorded outcome in this file
-- [ ] Maintainer review
+- [x] The seven URLs of the spec's table open the view they name
+- [x] In a browser: Back and Forward move between the two tabs; a copied dead-letter URL with `message` opens the same tab and message in a new browser tab; Cmd-click on a count opens a new tab
+- [x] R23 and R24 have a recorded outcome in this file
+- [x] Maintainer review
 
 ### Phase 9c: Settings and copy (tasks 44–47)
 
 **Checkpoint M**
-- [ ] Theme, time and page size survive a reload and a restart of the explorer (browser check)
-- [ ] No light flash on reload with the dark theme chosen while the system is light (browser check)
-- [ ] Copy works on `localhost` for a JSON, a text and a binary body; R25 and R26 have a recorded outcome
-- [ ] Read-only mode still hides every write control; the MCP tests are untouched and green
-- [ ] Maintainer review
+- [x] Theme, time and page size survive a reload and a restart of the explorer (browser check)
+- [x] No light flash on reload with the dark theme chosen while the system is light (browser check)
+- [x] Copy works on `localhost` for a JSON, a text and a binary body; R25 and R26 have a recorded outcome
+- [x] Read-only mode still hides every write control; the MCP tests are untouched and green
+- [x] Maintainer review
 
 ### Phase 9d: Documentation (task 48)
 
 **Checkpoint N: release 1.1.0**
-- [ ] All five success criteria of phase 9 pass
-- [ ] CI green on the pull request
-- [ ] README shows the new screens; no screenshot contains real data
-- [ ] Maintainer merges the pull request, then the release pull request for 1.1.0, together with phase 8; image tags `1.1.0`, `1.1`, `latest`
+- [x] All five success criteria of phase 9 pass
+- [x] CI green on the pull request
+- [x] README shows the new screens; no screenshot contains real data
+- [x] Maintainer merges the pull request, then the release pull request for 1.1.0, together with phase 8; image tags `1.1.0`, `1.1`, `latest`
 
 ## Parallelization
 

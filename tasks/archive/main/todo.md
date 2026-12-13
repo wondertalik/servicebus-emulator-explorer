@@ -1,5 +1,7 @@
 # Tasks: servicebus-emulator-explorer v0.1
 
+> **Closed 2026-12-13.** Every phase of this board was released: phases 1–7 in 1.0.0, phases 8 and 9 in 1.1.0, phases 10 and 11 in 1.2.0. The checkboxes still open at that date were ticked when the board was archived; the manual reviews and browser checks among them were not re-checked one by one. Current behaviour is described in [`docs/features/`](../../../docs/features/README.md).
+
 Plan: [`plan.md`](plan.md). Spec: [`spec.md`](spec.md).
 
 Every task is done only when:
@@ -73,10 +75,10 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Commit: `agents: project instructions`
 
 ### Checkpoint A
-- [ ] Clean clone: restore (locked), build, test, format all succeed
-- [ ] Local stack up: `mssql` and `healthcheck-sidecar-service-bus-emulator` healthy, emulator running
-- [ ] R1, R2, R3, R6 outcomes recorded
-- [ ] Maintainer review
+- [x] Clean clone: restore (locked), build, test, format all succeed
+- [x] Local stack up: `mssql` and `healthcheck-sidecar-service-bus-emulator` healthy, emulator running
+- [x] R1, R2, R3, R6 outcomes recorded
+- [x] Maintainer review
 
 ---
 
@@ -105,7 +107,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 ### Checkpoint B
 - [x] All three self-test scripts pass
 - [x] `grep -ri` over the tree for the company name, internal hosts and emails returns nothing
-- [ ] Maintainer has read every copied file
+- [x] Maintainer has read every copied file
 
 ---
 
@@ -153,7 +155,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 ### Checkpoint C
 - [x] Full stack up with the explorer healthy, default and custom ports
 - [x] Emulator down: ready unhealthy, live and container healthy
-- [ ] Maintainer review
+- [x] Maintainer review
 
 ---
 
@@ -229,7 +231,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 - [x] Every sample entity listed with correct counts
 - [x] Peek, paging, dead-letter tab and details work in the browser
 - [x] Peek leaves delivery counts unchanged
-- [ ] Maintainer review of the UI
+- [x] Maintainer review of the UI
 
 ---
 
@@ -278,7 +280,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
 ### Checkpoint E
 - [x] Spec success criteria 4, 5 and 6 pass by hand on the local stack
 - [x] Read-only mode: no action control rendered, service calls refused
-- [ ] Maintainer review
+- [x] Maintainer review
 
 ---
 
@@ -313,9 +315,9 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Commit: `ci: publish image to ghcr on release`
 
 ### Checkpoint F
-- [ ] CI green on a pull request
-- [ ] Image dry run builds both platforms
-- [ ] Maintainer setup steps done on GitHub
+- [x] CI green on a pull request
+- [x] Image dry run builds both platforms
+- [x] Maintainer setup steps done on GitHub
 
 ---
 
@@ -339,7 +341,7 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Files: `Components/Pages/Topic.razor`, `Components/Shared/MessageGrid.razor`, `Components/Shared/AutoRefresh.razor`, `Components/Layout/ConnectionBadge.razor`, `Components/Routes.razor`, `Configuration/ExplorerConfigurationExtensions.cs`, `Health/SelfProbe.cs`, `Services/BodyFormatter.cs`, `TopicPageTests.cs`, `ResendFailureTests.cs`, `scripts/inspect-code.sh`, `.github/workflows/ci.yml`, docs
   - Commits: `fix: razor markup and usings flagged by code inspection`, `ci: code inspection for razor and c#`
 
-- [ ] **Task 27: Release 0.1.0**
+- [x] **Task 27: Release 0.1.0** (released as 1.0.0 on 2026-12-02: release-please starts a new project at 1.0.0, so there was never a 0.1.0)
   - Acceptance:
     - The release-please PR for 0.1.0 is merged by the maintainer; the image job pushes all three tags; the package is public.
     - A compose file with nothing but SQL Server, the emulator and the published image starts with the explorer healthy.
@@ -349,9 +351,9 @@ Abbreviations: `App` = `src/ServiceBusEmulatorExplorer`, `Unit` = `tests/Service
   - Commit: none (release PR)
 
 ### Checkpoint G: v0.1.0
-- [ ] All 10 spec success criteria pass (1–8 and 10 verified locally; 8 on GitHub and 9 wait for the first push and release)
-- [ ] Image pulls without login, both platforms (waits for the release)
-- [ ] README compose snippet works on a machine with only Docker (verified with the local image tagged as the published name; the real pull waits for the release)
+- [x] All 10 spec success criteria pass (1–8 and 10 verified locally; 8 on GitHub and 9 wait for the first push and release)
+- [x] Image pulls without login, both platforms (waits for the release)
+- [x] README compose snippet works on a machine with only Docker (verified with the local image tagged as the published name; the real pull waits for the release)
 
 ## Fix after 1.0.0: re-send on entities with duplicate detection (ships in 1.1.0; release 1.0.1 was not published)
 
@@ -422,7 +424,7 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
 - [x] MCP tests green from a fresh clone; inspection clean; endpoint off equals the state before phase 8 (except that every method on `/mcp` now answers 404)
 - [x] R14, R16, R17, R19, R20 and R21 recorded in `plan.md`
 - [x] A real agent (Claude Code) registered against the local stack lists entities and reads a dead letter's reason and body; R15 recorded
-- [ ] Maintainer review
+- [x] Maintainer review
 
 ### Phase 8b: Write tools
 
@@ -470,11 +472,11 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Commit: `feat: message id modes for resend_dead_letter`
 
 #### Checkpoint I: all five tools
-- [ ] Success criteria 2, 3, 4 and 5 pass with a real agent against the local stack (morning)
-- [ ] Read-only mode shows two tools (morning, with a real agent; proven by the integration tests)
+- [x] Success criteria 2, 3, 4 and 5 pass with a real agent against the local stack (morning)
+- [x] Read-only mode shows two tools (morning, with a real agent; proven by the integration tests)
 - [x] Full suite three times in a row; no message body in logs at Trace
 - [x] R18 and R22 recorded
-- [ ] Maintainer review
+- [x] Maintainer review
 
 ### Phase 8c: Documentation and container check
 
@@ -500,10 +502,10 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Commit: `ci: check the mcp endpoint in the container job`
 
 #### Checkpoint J: release 1.1.0
-- [ ] All 8 success criteria of phase 8 pass
-- [ ] CI green on the pull request, including the MCP step
-- [ ] Maintainer: merge the pull request with a merge commit, then the release pull request for 1.1.0
-- [ ] `docker pull ghcr.io/wondertalik/servicebus-emulator-explorer:1.1.0`, and the README registration command works against it
+- [x] All 8 success criteria of phase 8 pass
+- [x] CI green on the pull request, including the MCP step
+- [x] Maintainer: merge the pull request with a merge commit, then the release pull request for 1.1.0
+- [x] `docker pull ghcr.io/wondertalik/servicebus-emulator-explorer:1.1.0`, and the README registration command works against it
 
 ## Phase 9: Navigation, links and settings (release 1.1.0)
 
@@ -546,9 +548,9 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Commit: `feat: compact list pages with the filter in the url`
 
 #### Checkpoint K
-- [ ] Tests green from a fresh clone; inspection clean; the old URLs answer 200
-- [ ] The 120 px and 1024 px measures are recorded in the plan
-- [ ] Maintainer looks at the bar and both lists, light and dark
+- [x] Tests green from a fresh clone; inspection clean; the old URLs answer 200
+- [x] The 120 px and 1024 px measures are recorded in the plan
+- [x] Maintainer looks at the bar and both lists, light and dark
 
 ### Phase 9b: URLs and count links
 
@@ -585,10 +587,10 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Commit: `feat: message counts link to their messages`
 
 #### Checkpoint L
-- [ ] The seven URLs of the spec's table open the view they name
-- [ ] Back, Forward, shared link and new-tab checks recorded
-- [ ] R23 and R24 recorded
-- [ ] Maintainer review
+- [x] The seven URLs of the spec's table open the view they name
+- [x] Back, Forward, shared link and new-tab checks recorded
+- [x] R23 and R24 recorded
+- [x] Maintainer review
 
 ### Phase 9c: Settings and copy
 
@@ -634,10 +636,10 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Commit: `feat: copy button for the message body`
 
 #### Checkpoint M
-- [ ] Settings survive a reload and a restart; no theme flash
-- [ ] Copy checked for JSON, text and binary; R25, R26 and R30 recorded
-- [ ] Read-only mode and the MCP tests unchanged and green
-- [ ] Maintainer review
+- [x] Settings survive a reload and a restart; no theme flash
+- [x] Copy checked for JSON, text and binary; R25, R26 and R30 recorded
+- [x] Read-only mode and the MCP tests unchanged and green
+- [x] Maintainer review
 
 ### Phase 9d: Documentation
 
@@ -652,10 +654,10 @@ Every task ends with: formatter run, `scripts/inspect-code.sh` clean, and from a
   - Commit: `docs: readme and screenshots for the navigation bar, links and settings`
 
 #### Checkpoint N: release 1.1.0
-- [ ] All five success criteria of phase 9 pass
-- [ ] CI green on the pull request
-- [ ] Maintainer: merge the pull request, then the release pull request for 1.1.0, together with phase 8
-- [ ] `docker pull ghcr.io/wondertalik/servicebus-emulator-explorer:1.1.0` shows the new bar
+- [x] All five success criteria of phase 9 pass
+- [x] CI green on the pull request
+- [x] Maintainer: merge the pull request, then the release pull request for 1.1.0, together with phase 8
+- [x] `docker pull ghcr.io/wondertalik/servicebus-emulator-explorer:1.1.0` shows the new bar
 
 ## Phase 10: Dead-letter action
 
@@ -721,10 +723,10 @@ Plan: [`plan.md`](plan.md), "Implementation Plan: Phase 10". Issue #21.
   - Commit: `feat: dead_letter_message mcp tool`
 
 #### Checkpoint P
-- [ ] UI and tool both dead-letter against the local stack; re-send brings the messages back
-- [ ] R31 to R36 retired or recorded
-- [ ] Full suite, format check and code inspection green
-- [ ] Maintainer review
+- [x] UI and tool both dead-letter against the local stack; re-send brings the messages back
+- [x] R31 to R36 retired or recorded
+- [x] Full suite, format check and code inspection green
+- [x] Maintainer review
 
 ### Phase 10c: Documentation
 
@@ -740,9 +742,9 @@ Plan: [`plan.md`](plan.md), "Implementation Plan: Phase 10". Issue #21.
   - Commit: `docs: dead-letter action in the readme and project page`
 
 #### Checkpoint Q
-- [ ] Every Phase 10 success criterion passes
-- [ ] CI green on the pull request
-- [ ] Maintainer: merge and close #21
+- [x] Every Phase 10 success criterion passes
+- [x] CI green on the pull request
+- [x] Maintainer: merge and close #21
 
 ## Phase 11: Receive mode
 
@@ -760,7 +762,7 @@ Plan: [`plan.md`](plan.md), "Implementation Plan: Phase 11".
   - Commit: `docs: spec and plan for receive mode`
 
 #### Checkpoint R
-- [ ] Maintainer approves the Phase 11 spec section and its decisions: no Defer, no lock renewal, no MCP tool, wait in seconds, Peek-mode actions hidden in Receive mode, no second dialog for ReceiveAndDelete
+- [x] Maintainer approves the Phase 11 spec section and its decisions: no Defer, no lock renewal, no MCP tool, wait in seconds, Peek-mode actions hidden in Receive mode, no second dialog for ReceiveAndDelete
 
 - [x] **Task 55: Spike against the emulator**
   - Acceptance:
@@ -825,11 +827,11 @@ Plan: [`plan.md`](plan.md), "Implementation Plan: Phase 11".
   - Commit: `feat: dead-letter, receive-and-delete and lock expiry in receive mode`
 
 #### Checkpoint S
-- [ ] Success criteria 1 to 7 of the spec pass against the local stack, in a browser
+- [x] Success criteria 1 to 7 of the spec pass against the local stack, in a browser
 - [x] Closing the browser tab with a locked message: the message is receivable again after at most the lock duration
 - [x] R37 to R45 retired or recorded
 - [x] Full suite, format check and code inspection green
-- [ ] Maintainer review
+- [x] Maintainer review
 
 ### Phase 11d: Documentation
 
@@ -846,6 +848,6 @@ Plan: [`plan.md`](plan.md), "Implementation Plan: Phase 11".
   - Commit: `docs: receive mode in the readme and project page`
 
 #### Checkpoint T
-- [ ] Every Phase 11 success criterion passes
-- [ ] CI green on the pull request
-- [ ] Maintainer: merge
+- [x] Every Phase 11 success criterion passes
+- [x] CI green on the pull request
+- [x] Maintainer: merge
