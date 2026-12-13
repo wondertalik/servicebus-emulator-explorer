@@ -473,6 +473,18 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Opening_another_entity_closes_the_send_panel()
+    {
+        IRenderedComponent<Explorer> page = RenderOrders();
+        await ClickAsync(page, "Send message");
+        page.FindComponent<SendPanel>();
+
+        page.Render(parameters => parameters.Add(explorer => explorer.QueueName, "invoices"));
+
+        page.WaitForAssertion(() => page.FindComponents<SendPanel>().ShouldBeEmpty());
+    }
+
+    [Fact]
     public async Task A_repeat_run_that_stops_on_an_error_reloads_the_page_and_keeps_the_panel_open()
     {
         IRenderedComponent<Explorer> page = RenderOrders();

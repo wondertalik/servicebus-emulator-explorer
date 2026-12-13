@@ -31,7 +31,10 @@
                           ValueChanged="ChangeMode" OptionText="ModeName" OptionValue="ModeName"
                           AriaLabel="Mode" Disabled="@(!CanReceive || _busy)"/>
         </span>
-        <FluentButton @ref="_sendButton" Id="send-button" OnClick="@(() => _showSend = true)" Disabled="_busy">@SendLabel</FluentButton>
+        @* Keyed by the entity: opening another one closes the panel. *@
+        <SendAction @key="SendTargetForEntity" Target="SendTargetForEntity" Label="@SendLabel" Disabled="_busy"
+                    RequiresSession="@(TopicName is null && _requiresSession == true)" OnSent="SentAsync"
+                    OnPartlySent="ReloadAsync"/>
     </div>
 }
 
@@ -124,11 +127,6 @@
     }
 </div>
 
-@if (_showSend)
-{
-    <SendPanel Target="SendTargetForEntity" RequiresSession="@(TopicName is null && _requiresSession == true)"
-               OnClose="CloseSend" OnSent="SentAsync" OnPartlySent="ReloadAsync"/>
-}
 
 @if (_confirmPurge is { } purgeTarget)
 {
@@ -250,9 +248,6 @@
     private bool? _requiresSession;
     private EntityProperties? _properties;
     private EmulatorError? _propertiesError;
-    private bool _showSend;
-    private FluentButton? _sendButton;
-    private bool _focusSend;
     private SubQueueKind? _confirmPurge;
     private bool _confirmResend;
     private bool _confirmDeadLetter;
@@ -337,7 +332,6 @@
         _requiresSession = null;
         _properties = null;
         _propertiesError = null;
-        _showSend = false;
         _confirmPurge = null;
         _confirmResend = false;
         _confirmDeadLetter = false;
@@ -598,30 +592,8 @@
         _confirmDeadLetter = false;
     }
 
-    /// <summary>
-    /// Closes the send panel; focus goes back to the button that opened it once the page has rendered.
-    /// </summary>
-    private void CloseSend()
-    {
-        _showSend = false;
-        _focusSend = true;
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (_focusSend)
-        {
-            _focusSend = false;
-            if (_sendButton is not null)
-            {
-                await _sendButton.FocusAsync();
-            }
-        }
-    }
-
     private async Task SentAsync(SendConfirmation confirmation)
     {
-        CloseSend();
         ClearActionResult();
         await Notifications.ShowSuccessToastAsync(confirmation.Title, confirmation.Text);
         await ReloadAsync();

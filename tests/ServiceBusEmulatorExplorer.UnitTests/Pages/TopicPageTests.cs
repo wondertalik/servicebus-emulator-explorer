@@ -217,6 +217,23 @@ public sealed class TopicPageTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Opening_another_topic_closes_the_send_panel()
+    {
+        Entities.GetSubscriptionsAsync("events", Arg.Any<CancellationToken>())
+            .Returns([new SubscriptionSummary("events", "all", "Active", 0, false, [])]);
+        UseRenderer();
+        IRenderedComponent<Topic> page =
+            Render<Topic>(parameters => parameters.Add(topic => topic.TopicName, "events"));
+        page.WaitForAssertion(() => page.Find("a[href='topics/events/subscriptions/all']"));
+        await page.InvokeAsync(() => Button(page, "Send to topic").Instance.OnClick.InvokeAsync());
+        page.FindComponent<SendPanel>();
+
+        page.Render(parameters => parameters.Add(topic => topic.TopicName, "audit"));
+
+        page.WaitForAssertion(() => page.FindComponents<SendPanel>().ShouldBeEmpty());
+    }
+
+    [Fact]
     public async Task A_repeat_run_that_stops_on_an_error_refreshes_the_topic_and_keeps_the_panel_open()
     {
         Entities.GetSubscriptionsAsync("events", Arg.Any<CancellationToken>())
