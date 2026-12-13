@@ -157,11 +157,14 @@ are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counte
 
 - [x] `dotnet test ServiceBusEmulatorExplorer.slnx` (950 tests), format check, `scripts/inspect-code.sh`
 - [x] Browser: content types, file load, the new broker fields show in the message detail after a peek
-- [ ] Maintainer review
+- [x] Maintainer review (continued with `/build auto`)
 
 ### Phase 3: Typed properties and repeat send
 
-- [ ] **Task 8: Typed application properties in the model and service**
+- [x] **Task 8: Typed application properties in the model and service**
+  - Outcome: `PropertyValue` (Parse, FromJson, Text, TryParseTime) and `PropertyType`. The ISO time check moved from
+    `ToolArguments` into `PropertyValue.TryParseTime` so dates have one parser. The send integration test sends a long,
+    a double, a bool and a date and reads each back with its CLR type. 785 unit tests, 53 send/resend integration tests.
   - Description: an internal change with no change on the wire. MCP still passes strings, so all existing tests stay
     as they are.
   - Acceptance:

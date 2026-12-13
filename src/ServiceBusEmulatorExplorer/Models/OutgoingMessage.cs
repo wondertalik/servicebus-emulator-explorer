@@ -37,7 +37,10 @@ public sealed record OutgoingMessage
     /// </summary>
     public string? SessionId { get; init; }
 
-    public IReadOnlyDictionary<string, string> ApplicationProperties { get; init; } = new Dictionary<string, string>();
+    /// <summary>
+    /// Values are a string, long, double, bool or DateTimeOffset, sent with that type.
+    /// </summary>
+    public IReadOnlyDictionary<string, object> ApplicationProperties { get; init; } = new Dictionary<string, object>();
 
     /// <summary>
     /// Sends as a scheduled message when set.

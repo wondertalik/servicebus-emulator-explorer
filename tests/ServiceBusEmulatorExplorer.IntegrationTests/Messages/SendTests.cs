@@ -25,7 +25,14 @@ public sealed class SendTests(EmulatorFixture fixture, ITestContextAccessor test
             ReplyTo = "send-full-replies",
             To = "send-full-billing",
             ReplyToSessionId = "send-full-reply-session",
-            ApplicationProperties = new Dictionary<string, string> { ["priority"] = "high", ["region"] = "west" },
+            ApplicationProperties = new Dictionary<string, object>
+            {
+                ["priority"] = "high",
+                ["attempt"] = 3L,
+                ["ratio"] = 0.5d,
+                ["urgent"] = true,
+                ["due"] = new DateTimeOffset(2026, 12, 13, 10, 0, 0, TimeSpan.Zero)
+            },
             TimeToLive = TimeSpan.FromMinutes(30)
         };
 
@@ -42,7 +49,12 @@ public sealed class SendTests(EmulatorFixture fixture, ITestContextAccessor test
         await using ServiceBusReceiver receiver = fixture.Client.CreateReceiver("send-full");
         ServiceBusReceivedMessage raw = (await receiver.PeekMessageAsync(detail.SequenceNumber, cancellationToken))!;
         raw.ReplyToSessionId.ShouldBe("send-full-reply-session");
-        detail.ApplicationProperties.ShouldBe(message.ApplicationProperties);
+        // Each value arrives with its own type, not as text.
+        raw.ApplicationProperties["attempt"].ShouldBeOfType<long>().ShouldBe(3L);
+        raw.ApplicationProperties["ratio"].ShouldBeOfType<double>().ShouldBe(0.5d);
+        raw.ApplicationProperties["urgent"].ShouldBeOfType<bool>().ShouldBeTrue();
+        raw.ApplicationProperties["due"].ShouldBe(new DateTimeOffset(2026, 12, 13, 10, 0, 0, TimeSpan.Zero));
+        detail.ApplicationProperties["priority"].ShouldBe("high");
         detail.TimeToLive.ShouldBe(TimeSpan.FromMinutes(30));
         detail.State.ShouldBe("Active");
     }

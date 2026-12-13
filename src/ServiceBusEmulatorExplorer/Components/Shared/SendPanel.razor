@@ -383,7 +383,7 @@
             SessionId = _sessionId,
             TimeToLive = timeToLive,
             ScheduledEnqueueTime = _setScheduled && _scheduled is { } utc ? new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)) : null,
-            ApplicationProperties = named.ToDictionary(row => row.Key!.Trim(), row => row.Value ?? "")
+            ApplicationProperties = named.ToDictionary(row => row.Key!.Trim(), object (row) => row.Value ?? "")
         };
     }
 

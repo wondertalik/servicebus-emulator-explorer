@@ -170,7 +170,7 @@ public sealed partial class MessageService(
             outgoing.TimeToLive = timeToLive;
         }
 
-        foreach ((string key, string value) in message.ApplicationProperties)
+        foreach ((string key, object value) in message.ApplicationProperties)
         {
             outgoing.ApplicationProperties[key] = value;
         }
