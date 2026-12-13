@@ -19,18 +19,18 @@ public sealed class SendDialogTests : ExplorerComponentTest
     }
 
     [Theory]
-    [InlineData("utc", "Message scheduled on queue orders for 2026-12-02 18:00:00 UTC.")]
+    [InlineData("utc", "Scheduled a message on queue orders for 2026-12-02 18:00:00 UTC.")]
     [InlineData("local",
-        "Message scheduled on queue orders for 2026-12-03 03:00:00 local time (2026-12-02 18:00:00 UTC).")]
+        "Scheduled a message on queue orders for 2026-12-03 03:00:00 local time (2026-12-02 18:00:00 UTC).")]
     public async Task Scheduled_confirmation_names_the_form_of_the_time(string time, string expected)
     {
         _module.Setup<string?>("read", call => (string?) call.Arguments[0] == "time").SetResult(time);
         _module.Setup<string?>("read", call => (string?) call.Arguments[0] != "time").SetResult(null);
         await Services.GetRequiredService<UiSettings>().LoadAsync();
 
-        string? sent = await ScheduleAsync("2026-12-02T18:00:00");
+        SendConfirmation? sent = await ScheduleAsync("2026-12-02T18:00:00");
 
-        sent.ShouldBe(expected);
+        sent.ShouldBe(new SendConfirmation("Message scheduled", expected));
     }
 
     [Fact]
@@ -40,9 +40,10 @@ public sealed class SendDialogTests : ExplorerComponentTest
         _module.Setup<BrowserTimeZone?>("timeZone").SetResult(null);
         await Services.GetRequiredService<UiSettings>().LoadAsync();
 
-        string? sent = await ScheduleAsync("2026-12-02T18:00:00");
+        SendConfirmation? sent = await ScheduleAsync("2026-12-02T18:00:00");
 
-        sent.ShouldBe("Message scheduled on queue orders for 2026-12-02 18:00:00 UTC.");
+        sent.ShouldBe(new SendConfirmation("Message scheduled",
+            "Scheduled a message on queue orders for 2026-12-02 18:00:00 UTC."));
     }
 
     [Theory]
@@ -77,9 +78,9 @@ public sealed class SendDialogTests : ExplorerComponentTest
         dialog.FindAll("label[required]").ShouldBeEmpty();
     }
 
-    private async Task<string?> ScheduleAsync(string utc)
+    private async Task<SendConfirmation?> ScheduleAsync(string utc)
     {
-        string? sent = null;
+        SendConfirmation? sent = null;
         IRenderedComponent<SendDialog> dialog = Render<SendDialog>(parameters => parameters
             .Add(component => component.Target, SendTarget.Queue("orders"))
             .Add(component => component.OnSent, text => sent = text));

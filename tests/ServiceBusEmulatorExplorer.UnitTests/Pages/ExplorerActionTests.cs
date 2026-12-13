@@ -413,6 +413,7 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
     [Fact]
     public async Task Send_dialog_sends_the_body_and_fields_and_reports_it()
     {
+        IRenderedComponent<FluentToastProvider> toasts = RenderToasts();
         IRenderedComponent<Explorer> page = RenderOrders();
         await ClickAsync(page, "Send message");
         IRenderedComponent<SendDialog> dialog = page.FindComponent<SendDialog>();
@@ -436,7 +437,12 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
         page.WaitForAssertion(() =>
         {
             page.FindComponents<SendDialog>().ShouldBeEmpty();
-            page.Find(".action-result").TextContent.ShouldContain("Message sent to queue orders.");
+            page.FindAll(".action-result").ShouldBeEmpty();
+        });
+        toasts.WaitForAssertion(() =>
+        {
+            toasts.Markup.ShouldContain("Message sent");
+            toasts.Markup.ShouldContain("Sent a message to queue orders.");
         });
     }
 

@@ -8,11 +8,17 @@ are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counte
 
 ### Before Task 1: maintainer
 
-- [ ] Create `feat/send-panel` from `main` and switch to it.
+- [x] Create `feat/send-panel` from `main` and switch to it (done by the agent at the maintainer's request).
 
 ### Phase 1: Panel shell
 
-- [ ] **Task 1: Toast confirms a send**
+- [x] **Task 1: Toast confirms a send**
+  - Outcome: `SendDialog.OnSent` now passes a `SendConfirmation` (title and text); both pages show it through
+    `INotificationService.ShowSuccessToastAsync`. `FluentProviders` already renders the toast provider. The toast first
+    covered the 44px header bar, so `VerticalOffset` is 56. Checked in a browser: a send to `orders` shows "Message
+    sent / Sent a message to queue orders." below the bar, and the list reloads. 681 unit tests pass, inspection clean.
+  - Learned: `INotificationService` cannot be substituted (NSubstitute fails on its internal `ProviderId` setter), so the
+    tests render a real `FluentToastProvider` (`ExplorerComponentTest.RenderToasts`) and read the toast markup.
   - Description: today's send dialog stays. The pages confirm a send with a toast at the top right instead of the
     message bar, which proves the toast setup early and on its own.
   - Acceptance:

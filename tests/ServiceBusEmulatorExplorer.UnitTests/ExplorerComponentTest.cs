@@ -78,5 +78,13 @@ public abstract class ExplorerComponentTest : BunitContext
 
     protected IMessageService Messages { get; } = Substitute.For<IMessageService>();
 
+    /// <summary>
+    /// Renders the toast provider the layout has, so a test can read the toasts a page shows; call before the page.
+    /// </summary>
+    protected IRenderedComponent<FluentToastProvider> RenderToasts()
+    {
+        return Render<FluentToastProvider>();
+    }
+
     protected HealthCheckService Health { get; } = Substitute.For<HealthCheckService>();
 }

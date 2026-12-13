@@ -10,6 +10,7 @@
 @inject WriteGuard Guard
 @inject ILogger<Explorer> Logger
 @inject IOptions<EmulatorOptions> EmulatorSettings
+@inject INotificationService Notifications
 
 <PageTitle>@Entity</PageTitle>
 
@@ -595,11 +596,11 @@
         _confirmDeadLetter = false;
     }
 
-    private async Task SentAsync(string description)
+    private async Task SentAsync(SendConfirmation confirmation)
     {
         _showSend = false;
         ClearActionResult();
-        _actionInfo = description;
+        await Notifications.ShowSuccessToastAsync(confirmation.Title, confirmation.Text);
         await ReloadAsync();
     }
 

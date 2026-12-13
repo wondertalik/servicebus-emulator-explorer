@@ -5,6 +5,7 @@
 @inject WriteGuard Guard
 @inject ILogger<Topic> Logger
 @inject IOptions<EmulatorOptions> EmulatorSettings
+@inject INotificationService Notifications
 
 <PageTitle>@TopicName</PageTitle>
 
@@ -119,11 +120,6 @@ else
     <SendDialog Target="SendTarget.Topic(TopicName)" OnClose="@(() => _showSend = false)" OnSent="SentAsync"/>
 }
 
-@if (_sent is not null)
-{
-    <FluentMessageBar Intent="MessageBarIntent.Success" AllowDismiss="false" Class="action-result">@_sent</FluentMessageBar>
-}
-
 @code {
     private readonly CancellationTokenSource _disposed = new();
     private CancellationTokenSource _topicLoad = new();
@@ -137,7 +133,6 @@ else
     private EntityProperties? _properties;
     private EmulatorError? _propertiesError;
     private bool _showSend;
-    private string? _sent;
 
     [Parameter] public required string TopicName { get; set; }
 
@@ -167,10 +162,10 @@ else
         return LoadAsync();
     }
 
-    private async Task SentAsync(string description)
+    private async Task SentAsync(SendConfirmation confirmation)
     {
         _showSend = false;
-        _sent = description;
+        await Notifications.ShowSuccessToastAsync(confirmation.Title, confirmation.Text);
         await RefreshAsync();
     }
 
@@ -191,7 +186,6 @@ else
         _properties = null;
         _propertiesError = null;
         _showSend = false;
-        _sent = null;
         _topicLoad.Cancel();
         _topicLoad.Dispose();
         _topicLoad = CancellationTokenSource.CreateLinkedTokenSource(_disposed.Token);

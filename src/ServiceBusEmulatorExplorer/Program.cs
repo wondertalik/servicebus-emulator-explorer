@@ -17,7 +17,12 @@ builder.AddExplorerConfiguration(Environment.GetEnvironmentVariables());
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
-builder.Services.AddFluentUIComponents();
+builder.Services.AddFluentUIComponents(config =>
+{
+    // Top right, below the 44px header bar, as the portal places its notifications.
+    config.Toast.Position = ToastPosition.TopEnd;
+    config.Toast.VerticalOffset = 56;
+});
 builder.Services.AddEmulatorClients();
 builder.Services.AddSingleton<IEntityService, EntityService>();
 builder.Services.AddSingleton<WriteGuard>();

@@ -95,10 +95,10 @@
     [Parameter] public EventCallback OnClose { get; set; }
 
     /// <summary>
-    /// Raised after the message was sent (or scheduled), with a short description for the page.
+    /// Raised after the message was sent (or scheduled), with the confirmation the page shows.
     /// </summary>
     [Parameter]
-    public EventCallback<string> OnSent { get; set; }
+    public EventCallback<SendConfirmation> OnSent { get; set; }
 
     /// <summary>
     /// A JSON content type needs a body: an empty one is not valid JSON and is refused.
@@ -136,8 +136,8 @@
         {
             await Messages.SendAsync(Target, message, CancellationToken.None);
             await OnSent.InvokeAsync(message.ScheduledEnqueueTime is { } scheduled
-                ? $"Message scheduled on {Target} for {ScheduledText(scheduled)}."
-                : $"Message sent to {Target}.");
+                ? new SendConfirmation("Message scheduled", $"Scheduled a message on {Target} for {ScheduledText(scheduled)}.")
+                : new SendConfirmation("Message sent", $"Sent a message to {Target}."));
         }
         catch (WriteRefusedException refused)
         {
