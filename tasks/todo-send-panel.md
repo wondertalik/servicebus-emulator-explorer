@@ -140,7 +140,10 @@ are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counte
   - Depends: Checkpoint A. Size: M.
   - Commit: `feat(send): send reply to, to and reply-to session id`
 
-- [ ] **Task 7: Reply To, To and Reply To Session ID in the panel**
+- [x] **Task 7: Reply To, To and Reply To Session ID in the panel**
+  - Outcome: Broker properties lists Correlation ID, Message ID, Reply To, Reply To Session ID, Label / Subject, To and
+    (session queue) Session ID. Checked in a browser: a message sent with Reply To, Label / Subject and To shows all
+    three in its detail. 4 new tests.
   - Acceptance:
     - Broker properties lists the spec's fields in order: Correlation ID, Message ID, Reply To, Reply To Session ID,
       Label / Subject, To, Session ID (session queue only), then the time to live and scheduled checkboxes.
@@ -152,8 +155,8 @@ are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counte
 
 ### Checkpoint B: Portal layout
 
-- [ ] `dotnet test ServiceBusEmulatorExplorer.slnx`, format check, `scripts/inspect-code.sh`
-- [ ] Browser: content types, file load, the new broker fields show in the message detail after a peek
+- [x] `dotnet test ServiceBusEmulatorExplorer.slnx` (950 tests), format check, `scripts/inspect-code.sh`
+- [x] Browser: content types, file load, the new broker fields show in the message detail after a peek
 - [ ] Maintainer review
 
 ### Phase 3: Typed properties and repeat send
@@ -222,7 +225,7 @@ are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counte
 ### Checkpoint C: Feature complete
 
 - [ ] Spec success criteria 1–8 met
-- [ ] `dotnet test ServiceBusEmulatorExplorer.slnx`, format check, `scripts/inspect-code.sh`
+- [x] `dotnet test ServiceBusEmulatorExplorer.slnx` (950 tests), format check, `scripts/inspect-code.sh`
 - [ ] Maintainer review
 
 ### Phase 4: Ship

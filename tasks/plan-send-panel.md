@@ -108,12 +108,12 @@ app working: Task 8 changes the property map's type without changing what goes o
 - [x] Task 4: Content type dropdown with Other… (S)
 - [x] Task 5: Load the body from a file (M)
 - [x] Task 6: Reply To, To and Reply To Session ID in the model, service and MCP (M)
-- [ ] Task 7: Reply To, To and Reply To Session ID in the panel (S)
+- [x] Task 7: Reply To, To and Reply To Session ID in the panel (S)
 
 ### Checkpoint B: Portal layout
 
-- [ ] All tests (integration included), format check and inspection pass
-- [ ] Browser: file load, content types, the new broker fields reach the emulator (peek shows them)
+- [x] All tests (integration included), format check and inspection pass: 950 tests
+- [x] Browser: file load, content types, the new broker fields reach the emulator (peek shows them)
 - [ ] Maintainer review
 
 ### Phase 3: Typed properties and repeat send

@@ -575,6 +575,69 @@ public sealed class SendPanelTests : ExplorerComponentTest
         capture.Entries.ShouldAllBe(entry => !entry.Contains(nameMarker) && !entry.Contains(contentMarker));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Broker_properties_come_in_the_portal_order(bool requiresSession)
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders"))
+            .Add(component => component.RequiresSession, requiresSession));
+
+        // With time to live, scheduling and Other… unticked, the broker fields are the only labelled text inputs.
+        string?[] labels =
+        [
+            .. panel.FindComponents<FluentTextInput>().Select(input => input.Instance.Label)
+                .Where(label => label is not null)
+        ];
+        string[] expected =
+            ["Correlation ID", "Message ID (optional)", "Reply To", "Reply To Session ID", "Label / Subject", "To"];
+        labels.ShouldBe(requiresSession ? [.. expected, "Session ID"] : expected);
+    }
+
+    [Fact]
+    public async Task Reply_to_to_and_reply_to_session_id_are_sent_and_empty_ones_are_not()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+        await panel.InvokeAsync(() => panel.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("{}"));
+
+        await TypeAsync(panel, "Reply To", "replies");
+        await TypeAsync(panel, "To", "billing");
+        await ClickSendAsync(panel);
+
+        await Messages.Received(1).SendAsync(SendTarget.Queue("orders"),
+            Arg.Is<OutgoingMessage>(message => message.ReplyTo == "replies" && message.To == "billing" &&
+                                               string.IsNullOrEmpty(message.ReplyToSessionId)),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Reply_to_session_id_is_sent()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+        await panel.InvokeAsync(() => panel.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("{}"));
+
+        await TypeAsync(panel, "Reply To Session ID", "reply-session-1");
+        await ClickSendAsync(panel);
+
+        await Messages.Received(1).SendAsync(SendTarget.Queue("orders"),
+            Arg.Is<OutgoingMessage>(message => message.ReplyToSessionId == "reply-session-1"),
+            Arg.Any<CancellationToken>());
+    }
+
+    private static Task TypeAsync(IRenderedComponent<SendPanel> panel, string label, string text)
+    {
+        IRenderedComponent<FluentTextInput> input =
+            panel.FindComponents<FluentTextInput>().Single(candidate => candidate.Instance.Label == label);
+        return panel.InvokeAsync(() => input.Instance.ValueChanged.InvokeAsync(text));
+    }
+
     private static IRenderedComponent<FluentSelect<string, string>> ContentTypeSelect(
         IRenderedComponent<SendPanel> panel)
     {

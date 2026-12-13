@@ -445,7 +445,7 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
         await page.InvokeAsync(() =>
             dialog.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("{\"orderId\":7}"));
         await page.InvokeAsync(() =>
-            inputs.Single(input => input.Instance.Label == "Subject").Instance.ValueChanged
+            inputs.Single(input => input.Instance.Label == "Label / Subject").Instance.ValueChanged
                 .InvokeAsync("order-created"));
         dialog.Find("input.set-time-to-live").Change(true);
         await page.InvokeAsync(() =>

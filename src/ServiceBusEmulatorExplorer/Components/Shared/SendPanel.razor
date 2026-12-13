@@ -62,7 +62,10 @@
             <div class="send-fields">
                 <FluentTextInput @bind-Value="_correlationId" Label="Correlation ID"/>
                 <FluentTextInput @bind-Value="_messageId" Label="Message ID (optional)"/>
-                <FluentTextInput @bind-Value="_subject" Label="Subject"/>
+                <FluentTextInput @bind-Value="_replyTo" Label="Reply To"/>
+                <FluentTextInput @bind-Value="_replyToSessionId" Label="Reply To Session ID"/>
+                <FluentTextInput @bind-Value="_subject" Label="Label / Subject"/>
+                <FluentTextInput @bind-Value="_to" Label="To"/>
                 @if (RequiresSession)
                 {
                     <FluentTextInput @bind-Value="_sessionId" Label="Session ID" Required="true"/>
@@ -151,6 +154,9 @@
     private string? _subject;
     private string? _messageId;
     private string? _correlationId;
+    private string? _replyTo;
+    private string? _replyToSessionId;
+    private string? _to;
     private string? _sessionId;
     private string? _timeToLive;
     private DateTime? _scheduled;
@@ -371,6 +377,9 @@
             Subject = _subject,
             MessageId = _messageId,
             CorrelationId = _correlationId,
+            ReplyTo = _replyTo,
+            ReplyToSessionId = _replyToSessionId,
+            To = _to,
             SessionId = _sessionId,
             TimeToLive = timeToLive,
             ScheduledEnqueueTime = _setScheduled && _scheduled is { } utc ? new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)) : null,
