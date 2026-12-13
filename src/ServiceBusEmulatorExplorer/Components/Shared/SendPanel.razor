@@ -17,7 +17,7 @@
     </div>
     <div class="side-panel-header">
         <h2 id="@_titleId">Send messages to @Target</h2>
-        <button type="button" class="side-panel-close" aria-label="Close" title="Close" @onclick="OnClose">
+        <button type="button" class="side-panel-close" aria-label="Close" title="Close" @onclick="CloseOrStopAsync">
             <span aria-hidden="true">&#x2715;</span>
         </button>
     </div>
@@ -242,6 +242,12 @@
     public EventCallback<SendConfirmation> OnSent { get; set; }
 
     /// <summary>
+    /// Raised when an error ends a run after some messages went out: the panel stays open, the page reloads.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnPartlySent { get; set; }
+
+    /// <summary>
     /// A JSON content type needs a body: an empty one is not valid JSON and is refused.
     /// </summary>
     private bool BodyRequired => WriteGuard.IsJson(ContentType);
@@ -320,7 +326,21 @@
 
     private Task CloseOnEscapeAsync(KeyboardEventArgs args)
     {
-        return args.Key == "Escape" ? OnClose.InvokeAsync() : Task.CompletedTask;
+        return args.Key == "Escape" ? CloseOrStopAsync() : Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// During a run the close button and Escape stop it, as Stop does; it then reports what went out.
+    /// </summary>
+    private Task CloseOrStopAsync()
+    {
+        if (_sending)
+        {
+            _stop?.Cancel();
+            return Task.CompletedTask;
+        }
+
+        return OnClose.InvokeAsync();
     }
 
     /// <summary>
@@ -404,6 +424,12 @@
 
     private async Task SendAsync()
     {
+        // The disabled button does not stop a second click that arrives before the re-render.
+        if (_sending)
+        {
+            return;
+        }
+
         _refusal = null;
         _error = null;
         _progress = null;
@@ -414,7 +440,7 @@
         {
             message = Build();
             (total, interval) = Repeat();
-            WriteGuard.Validate(message);
+            WriteGuard.Validate(Copy(message, total));
         }
         catch (Exception exception) when (exception is WriteRefusedException or FormatException)
         {
@@ -436,11 +462,7 @@
                     await Task.Delay(interval, Time, stop.Token);
                 }
 
-                // Each copy gets its own ID, or duplicate detection would keep only the first.
-                var copy = total > 1 && string.IsNullOrWhiteSpace(message.MessageId)
-                    ? message with { MessageId = Guid.NewGuid().ToString() }
-                    : message;
-                await Messages.SendAsync(Target, copy, CancellationToken.None);
+                await Messages.SendAsync(Target, Copy(message, total), CancellationToken.None);
                 _sent++;
                 if (total > 1 && !_disposed)
                 {
@@ -457,14 +479,12 @@
         {
             _refusal = refused.Message;
             _progress = ProgressAfterError(total);
-            return;
         }
         catch (Exception exception)
         {
             Logger.LogWarning(exception, "Sending to {Target} failed after {Sent} of {Total}", Target, _sent, total);
             _error = EmulatorErrorText.Describe(exception, EmulatorSettings.Value.Host, EmulatorSettings.Value.AmqpPort);
             _progress = ProgressAfterError(total);
-            return;
         }
         finally
         {
@@ -472,10 +492,30 @@
             _stop = null;
         }
 
-        if (!_disposed)
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (_refusal is null && _error is null)
         {
             await OnSent.InvokeAsync(Confirmation(message.ScheduledEnqueueTime, total));
         }
+        else if (_sent > 0)
+        {
+            // What went out before the error is in the entity: the page behind the panel shows it.
+            await OnPartlySent.InvokeAsync();
+        }
+    }
+
+    /// <summary>
+    /// Each copy of a run gets its own ID, or duplicate detection would keep only the first.
+    /// </summary>
+    private static OutgoingMessage Copy(OutgoingMessage message, int total)
+    {
+        return total > 1 && string.IsNullOrWhiteSpace(message.MessageId)
+            ? message with { MessageId = Guid.NewGuid().ToString() }
+            : message;
     }
 
     private string? ProgressAfterError(int total)

@@ -127,7 +127,7 @@
 @if (_showSend)
 {
     <SendPanel Target="SendTargetForEntity" RequiresSession="@(TopicName is null && _requiresSession == true)"
-               OnClose="CloseSend" OnSent="SentAsync"/>
+               OnClose="CloseSend" OnSent="SentAsync" OnPartlySent="ReloadAsync"/>
 }
 
 @if (_confirmPurge is { } purgeTarget)

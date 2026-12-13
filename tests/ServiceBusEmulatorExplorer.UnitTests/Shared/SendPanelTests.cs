@@ -9,6 +9,7 @@ using Microsoft.FluentUI.AspNetCore.Components;
 using ServiceBusEmulatorExplorer.Components.Shared;
 using ServiceBusEmulatorExplorer.Models;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using ServiceBusEmulatorExplorer.Services;
 
 namespace ServiceBusEmulatorExplorer.UnitTests.Shared;
@@ -17,8 +18,11 @@ public sealed class SendPanelTests : ExplorerComponentTest
 {
     private readonly BunitJSModuleInterop _module;
 
-    public SendPanelTests()
+    private readonly ITestContextAccessor _testContextAccessor;
+
+    public SendPanelTests(ITestContextAccessor testContextAccessor)
     {
+        _testContextAccessor = testContextAccessor;
         _module = JSInterop.SetupModule(BrowserScript.ModulePath);
         _module.Setup<bool>("write", _ => true).SetResult(true);
         _module.Setup<BrowserTimeZone?>("timeZone").SetResult(new BrowserTimeZone("Asia/Tokyo", 540));
@@ -1088,6 +1092,91 @@ public sealed class SendPanelTests : ExplorerComponentTest
         Messages.ReceivedCalls().ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task A_run_that_stops_on_an_error_after_some_sends_asks_the_page_to_reload()
+    {
+        int reloads = 0;
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel(onPartlySent: () => reloads++);
+        int calls = 0;
+        Messages.SendAsync(Arg.Any<SendTarget>(), Arg.Any<OutgoingMessage>(), Arg.Any<CancellationToken>())
+            .Returns(_ => ++calls == 3
+                ? throw new ServiceBusException("quota", ServiceBusFailureReason.QuotaExceeded)
+                : new SentMessage("id", null));
+        await SetBodyAsync(panel, "{}");
+        await TickRepeatAsync(panel);
+        await TypeAsync(panel, "Number of messages", "5");
+
+        await ClickSendAsync(panel);
+
+        reloads.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_run_that_fails_on_its_first_send_does_not_ask_for_a_reload()
+    {
+        int reloads = 0;
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel(onPartlySent: () => reloads++);
+        Messages.SendAsync(Arg.Any<SendTarget>(), Arg.Any<OutgoingMessage>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ServiceBusException("quota", ServiceBusFailureReason.QuotaExceeded));
+        await SetBodyAsync(panel, "{}");
+        await TickRepeatAsync(panel);
+        await TypeAsync(panel, "Number of messages", "5");
+
+        await ClickSendAsync(panel);
+
+        reloads.ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData("escape")]
+    [InlineData("cross")]
+    public async Task Escape_or_the_cross_during_a_run_stops_it_instead_of_closing_the_panel(string how)
+    {
+        SendConfirmation? confirmation = null;
+        int closes = 0;
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel(sent => confirmation = sent, onClose: () => closes++);
+        await SetBodyAsync(panel, "{}");
+        await TickRepeatAsync(panel);
+        await TypeAsync(panel, "Number of messages", "10");
+        await TypeAsync(panel, "Interval between messages in ms", "1000");
+        Task sending = ClickSendAsync(panel);
+        Time.Advance(TimeSpan.FromSeconds(1));
+        panel.WaitForAssertion(() => SentMessages().Length.ShouldBe(2));
+
+        if (how == "escape")
+        {
+            await panel.Find("aside").KeyDownAsync(new KeyboardEventArgs { Key = "Escape" });
+        }
+        else
+        {
+            await panel.Find("button.side-panel-close").ClickAsync(new MouseEventArgs());
+        }
+
+        // Without the stop the run would wait for the next interval for ever.
+        await sending.WaitAsync(TimeSpan.FromSeconds(5), _testContextAccessor.Current.CancellationToken);
+
+        closes.ShouldBe(0);
+        SentMessages().Length.ShouldBe(2);
+        confirmation.ShouldBe(new SendConfirmation("Messages sent", "Sent 2 of 10 messages to queue orders."));
+    }
+
+    [Fact]
+    public async Task A_second_send_while_one_is_running_is_ignored()
+    {
+        TaskCompletionSource<SentMessage> pending = new();
+        Messages.SendAsync(Arg.Any<SendTarget>(), Arg.Any<OutgoingMessage>(), Arg.Any<CancellationToken>())
+            .Returns(pending.Task);
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await SetBodyAsync(panel, "{}");
+
+        Task first = ClickSendAsync(panel);
+        Task second = ClickSendAsync(panel);
+        pending.SetResult(new SentMessage("id", null));
+        await Task.WhenAll(first, second);
+
+        SentMessages().Length.ShouldBe(1);
+    }
+
     private OutgoingMessage[] SentMessages()
     {
         return [.. Messages.ReceivedCalls().Select(call => (OutgoingMessage) call.GetArguments()[1]!)];
@@ -1104,12 +1193,15 @@ public sealed class SendPanelTests : ExplorerComponentTest
         return panel.Find("input.repeat-send").ChangeAsync(new ChangeEventArgs { Value = !ticked });
     }
 
-    private IRenderedComponent<SendPanel> RenderQueuePanel(Action<SendConfirmation>? onSent = null)
+    private IRenderedComponent<SendPanel> RenderQueuePanel(Action<SendConfirmation>? onSent = null,
+        Action? onPartlySent = null, Action? onClose = null)
     {
         _module.Setup<string?>("read", _ => true).SetResult(null);
         return Render<SendPanel>(parameters => parameters
             .Add(component => component.Target, SendTarget.Queue("orders"))
-            .Add(component => component.OnSent, onSent ?? (_ => { })));
+            .Add(component => component.OnSent, onSent ?? (_ => { }))
+            .Add(component => component.OnPartlySent, onPartlySent ?? (() => { }))
+            .Add(component => component.OnClose, onClose ?? (() => { })));
     }
 
     private static Task AddRowAsync(IRenderedComponent<SendPanel> panel)

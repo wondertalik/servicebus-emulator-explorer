@@ -117,7 +117,7 @@ else
 
 @if (_showSend)
 {
-    <SendPanel Target="SendTarget.Topic(TopicName)" OnClose="CloseSend" OnSent="SentAsync"/>
+    <SendPanel Target="SendTarget.Topic(TopicName)" OnClose="CloseSend" OnSent="SentAsync" OnPartlySent="RefreshAsync"/>
 }
 
 @code {

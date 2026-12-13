@@ -159,11 +159,13 @@ Empty text fields are not sent, as today.
 - Sends one after another. A message without a message ID gets a new GUID for **each** send. With a message ID set,
   the panel warns that on an entity with duplicate detection only the first copy will arrive (see
   [emulator limits](../docs/features/emulator-limits.md)).
-- The write guard checks the message once before the first send.
+- The write guard checks the message once before the first send, as the first copy goes out (with its message ID).
 - While sending, the panel shows progress ("Sent 4 of 10") and a **Stop** button. Stop ends the run after the current
-  send. The panel stays open.
+  send. The panel stays open. During a run the close button and Escape act as Stop, so a run is not cut short without
+  its toast; a second Send click while a run is going is ignored.
 - At the end, or on Stop, the panel closes and a toast confirms the count (see [After sending](#after-sending)). A
-  broker error stops the run, keeps the panel open, and shows the error together with the number already sent.
+  broker error stops the run, keeps the panel open, and shows the error together with the number already sent; if any
+  went out, the page behind the panel reloads so its list and counts show them.
 - With a scheduled enqueue time, every copy is scheduled for that time.
 
 ### After sending

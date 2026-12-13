@@ -1,3 +1,4 @@
+using Azure.Messaging.ServiceBus;
 using System.Text.RegularExpressions;
 using Bunit;
 using Microsoft.FluentUI.AspNetCore.Components;
@@ -469,6 +470,34 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
             toasts.Markup.ShouldContain("Message sent");
             toasts.Markup.ShouldContain("Sent a message to queue orders.");
         });
+    }
+
+    [Fact]
+    public async Task A_repeat_run_that_stops_on_an_error_reloads_the_page_and_keeps_the_panel_open()
+    {
+        IRenderedComponent<Explorer> page = RenderOrders();
+        int sends = 0;
+        Messages.SendAsync(Arg.Any<SendTarget>(), Arg.Any<OutgoingMessage>(), Arg.Any<CancellationToken>())
+            .Returns(_ => ++sends == 2
+                ? throw new ServiceBusException("quota", ServiceBusFailureReason.QuotaExceeded)
+                : new SentMessage("id", null));
+        await ClickAsync(page, "Send message");
+        IRenderedComponent<SendPanel> panel = page.FindComponent<SendPanel>();
+        await page.InvokeAsync(() => panel.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("{}"));
+        panel.Find("input.repeat-send").Change(true);
+        await page.InvokeAsync(() => panel.FindComponents<FluentTextInput>()
+            .Single(input => input.Instance.Label == "Number of messages").Instance.ValueChanged.InvokeAsync("3"));
+        int counts = CountCalls();
+
+        await ClickAsync(page, "Send", inDialog: true);
+
+        page.WaitForAssertion(() => CountCalls().ShouldBeGreaterThan(counts));
+        page.FindComponents<SendPanel>().ShouldHaveSingleItem();
+    }
+
+    private int CountCalls()
+    {
+        return Messages.ReceivedCalls().Count(call => call.GetMethodInfo().Name == nameof(IMessageService.CountAsync));
     }
 
     [Fact]
