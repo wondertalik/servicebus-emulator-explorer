@@ -255,6 +255,12 @@ are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counte
     to the panel itself (`tabindex="-1"`, no outline). Browser: nothing outlined on open, Escape closes at once and
     returns focus to the Send button, Tab goes handle → close → content type. The Receive panel still focuses its
     count field on open. Commit: `fix(send): focus the panel, not its first field, when it opens`
+  - Then: the Receive panel takes focus the same way (`tabindex="-1"` on its panel, `.side-panel:focus` without an
+    outline for both). The Browse ring showed after a mouse click (the click focuses the hidden input, and
+    `:focus-within` ignores how focus came) and was cut off on the right by the scrolling panel body: it now shows for
+    keyboard focus only (`:has(input:focus-visible)`) and is drawn over the button's border. Browser: no ring after a
+    click, a full ring after Shift+Tab; Receive opens focused on its panel and closes on Escape. Commit:
+    `fix(ui): focus the receive panel itself, ring Browse for keyboard focus only`
 
 ### Checkpoint C: Feature complete
 

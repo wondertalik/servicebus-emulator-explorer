@@ -588,7 +588,7 @@ body[data-theme="dark"] .receive-mode-choice input {
 
 /* No text gets selected while the edge is dragged. */
 /* Focused when it opens, but not reachable by Tab: no ring around the whole panel. */
-.side-panel.send-panel:focus {
+.side-panel:focus {
     outline: none;
 }
 
@@ -646,9 +646,11 @@ body[data-theme="dark"] .receive-mode-choice input {
     background: var(--colorNeutralBackground1Hover, #f5f5f5);
 }
 
-.file-browse:focus-within {
+/* Keyboard focus only (a click focuses the hidden input too), and drawn over the border: the scrolling panel body
+   would cut off a ring outside it. */
+.file-browse:has(input:focus-visible) {
     outline: 2px solid var(--colorStrokeFocus2, #000000);
-    outline-offset: 1px;
+    outline-offset: -2px;
 }
 
 .send-section {

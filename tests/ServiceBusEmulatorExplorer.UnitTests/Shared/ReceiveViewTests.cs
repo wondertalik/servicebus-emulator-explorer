@@ -38,6 +38,19 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Opening_the_receive_panel_moves_focus_to_the_panel_itself_not_to_a_field()
+    {
+        IRenderedComponent<ReceiveView> view = RenderView();
+
+        await ClickAsync(view, "Receive messages");
+
+        // A field focused from code shows its focus ring at once; the panel is reached by Escape and Tab alike.
+        IRenderedComponent<ReceivePanel> panel = view.FindComponent<ReceivePanel>();
+        JSInterop.VerifyFocusAsyncInvoke().Arguments[0].ShouldBeElementReferenceTo(panel.Find("aside.side-panel"));
+        panel.Find("aside.side-panel").GetAttribute("tabindex").ShouldBe("-1");
+    }
+
+    [Fact]
     public async Task The_cross_of_the_side_panel_closes_it()
     {
         IRenderedComponent<ReceiveView> view = RenderView();
