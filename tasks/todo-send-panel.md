@@ -59,7 +59,13 @@ are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counte
   - Depends: Task 1. Size: M.
   - Commit: `feat(send): open send as a side panel`
 
-- [ ] **Task 3: Resizable panel with stored width**
+- [x] **Task 3: Resizable panel with stored width**
+  - Outcome: `PanelWidth` (C#) holds the rule: 26rem to 90% of the window, 2rem arrow steps, stored as
+    `explorer.sendPanelWidth`. The panel renders `--send-panel-width` in rem; `explorer.js` `trackResize` moves the same
+    variable in px while dragging and reports the final width to `ResizedAsync`. The stylesheet repeats the limits, so a
+    drag never shows a width the panel would not keep. Checked in a browser at 1440px: opens at 704px, drag to 1040px
+    stored as 65, ArrowRight to 63, drag past either end stops at 1296px (90%) and 416px (26rem), the width survives a
+    reload, a 380px window is filled and has no handle. 717 unit tests pass, inspection clean.
   - Description: a drag and keyboard handle on the panel's left edge. The width is clamped in C# and stored in local
     storage.
   - Acceptance:

@@ -38,3 +38,50 @@ export async function copyText(text) {
         return false;
     }
 }
+
+function remInPixels() {
+    return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+}
+
+// The window's width in rem.
+export function viewportRem() {
+    try {
+        return window.innerWidth / remInPixels();
+    } catch {
+        return null;
+    }
+}
+
+// Dragging the handle moves the left edge of its panel, which sits on the right of the window. The stylesheet keeps
+// the width inside its limits while dragging; the final width, in rem, goes to the component's ResizedAsync.
+export function trackResize(handle, component) {
+    try {
+        const panel = handle.parentElement;
+        handle.addEventListener("pointerdown", down => {
+            if (down.button !== 0) {
+                return;
+            }
+            down.preventDefault();
+            handle.setPointerCapture(down.pointerId);
+            panel.classList.add("resizing");
+            const move = event => {
+                panel.style.setProperty("--send-panel-width", `${window.innerWidth - event.clientX}px`);
+            };
+            const up = () => {
+                handle.removeEventListener("pointermove", move);
+                handle.removeEventListener("pointerup", up);
+                handle.removeEventListener("pointercancel", up);
+                panel.classList.remove("resizing");
+                const rem = panel.getBoundingClientRect().width / remInPixels();
+                component.invokeMethodAsync("ResizedAsync", rem).catch(() => {
+                });
+            };
+            handle.addEventListener("pointermove", move);
+            handle.addEventListener("pointerup", up);
+            handle.addEventListener("pointercancel", up);
+        });
+        return true;
+    } catch {
+        return false;
+    }
+}

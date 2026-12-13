@@ -226,6 +226,121 @@ public sealed class SendPanelTests : ExplorerComponentTest
         string.Join(", ", JSInterop.Invocations.Select(invocation => invocation.Identifier)).ShouldContain("focus");
     }
 
+    [Fact]
+    public void Panel_opens_at_44rem_when_no_width_is_stored()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+
+        panel.WaitForAssertion(() =>
+            panel.Find("aside").GetAttribute("style").ShouldBe("--send-panel-width: 44rem"));
+    }
+
+    [Fact]
+    public void Panel_opens_at_the_stored_width_clamped_to_90_percent_of_the_window()
+    {
+        _module.Setup<string?>("read", call => (string?) call.Arguments[0] == "sendPanelWidth").SetResult("95");
+        _module.Setup<string?>("read", call => (string?) call.Arguments[0] != "sendPanelWidth").SetResult(null);
+        _module.Setup<double?>("viewportRem").SetResult(100);
+
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+
+        panel.WaitForAssertion(() =>
+            panel.Find("aside").GetAttribute("style").ShouldBe("--send-panel-width: 90rem"));
+    }
+
+    [Fact]
+    public void Resize_handle_is_a_focusable_vertical_separator_that_announces_the_width()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        _module.Setup<double?>("viewportRem").SetResult(100);
+
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+
+        panel.WaitForAssertion(() =>
+        {
+            AngleSharp.Dom.IElement handle = panel.Find(".panel-resizer");
+            handle.GetAttribute("role").ShouldBe("separator");
+            handle.GetAttribute("aria-orientation").ShouldBe("vertical");
+            handle.GetAttribute("tabindex").ShouldBe("0");
+            handle.GetAttribute("aria-label").ShouldBe("Resize the panel");
+            handle.GetAttribute("aria-valuemin").ShouldBe("26");
+            handle.GetAttribute("aria-valuemax").ShouldBe("90");
+            handle.GetAttribute("aria-valuenow").ShouldBe("44");
+        });
+        _module.VerifyInvoke("trackResize");
+    }
+
+    [Fact]
+    public async Task Left_arrow_widens_the_panel_by_2rem_and_stores_the_width()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        _module.Setup<double?>("viewportRem").SetResult(100);
+        _module.Setup<bool>("write", _ => true).SetResult(true);
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+        panel.WaitForAssertion(() => panel.Find(".panel-resizer").GetAttribute("aria-valuemax").ShouldBe("90"));
+
+        await panel.Find(".panel-resizer").KeyDownAsync(new KeyboardEventArgs { Key = "ArrowLeft" });
+
+        panel.Find("aside").GetAttribute("style").ShouldBe("--send-panel-width: 46rem");
+        panel.Find(".panel-resizer").GetAttribute("aria-valuenow").ShouldBe("46");
+        _module.Invocations["write"].ShouldContain(call =>
+            (string?) call.Arguments[0] == "sendPanelWidth" && (string?) call.Arguments[1] == "46");
+    }
+
+    [Fact]
+    public async Task Right_arrow_narrows_the_panel_but_not_below_26rem()
+    {
+        _module.Setup<string?>("read", call => (string?) call.Arguments[0] == "sendPanelWidth").SetResult("27");
+        _module.Setup<string?>("read", call => (string?) call.Arguments[0] != "sendPanelWidth").SetResult(null);
+        _module.Setup<double?>("viewportRem").SetResult(100);
+        _module.Setup<bool>("write", _ => true).SetResult(true);
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+        panel.WaitForAssertion(() => panel.Find(".panel-resizer").GetAttribute("aria-valuenow").ShouldBe("27"));
+
+        await panel.Find(".panel-resizer").KeyDownAsync(new KeyboardEventArgs { Key = "ArrowRight" });
+        await panel.Find(".panel-resizer").KeyDownAsync(new KeyboardEventArgs { Key = "ArrowRight" });
+
+        panel.Find("aside").GetAttribute("style").ShouldBe("--send-panel-width: 26rem");
+    }
+
+    [Fact]
+    public async Task Escape_on_the_resize_handle_still_closes_the_panel()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        int closed = 0;
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders"))
+            .Add(component => component.OnClose, () => closed++));
+
+        await panel.Find(".panel-resizer").KeyDownAsync(new KeyboardEventArgs { Key = "Escape" });
+
+        closed.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_finished_drag_is_clamped_and_stored()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        _module.Setup<double?>("viewportRem").SetResult(100);
+        _module.Setup<bool>("write", _ => true).SetResult(true);
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+        panel.WaitForAssertion(() => panel.Find(".panel-resizer").GetAttribute("aria-valuemax").ShouldBe("90"));
+
+        await panel.InvokeAsync(() => panel.Instance.ResizedAsync(120));
+
+        panel.Find("aside").GetAttribute("style").ShouldBe("--send-panel-width: 90rem");
+        _module.Invocations["write"].ShouldContain(call =>
+            (string?) call.Arguments[0] == "sendPanelWidth" && (string?) call.Arguments[1] == "90");
+    }
+
     private static async Task ClickSendAsync(IRenderedComponent<SendPanel> panel)
     {
         IRenderedComponent<FluentButton> send = panel.FindComponents<FluentButton>()

@@ -531,9 +531,40 @@ body[data-theme="dark"] .receive-mode-choice input {
     padding-block: 0.75rem;
 }
 
-/* Send is wider than Receive: it holds a message body, and the page behind it stays in view. */
+/* Send is wider than Receive: it holds a message body, and the page behind it stays in view. Its width comes from
+   the panel (in rem) or from a drag (in px); the limits hold either way, and a narrow window is filled. */
 .side-panel.send-panel {
-    width: min(44rem, 100%);
+    width: min(var(--send-panel-width, 44rem), 100%);
+    min-width: min(26rem, 100%);
+    max-width: max(90vw, min(26rem, 100%));
+}
+
+.panel-resizer {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: -4px;
+    width: 8px;
+    cursor: ew-resize;
+    touch-action: none;
+}
+
+.panel-resizer:hover,
+.panel-resizer:focus-visible,
+.send-panel.resizing .panel-resizer {
+    background: var(--colorBrandStroke1, #0f6cbd);
+    outline: none;
+}
+
+/* No text gets selected while the edge is dragged. */
+.send-panel.resizing {
+    user-select: none;
+}
+
+/* A window narrower than the minimum is filled by the panel, and there is nothing to drag. */
+@media (max-width: 26rem) {
+    .panel-resizer {
+        display: none;
+    }
 }
 
 .send-section {

@@ -95,7 +95,7 @@ app working: Task 8 changes the property map's type without changing what goes o
 
 - [x] Task 1: Toast confirms a send (S)
 - [x] Task 2: SendPanel replaces the modal dialog (M)
-- [ ] Task 3: Resizable panel with stored width (M)
+- [x] Task 3: Resizable panel with stored width (M)
 
 ### Checkpoint A: Panel shell
 

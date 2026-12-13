@@ -3,8 +3,16 @@
 @inject UiSettings Settings
 @inject IOptions<EmulatorOptions> EmulatorSettings
 @inject ILogger<SendPanel> Logger
+@inject BrowserScript Script
+@implements IDisposable
 
-<aside class="side-panel send-panel" role="dialog" aria-labelledby="@_titleId" @onkeydown="CloseOnEscapeAsync">
+<aside class="side-panel send-panel" role="dialog" aria-labelledby="@_titleId" @onkeydown="CloseOnEscapeAsync"
+       style="--send-panel-width: @(PanelWidth.ToStored(_width))rem">
+    <div class="panel-resizer" @ref="_resizer" role="separator" aria-orientation="vertical" tabindex="0"
+         aria-label="Resize the panel" aria-valuemin="@PanelWidth.ToStored(PanelWidth.Min)"
+         aria-valuemax="@(_window is { } window ? PanelWidth.ToStored(PanelWidth.Max(window)) : null)"
+         aria-valuenow="@PanelWidth.ToStored(_width)" @onkeydown="ResizeByKeyAsync">
+    </div>
     <div class="side-panel-header">
         <h2 id="@_titleId">Send messages to @Target</h2>
         <button type="button" class="side-panel-close" aria-label="Close" title="Close" @onclick="OnClose">
@@ -98,6 +106,11 @@
     private FluentTextInput? _contentTypeInput;
     private bool _setTimeToLive;
     private bool _setScheduled;
+    private const string WidthSetting = "sendPanelWidth";
+    private ElementReference _resizer;
+    private DotNetObjectReference<SendPanel>? _self;
+    private double _width = PanelWidth.Default;
+    private double? _window;
     private string? _body;
     private string? _contentType = OutgoingMessage.DefaultContentType;
     private string? _subject;
@@ -143,11 +156,54 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && _contentTypeInput is not null)
+        if (!firstRender)
+        {
+            return;
+        }
+
+        if (_contentTypeInput is not null)
         {
             // Keyboard users land in the panel, and Escape then reaches it.
             await _contentTypeInput.FocusAsync();
         }
+
+        _window = await Script.ViewportRemAsync();
+        _width = PanelWidth.FromStored(await Script.ReadAsync(WidthSetting), _window);
+        _self = DotNetObjectReference.Create(this);
+        await Script.TrackResizeAsync(_resizer, _self);
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// The width a drag of the handle ended at, in rem; kept inside the limits and stored for the next panel.
+    /// </summary>
+    [JSInvokable]
+    public Task ResizedAsync(double width)
+    {
+        return ResizeToAsync(width);
+    }
+
+    private Task ResizeByKeyAsync(KeyboardEventArgs args)
+    {
+        // The panel sits on the right, so Left moves its edge outwards and widens it.
+        return args.Key switch
+        {
+            "ArrowLeft" => ResizeToAsync(_width + PanelWidth.Step),
+            "ArrowRight" => ResizeToAsync(_width - PanelWidth.Step),
+            _ => Task.CompletedTask
+        };
+    }
+
+    private async Task ResizeToAsync(double width)
+    {
+        _width = PanelWidth.Clamp(width, _window);
+        StateHasChanged();
+        await Script.WriteAsync(WidthSetting, PanelWidth.ToStored(_width));
+    }
+
+    public void Dispose()
+    {
+        _self?.Dispose();
     }
 
     private Task CloseOnEscapeAsync(KeyboardEventArgs args)

@@ -1,9 +1,11 @@
+using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
 namespace ServiceBusEmulatorExplorer.Services;
 
 /// <summary>
-/// The only owner of the explorer's script module: local storage, the browser's time zone and the clipboard.
+/// The only owner of the explorer's script module: local storage, the browser's time zone, the clipboard and panel
+/// resizing.
 /// Every call fails soft and returns its fallback when the browser cannot run it.
 /// </summary>
 public sealed class BrowserScript(IJSRuntime js, ILogger<BrowserScript> logger) : IAsyncDisposable
@@ -39,6 +41,23 @@ public sealed class BrowserScript(IJSRuntime js, ILogger<BrowserScript> logger) 
     public Task<bool> CopyTextAsync(string text)
     {
         return CallAsync("copyText", false, text);
+    }
+
+    /// <summary>
+    /// The window's width in rem; null when the browser could not tell it.
+    /// </summary>
+    public Task<double?> ViewportRemAsync()
+    {
+        return CallAsync<double?>("viewportRem", null);
+    }
+
+    /// <summary>
+    /// Lets the handle be dragged: the panel follows the pointer, and <paramref name="target"/> hears the final width
+    /// in rem through its <c>ResizedAsync</c> method. False when the browser could not set it up.
+    /// </summary>
+    public Task<bool> TrackResizeAsync<T>(ElementReference handle, DotNetObjectReference<T> target) where T : class
+    {
+        return CallAsync("trackResize", false, handle, target);
     }
 
     public async ValueTask DisposeAsync()
