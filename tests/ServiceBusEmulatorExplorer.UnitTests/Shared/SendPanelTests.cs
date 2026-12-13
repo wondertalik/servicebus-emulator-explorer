@@ -1177,6 +1177,48 @@ public sealed class SendPanelTests : ExplorerComponentTest
         SentMessages().Length.ShouldBe(1);
     }
 
+    [Fact]
+    public async Task A_file_that_cannot_be_read_is_reported_in_the_panel_and_the_body_kept()
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await SetBodyAsync(panel, "kept");
+        IBrowserFile file = Substitute.For<IBrowserFile>();
+        file.Name.Returns("order.json");
+        file.Size.Returns(10);
+        file.OpenReadStream(Arg.Any<long>(), Arg.Any<CancellationToken>()).Throws(new IOException("gone"));
+
+        await panel.InvokeAsync(() =>
+            panel.FindComponent<InputFile>().Instance.OnChange.InvokeAsync(new InputFileChangeEventArgs([file])));
+
+        panel.Find(".file-warning").TextContent.ShouldBe("order.json could not be read.");
+        panel.FindComponent<FluentTextArea>().Instance.Value.ShouldBe("kept");
+    }
+
+    [Fact]
+    public void After_a_file_is_loaded_the_file_input_is_a_new_one_so_the_same_file_can_be_chosen_again()
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        InputFile before = panel.FindComponent<InputFile>().Instance;
+
+        panel.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("{}", "order.json"));
+
+        panel.WaitForAssertion(() => panel.FindComponent<InputFile>().Instance.ShouldNotBeSameAs(before));
+    }
+
+    [Fact]
+    public async Task Removing_a_property_row_keeps_the_fields_of_the_rows_after_it()
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await AddPropertyAsync(panel, "first", "String", "a");
+        await AddPropertyAsync(panel, "second", "Number", "2");
+        FluentTextInput secondValue = PropertyInput(panel, "Property value", 1).Instance;
+
+        await panel.InvokeAsync(() => panel.FindComponents<FluentButton>()
+            .First(button => button.Instance.Title == "Remove property first").Instance.OnClick.InvokeAsync());
+
+        PropertyInput(panel, "Property value", 0).Instance.ShouldBeSameAs(secondValue);
+    }
+
     private OutgoingMessage[] SentMessages()
     {
         return [.. Messages.ReceivedCalls().Select(call => (OutgoingMessage) call.GetArguments()[1]!)];

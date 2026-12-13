@@ -45,7 +45,9 @@
                 </button>
             }
             <label class="file-browse">
-                <InputFile OnChange="LoadFileAsync" class="visually-hidden" aria-label="Upload file: browse"
+                @* A new input after each load: choosing the same file again fires no change on the old one. *@
+                <InputFile @key="_fileLoads" OnChange="LoadFileAsync" class="visually-hidden"
+                           aria-label="Upload file: browse"
                            accept="@FileAccept"/>
                 <span>Browse</span>
             </label>
@@ -115,7 +117,7 @@
             }
             @foreach (PropertyRow row in _properties)
             {
-                <div class="property-row">
+                <div class="property-row" @key="row">
                     <FluentTextInput @bind-Value="row.Key" AriaLabel="Property key"/>
                     <FluentSelect TOption="string" TValue="string" Class="property-type" Items="PropertyTypes"
                                   @bind-Value="row.Type" aria-label="Property type" Width="100%"/>
@@ -193,6 +195,7 @@
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private string? _fileName;
     private string? _fileWarning;
+    private int _fileLoads;
     private bool _setTimeToLive;
     private bool _setScheduled;
     private const string WidthSetting = "sendPanelWidth";
@@ -356,10 +359,17 @@
             return;
         }
 
+        _fileLoads++;
         using MemoryStream copy = new();
-        await using (Stream stream = file.OpenReadStream(WriteGuard.MaxMessageBytes))
+        try
         {
+            await using Stream stream = file.OpenReadStream(WriteGuard.MaxMessageBytes);
             await stream.CopyToAsync(copy, CancellationToken.None);
+        }
+        catch (Exception exception) when (exception is IOException or JSException)
+        {
+            _fileWarning = $"{file.Name} could not be read.";
+            return;
         }
 
         string text;
