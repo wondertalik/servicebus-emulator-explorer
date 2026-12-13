@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.0.0](https://github.com/wondertalik/servicebus-emulator-explorer/compare/v1.2.1...v2.0.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* send panel with file load, portal properties, typed custom properties and repeat send ([#37](https://github.com/wondertalik/servicebus-emulator-explorer/issues/37))
+
+### Features
+
+* send panel with file load, portal properties, typed custom properties and repeat send ([#37](https://github.com/wondertalik/servicebus-emulator-explorer/issues/37)) ([9b8d8d8](https://github.com/wondertalik/servicebus-emulator-explorer/commit/9b8d8d87838d8f088b446326278c81882dcea948))
+
+
+### Documentation
+
+* archive the task boards and describe features in docs/features ([#35](https://github.com/wondertalik/servicebus-emulator-explorer/issues/35)) ([fe5a56e](https://github.com/wondertalik/servicebus-emulator-explorer/commit/fe5a56e4a86ab59f1807397af86f18e48e34e722))
+
 ## [1.2.1](https://github.com/wondertalik/servicebus-emulator-explorer/compare/v1.2.0...v1.2.1) (2026-12-13)
 
 
