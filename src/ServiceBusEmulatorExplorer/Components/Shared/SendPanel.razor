@@ -95,18 +95,28 @@
 
         <details class="send-section custom-properties" open>
             <summary>Custom properties</summary>
+            @if (_properties.Count > 0)
+            {
+                <div class="property-row property-headings" aria-hidden="true">
+                    <span>Key</span><span>Type</span><span>Value</span>
+                </div>
+            }
             @foreach (PropertyRow row in _properties)
             {
                 <div class="property-row">
-                    <FluentTextInput @bind-Value="row.Key" Placeholder="Name" AriaLabel="Property name"/>
-                    <FluentTextInput @bind-Value="row.Value" Placeholder="Value" AriaLabel="Property value"/>
+                    <FluentTextInput @bind-Value="row.Key" AriaLabel="Property key"/>
+                    <FluentSelect TOption="string" TValue="string" Class="property-type" Items="PropertyTypes"
+                                  @bind-Value="row.Type" aria-label="Property type" Width="100%"/>
+                    <FluentTextInput @bind-Value="row.Value" AriaLabel="Property value"/>
                     <FluentButton Appearance="ButtonAppearance.Subtle" OnClick="@(() => _properties.Remove(row))"
-                                  Title="Remove this property">
-                        Remove
-                    </FluentButton>
+                                  IconStart="@(new Icons.Regular.Size20.Delete())" IconOnly="true"
+                                  Title="@RemoveLabel(row)" aria-label="@RemoveLabel(row)"/>
                 </div>
             }
-            <FluentButton OnClick="@(() => _properties.Add(new PropertyRow()))">Add property</FluentButton>
+            <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Add())"
+                          OnClick="@(() => _properties.Add(new PropertyRow()))">
+                Add custom property
+            </FluentButton>
         </details>
 
         @if (_refusal is not null)
@@ -131,6 +141,7 @@
 
 @code {
     private readonly string _titleId = $"panel-{Guid.NewGuid():N}";
+    private static readonly string[] PropertyTypes = Enum.GetNames<PropertyType>();
     private readonly List<PropertyRow> _properties = [];
     private const string OtherContentType = "Other…";
 
@@ -383,13 +394,21 @@
             SessionId = _sessionId,
             TimeToLive = timeToLive,
             ScheduledEnqueueTime = _setScheduled && _scheduled is { } utc ? new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)) : null,
-            ApplicationProperties = named.ToDictionary(row => row.Key!.Trim(), object (row) => row.Value ?? "")
+            ApplicationProperties = named.ToDictionary(row => row.Key!.Trim(),
+                row => PropertyValue.Parse(row.Key!.Trim(), Enum.Parse<PropertyType>(row.Type), row.Value ?? ""))
         };
+    }
+
+    private static string RemoveLabel(PropertyRow row)
+    {
+        return string.IsNullOrWhiteSpace(row.Key) ? "Remove property" : $"Remove property {row.Key.Trim()}";
     }
 
     private sealed class PropertyRow
     {
         public string? Key { get; set; }
+
+        public string Type { get; set; } = nameof(PropertyType.String);
 
         public string? Value { get; set; }
     }

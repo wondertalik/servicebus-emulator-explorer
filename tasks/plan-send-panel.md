@@ -120,7 +120,7 @@ app working: Task 8 changes the property map's type without changing what goes o
 
 - [x] Task 8: Typed application properties in the model and service (M)
 - [x] Task 9: MCP sends numbers and booleans typed, breaking (S)
-- [ ] Task 10: Typed custom properties in the panel (M)
+- [x] Task 10: Typed custom properties in the panel (M)
 - [ ] Task 11: Repeat send (M)
 
 ### Checkpoint C: Feature complete

@@ -367,9 +367,16 @@ body[data-theme="dark"] .native-field input {
 
 .property-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+    /* Type is 10rem: the Fluent dropdown draws its control at least 160px wide. */
+    grid-template-columns: minmax(0, 1fr) 10rem minmax(0, 1fr) 2rem;
     gap: 0.5rem;
+    align-items: center;
     margin-block-end: 0.5rem;
+}
+
+.property-headings {
+    margin-block-end: 0.25rem;
+    font-weight: 600;
 }
 
 .toolbar-actions {

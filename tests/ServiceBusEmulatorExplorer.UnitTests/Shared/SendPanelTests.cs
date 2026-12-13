@@ -638,6 +638,156 @@ public sealed class SendPanelTests : ExplorerComponentTest
         return panel.InvokeAsync(() => input.Instance.ValueChanged.InvokeAsync(text));
     }
 
+    [Fact]
+    public async Task Add_custom_property_adds_a_row_of_key_type_and_value_under_headings()
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        panel.FindAll(".property-headings").ShouldBeEmpty();
+
+        await AddPropertyAsync(panel, "retries", "Number", "3");
+
+        panel.FindAll(".property-headings span").Select(heading => heading.TextContent)
+            .ShouldBe(["Key", "Type", "Value"]);
+        PropertyType(panel, 0).Instance.Items.ShouldBe(["String", "Number", "Boolean", "Date"]);
+        panel.Find(".property-row:not(.property-headings) fluent-button").GetAttribute("aria-label")
+            .ShouldBe("Remove property retries");
+    }
+
+    [Fact]
+    public async Task A_new_property_is_a_string_by_default()
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await AddRowAsync(panel);
+
+        PropertyType(panel, 0).Instance.Value.ShouldBe("String");
+    }
+
+    [Fact]
+    public async Task Each_property_type_is_sent_with_its_own_value_type()
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await panel.InvokeAsync(() => panel.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("{}"));
+        await AddPropertyAsync(panel, "note", "String", "high");
+        await AddPropertyAsync(panel, "retries", "Number", "3");
+        await AddPropertyAsync(panel, "ratio", "Number", "0.5");
+        await AddPropertyAsync(panel, "urgent", "Boolean", "TRUE");
+        await AddPropertyAsync(panel, "due", "Date", "2026-12-13T11:00:00+01:00");
+
+        await ClickSendAsync(panel);
+
+        OutgoingMessage sent = (OutgoingMessage) Messages.ReceivedCalls().Single().GetArguments()[1]!;
+        sent.ApplicationProperties["note"].ShouldBeOfType<string>().ShouldBe("high");
+        sent.ApplicationProperties["retries"].ShouldBeOfType<long>().ShouldBe(3L);
+        sent.ApplicationProperties["ratio"].ShouldBeOfType<double>().ShouldBe(0.5d);
+        sent.ApplicationProperties["urgent"].ShouldBeOfType<bool>().ShouldBeTrue();
+        sent.ApplicationProperties["due"].ShouldBeOfType<DateTimeOffset>()
+            .ShouldBe(new DateTimeOffset(2026, 12, 13, 10, 0, 0, TimeSpan.Zero));
+    }
+
+    [Theory]
+    [InlineData("Number", "value-marker-91c4", "The property \"retries\" is not a number, for example 42 or 2.5.")]
+    [InlineData("Number", "", "The property \"retries\" is not a number, for example 42 or 2.5.")]
+    [InlineData("Boolean", "value-marker-91c4", "The property \"retries\" is not true or false.")]
+    [InlineData("Date", "value-marker-91c4",
+        "The property \"retries\" is not a date with Z or an offset, for example 2026-12-13T10:00:00Z.")]
+    public async Task A_value_that_does_not_fit_its_type_is_refused_without_repeating_it(string type, string value,
+        string refusal)
+    {
+        CaptureLoggerProvider capture = new();
+        Services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Trace).AddProvider(capture));
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await panel.InvokeAsync(() => panel.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("{}"));
+        await AddPropertyAsync(panel, "retries", type, value);
+
+        await ClickSendAsync(panel);
+
+        panel.Find("fluent-message-bar").TextContent.ShouldContain(refusal);
+        Messages.ReceivedCalls().ShouldBeEmpty();
+        capture.Entries.ShouldAllBe(entry => !entry.Contains("value-marker-91c4"));
+    }
+
+    [Fact]
+    public async Task Changing_the_type_keeps_the_typed_text()
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await AddPropertyAsync(panel, "retries", "String", "3");
+
+        await panel.InvokeAsync(() => PropertyType(panel, 0).Instance.ValueChanged.InvokeAsync("Number"));
+
+        PropertyInput(panel, "Property value", 0).Instance.Value.ShouldBe("3");
+    }
+
+    [Fact]
+    public async Task A_duplicate_key_is_refused()
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await panel.InvokeAsync(() => panel.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("{}"));
+        await AddPropertyAsync(panel, "retries", "String", "a");
+        await AddPropertyAsync(panel, "retries", "Number", "1");
+
+        await ClickSendAsync(panel);
+
+        panel.Find("fluent-message-bar").TextContent
+            .ShouldContain("The application property \"retries\" is listed twice.");
+        Messages.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task The_trash_button_removes_its_row()
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await AddPropertyAsync(panel, "first", "String", "a");
+        await AddPropertyAsync(panel, "second", "String", "b");
+
+        IRenderedComponent<FluentButton> remove = panel.FindComponents<FluentButton>()
+            .Single(button => button.Find("fluent-button").GetAttribute("aria-label") == "Remove property first");
+        await panel.InvokeAsync(() => remove.Instance.OnClick.InvokeAsync());
+
+        PropertyInput(panel, "Property key", 0).Instance.Value.ShouldBe("second");
+        panel.FindComponents<FluentTextInput>().Count(input => input.Instance.AriaLabel == "Property key")
+            .ShouldBe(1);
+    }
+
+    private IRenderedComponent<SendPanel> RenderQueuePanel()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        return Render<SendPanel>(parameters =>
+            parameters.Add(component => component.Target, SendTarget.Queue("orders")));
+    }
+
+    private static Task AddRowAsync(IRenderedComponent<SendPanel> panel)
+    {
+        IRenderedComponent<FluentButton> add = panel.FindComponents<FluentButton>()
+            .Single(button => button.Find("fluent-button").TextContent.Trim() == "Add custom property");
+        return panel.InvokeAsync(() => add.Instance.OnClick.InvokeAsync());
+    }
+
+    private static async Task AddPropertyAsync(IRenderedComponent<SendPanel> panel, string key, string type,
+        string value)
+    {
+        await AddRowAsync(panel);
+        int row = panel.FindComponents<FluentTextInput>().Count(input => input.Instance.AriaLabel == "Property key") -
+                  1;
+        await panel.InvokeAsync(() => PropertyInput(panel, "Property key", row).Instance.ValueChanged.InvokeAsync(key));
+        await panel.InvokeAsync(() => PropertyType(panel, row).Instance.ValueChanged.InvokeAsync(type));
+        await panel.InvokeAsync(() =>
+            PropertyInput(panel, "Property value", row).Instance.ValueChanged.InvokeAsync(value));
+    }
+
+    private static IRenderedComponent<FluentTextInput> PropertyInput(IRenderedComponent<SendPanel> panel,
+        string ariaLabel, int row)
+    {
+        return panel.FindComponents<FluentTextInput>().Where(input => input.Instance.AriaLabel == ariaLabel)
+            .ElementAt(row);
+    }
+
+    private static IRenderedComponent<FluentSelect<string, string>> PropertyType(IRenderedComponent<SendPanel> panel,
+        int row)
+    {
+        return panel.FindComponents<FluentSelect<string, string>>()
+            .Where(select => select.Instance.Class == "property-type").ElementAt(row);
+    }
+
     private static IRenderedComponent<FluentSelect<string, string>> ContentTypeSelect(
         IRenderedComponent<SendPanel> panel)
     {

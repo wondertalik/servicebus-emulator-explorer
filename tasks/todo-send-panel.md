@@ -202,7 +202,12 @@ are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counte
   - Commit: `feat(mcp)!: send application property numbers and booleans typed`, with the footer
     `BREAKING CHANGE: send_message sends numbers and booleans in applicationProperties as long, double and bool, not as text.`
 
-- [ ] **Task 10: Typed custom properties in the panel**
+- [x] **Task 10: Typed custom properties in the panel**
+  - Outcome: rows of Key, Type (String, Number, Boolean, Date) and Value under headings, a trash button labelled
+    "Remove property <key>", and **+ Add custom property**. Values go through `PropertyValue.Parse` on Send. The Type
+    column is 10rem because the Fluent dropdown draws its inner control at least 160px wide (its shadow DOM can't be
+    styled), which first covered the Value field. Browser: a bad Number refused naming only the key, then sent with
+    long, bool, DateTimeOffset and double (queue `orders`, message 81), light and dark checked. 10 new tests.
   - Acceptance:
     - **+ Add custom property** adds a row with Key, Type and Value under the headings, ending with a trash button
       labelled "Remove property <key>". Type: String (default), Number, Boolean, Date. Changing the type keeps the text.
