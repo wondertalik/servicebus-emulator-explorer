@@ -31,8 +31,8 @@
                           ValueChanged="ChangeMode" OptionText="ModeName" OptionValue="ModeName"
                           AriaLabel="Mode" Disabled="@(!CanReceive || _busy)"/>
         </span>
-        @* Keyed by the entity: opening another one closes the panel. *@
-        <SendAction @key="SendTargetForEntity" Target="SendTargetForEntity" Label="@SendLabel" Disabled="_busy"
+        @* Keyed by the entity, not the target: another subscription of the same topic also closes the panel. *@
+        <SendAction @key="Entity" Target="SendTargetForEntity" Label="@SendLabel" Disabled="_busy"
                     RequiresSession="@(TopicName is null && _requiresSession == true)" OnSent="SentAsync"
                     OnPartlySent="ReloadAsync"/>
     </div>
@@ -126,7 +126,6 @@
                             EntityDefaultTimeToLive="_properties?.DefaultMessageTimeToLive" OnClose="CloseDetail"/>
     }
 </div>
-
 
 @if (_confirmPurge is { } purgeTarget)
 {

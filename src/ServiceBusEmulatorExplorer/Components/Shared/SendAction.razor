@@ -1,4 +1,5 @@
-@* A page's Send button and the panel it opens; focus goes back to the button when the panel closes. *@
+@* A page's Send button and the panel it opens; focus goes back to the button when the panel closes. The panel is
+   position: fixed and sits next to the button, so no ancestor may set transform, filter or contain. *@
 <FluentButton @ref="_button" Id="send-button" OnClick="@(() => _open = true)" Disabled="Disabled">@Label</FluentButton>
 @if (_open)
 {

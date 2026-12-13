@@ -485,6 +485,22 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Opening_another_subscription_of_the_same_topic_closes_the_send_panel()
+    {
+        UseRenderer();
+        IRenderedComponent<Explorer> page = Render<Explorer>(parameters => parameters
+            .Add(explorer => explorer.TopicName, "events").Add(explorer => explorer.SubscriptionName, "all"));
+        page.WaitForAssertion(() => Buttons(page, "Send to topic events").ShouldNotBeEmpty());
+        await ClickAsync(page, "Send to topic events");
+        page.FindComponent<SendPanel>();
+
+        page.Render(parameters => parameters
+            .Add(explorer => explorer.TopicName, "events").Add(explorer => explorer.SubscriptionName, "by-subject"));
+
+        page.WaitForAssertion(() => page.FindComponents<SendPanel>().ShouldBeEmpty());
+    }
+
+    [Fact]
     public async Task A_repeat_run_that_stops_on_an_error_reloads_the_page_and_keeps_the_panel_open()
     {
         IRenderedComponent<Explorer> page = RenderOrders();
