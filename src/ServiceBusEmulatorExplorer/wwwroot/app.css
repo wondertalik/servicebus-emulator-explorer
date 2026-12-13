@@ -430,6 +430,20 @@ body[data-theme="dark"] .native-field input {
     color: var(--colorNeutralForeground3, #616161);
 }
 
+/* In the send panel the size stays on the left; the switch and Copy move to the right and wrap when narrow. */
+.send-form .body-bar {
+    flex-wrap: wrap;
+    margin-block-start: 0.25rem;
+}
+
+.send-form .body-bar .body-meta {
+    margin-inline-end: auto;
+}
+
+.fit-state {
+    min-width: 1.75rem;
+}
+
 /* The content area has no top padding (for the sticky grid header), so a page heading keeps its own distance
    from the bar; a subscription's link to its topic takes that place, with the heading close below it. */
 .fluent-layout-item[area="content"] h1:not(.visually-hidden) {

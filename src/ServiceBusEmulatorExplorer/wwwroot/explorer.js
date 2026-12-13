@@ -52,6 +52,29 @@ export function viewportRem() {
     }
 }
 
+// An open Fluent dropdown list is a popover placed beside its field; when the layout moves it would stay behind.
+function closeOpenDropdowns() {
+    for (const listbox of document.querySelectorAll("fluent-dropdown fluent-listbox")) {
+        if (listbox.matches(":popover-open")) {
+            listbox.hidePopover();
+        }
+    }
+}
+
+let closingDropdownsOnResize = false;
+
+export function closeDropdownsOnResize() {
+    try {
+        if (!closingDropdownsOnResize) {
+            window.addEventListener("resize", closeOpenDropdowns);
+            closingDropdownsOnResize = true;
+        }
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 // Dragging the handle moves the left edge of its panel, which sits on the right of the window. The stylesheet keeps
 // the width inside its limits while dragging; the final width, in rem, goes to the component's ResizedAsync.
 export function trackResize(handle, component) {
@@ -62,6 +85,7 @@ export function trackResize(handle, component) {
                 return;
             }
             down.preventDefault();
+            closeOpenDropdowns();
             handle.setPointerCapture(down.pointerId);
             panel.classList.add("resizing");
             const move = event => {

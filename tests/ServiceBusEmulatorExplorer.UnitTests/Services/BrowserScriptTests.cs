@@ -75,6 +75,24 @@ public sealed class BrowserScriptTests : IDisposable
     }
 
     [Fact]
+    public async Task Closing_dropdowns_on_resize_is_set_up_in_the_browser()
+    {
+        _module.Setup<bool>("closeDropdownsOnResize", _ => true).SetResult(true);
+
+        (await Script().CloseDropdownsOnResizeAsync()).ShouldBeTrue();
+
+        _module.VerifyInvoke("closeDropdownsOnResize");
+    }
+
+    [Fact]
+    public async Task Closing_dropdowns_on_resize_falls_back_when_the_script_throws()
+    {
+        _module.Setup<bool>("closeDropdownsOnResize", _ => true).SetException(new JSException("blocked"));
+
+        (await Script().CloseDropdownsOnResizeAsync()).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Viewport_width_is_what_the_browser_answers()
     {
         _module.Setup<double?>("viewportRem").SetResult(90);

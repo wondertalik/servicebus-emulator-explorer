@@ -45,7 +45,8 @@
                 </button>
             }
             <label class="file-browse">
-                <InputFile OnChange="LoadFileAsync" class="visually-hidden" aria-label="Upload file: browse"/>
+                <InputFile OnChange="LoadFileAsync" class="visually-hidden" aria-label="Upload file: browse"
+                           accept="@FileAccept"/>
                 <span>Browse</span>
             </label>
         </div>
@@ -53,10 +54,20 @@
         {
             <p class="file-warning field-error" role="alert">@_fileWarning</p>
         }
-        <FluentTextArea @bind-Value="_body" Label="Message body" Height="16rem" Width="100%" Resize="TextAreaResize.Vertical"
+        <FluentTextArea @bind-Value="_body" Label="Message body" Height="@(_fitBody ? null : "16rem")"
+                        AutoResize="_fitBody" Width="100%" Resize="TextAreaResize.Vertical"
                         Placeholder="Message body, for example {&quot;orderId&quot;: 1}"
                         Spellcheck="false" Class="send-body" Required="@BodyRequired"/>
-        <p class="body-meta">@BodySize</p>
+        <div class="body-bar">
+            <p class="body-meta">@BodySize</p>
+            <FluentSwitch @bind-Value="_fitBody" Label="Fit message body"/>
+            <span class="fit-state" aria-hidden="true">@(_fitBody ? "On" : "Off")</span>
+            <FluentButton Class="copy-button" Appearance="ButtonAppearance.Subtle" OnClick="CopyBodyAsync"
+                          Disabled="@string.IsNullOrEmpty(_body)">
+                Copy
+            </FluentButton>
+            <span class="copy-status" role="status">@_copyStatus</span>
+        </div>
 
         <details class="send-section broker-properties" open="@RequiresSession">
             <summary>Broker properties</summary>
@@ -200,6 +211,9 @@
     private string? _timeToLive;
     private DateTime? _scheduled;
     private bool _sending;
+    private bool _fitBody;
+    private string? _copyStatus;
+    private CancellationTokenSource? _copyStatusReset;
     private bool _repeat;
     private string? _repeatCount = "1";
     private string? _repeatInterval = "0";
@@ -301,6 +315,8 @@
         // A run in progress ends after its current send.
         _disposed = true;
         _stop?.Cancel();
+        _copyStatusReset?.Cancel();
+        _copyStatusReset?.Dispose();
         _self?.Dispose();
     }
 
@@ -348,6 +364,44 @@
             ".txt" => "text/plain",
             _ => _contentTypeChoice
         };
+    }
+
+    /// <summary>
+    /// The file picker offers the files of the chosen type first; for another type any file.
+    /// </summary>
+    private string? FileAccept => _contentTypeChoice switch
+    {
+        "application/json" => ".json,application/json",
+        "application/xml" => ".xml,application/xml,text/xml",
+        "text/plain" => ".txt,text/plain",
+        _ => null
+    };
+
+    private async Task CopyBodyAsync()
+    {
+        bool copied = await Script.CopyTextAsync(_body ?? "");
+        Logger.LogTrace("Copy of the send body: {Copied}", copied);
+        _copyStatusReset?.Cancel();
+        _copyStatusReset?.Dispose();
+        _copyStatusReset = new CancellationTokenSource();
+        _copyStatus = copied ? "Copied" : "Copy is not available on this address";
+        _ = ClearCopyStatusAsync(_copyStatusReset.Token);
+    }
+
+    private async Task ClearCopyStatusAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2), Time, cancellationToken);
+            await InvokeAsync(() =>
+            {
+                _copyStatus = null;
+                StateHasChanged();
+            });
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     private async Task SendAsync()

@@ -82,10 +82,14 @@ Out of scope:
 - **Other…** shows a text field where any value can be typed, for example `application/cloudevents+json`. JSON
   validation still applies to any `+json` type, as the write guard does today.
 - An empty custom value sends no content type.
+- An open dropdown list (here and anywhere in the explorer) closes when the window is resized or the panel's resize
+  handle is dragged, so that it never floats away from its field.
 
 ### Load the body from a file
 
-- An **Upload file** row with a **Browse** button. Any file can be chosen.
+- An **Upload file** row with a **Browse** button. The file picker offers the files of the chosen content type
+  (`.json`, `.xml` or `.txt`, with their MIME types); for **Other…** it offers any file. This is a filter in the
+  picker only: a file of another kind chosen through "All files" is still read as described below.
 - On selection the file's content replaces the body, and its name is shown beside the button with a clear (×) button.
   Clearing removes the name only. The body stays.
 - The extension sets the content type: `.json` → `application/json`, `.xml` → `application/xml`, `.txt` →
@@ -95,6 +99,14 @@ Out of scope:
   - a file that is not valid UTF-8 ("not a UTF-8 text file").
 - A UTF-8 byte order mark is removed.
 - Neither the file name nor its content is logged.
+
+### Message body tools
+
+- Under the body, beside its size: a **Fit message body** switch (Off by default) and a **Copy** button, as in the
+  portal. On, the body grows to fit its whole content; Off, it keeps its 16rem height and scrolls.
+- **Copy** puts the whole body on the clipboard and says "Copied", or "Copy is not available on this address" when
+  the browser refuses (the clipboard needs localhost or HTTPS). It is disabled while the body is empty. The body is
+  not logged.
 
 ### Broker properties
 

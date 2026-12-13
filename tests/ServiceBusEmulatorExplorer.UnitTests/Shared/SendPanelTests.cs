@@ -945,6 +945,112 @@ public sealed class SendPanelTests : ExplorerComponentTest
         capture.Entries.ShouldAllBe(entry => !entry.Contains("marker-5e1f"));
     }
 
+    [Fact]
+    public void Fit_message_body_is_off_by_default_and_the_body_keeps_its_fixed_height()
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+
+        FitSwitch(panel).Instance.Value.ShouldBeFalse();
+        FluentTextArea body = panel.FindComponent<FluentTextArea>().Instance;
+        (body.AutoResize, body.Height).ShouldBe((false, "16rem"));
+    }
+
+    [Fact]
+    public async Task Fit_message_body_grows_the_body_to_its_content()
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+
+        await panel.InvokeAsync(() => FitSwitch(panel).Instance.ValueChanged.InvokeAsync(true));
+
+        FluentTextArea body = panel.FindComponent<FluentTextArea>().Instance;
+        (body.AutoResize, body.Height).ShouldBe((true, null));
+    }
+
+    [Fact]
+    public async Task Copy_puts_the_whole_body_on_the_clipboard_and_says_so()
+    {
+        _module.Setup<bool>("copyText", _ => true).SetResult(true);
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await SetBodyAsync(panel, """{"orderId":7}""");
+
+        await panel.InvokeAsync(() => CopyButton(panel).Instance.OnClick.InvokeAsync());
+
+        _module.VerifyInvoke("copyText").Arguments.ShouldBe(["""{"orderId":7}"""]);
+        panel.Find(".copy-status").TextContent.ShouldBe("Copied");
+    }
+
+    [Fact]
+    public async Task Copy_says_when_the_browser_refuses()
+    {
+        _module.Setup<bool>("copyText", _ => true).SetResult(false);
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await SetBodyAsync(panel, "hello");
+
+        await panel.InvokeAsync(() => CopyButton(panel).Instance.OnClick.InvokeAsync());
+
+        panel.Find(".copy-status").TextContent.ShouldBe("Copy is not available on this address");
+    }
+
+    [Fact]
+    public async Task Copy_is_disabled_while_the_body_is_empty()
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        CopyButton(panel).Instance.Disabled.ShouldBe(true);
+
+        await SetBodyAsync(panel, "x");
+
+        CopyButton(panel).Instance.Disabled.ShouldBe(false);
+    }
+
+    [Fact]
+    public async Task Copy_does_not_log_the_body()
+    {
+        CaptureLoggerProvider capture = new();
+        Services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Trace).AddProvider(capture));
+        _module.Setup<bool>("copyText", _ => true).SetResult(true);
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await SetBodyAsync(panel, "copy-marker-2b8d");
+
+        await panel.InvokeAsync(() => CopyButton(panel).Instance.OnClick.InvokeAsync());
+
+        capture.Entries.ShouldNotBeEmpty();
+        capture.Entries.ShouldAllBe(entry => !entry.Contains("copy-marker-2b8d"));
+    }
+
+    [Theory]
+    [InlineData("application/json", ".json,application/json")]
+    [InlineData("application/xml", ".xml,application/xml,text/xml")]
+    [InlineData("text/plain", ".txt,text/plain")]
+    public async Task Browse_offers_the_files_of_the_chosen_content_type(string contentType, string accept)
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+
+        await ChooseContentTypeAsync(panel, contentType);
+
+        panel.Find("input[type=file]").GetAttribute("accept").ShouldBe(accept);
+    }
+
+    [Fact]
+    public async Task Browse_offers_any_file_for_another_content_type()
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+
+        await ChooseContentTypeAsync(panel, "Other…");
+
+        panel.Find("input[type=file]").HasAttribute("accept").ShouldBeFalse();
+    }
+
+    private static IRenderedComponent<FluentSwitch> FitSwitch(IRenderedComponent<SendPanel> panel)
+    {
+        return panel.FindComponents<FluentSwitch>().Single(toggle => toggle.Instance.Label == "Fit message body");
+    }
+
+    private static IRenderedComponent<FluentButton> CopyButton(IRenderedComponent<SendPanel> panel)
+    {
+        return panel.FindComponents<FluentButton>()
+            .Single(button => button.Find("fluent-button").TextContent.Trim() == "Copy");
+    }
+
     private OutgoingMessage[] SentMessages()
     {
         return [.. Messages.ReceivedCalls().Select(call => (OutgoingMessage) call.GetArguments()[1]!)];

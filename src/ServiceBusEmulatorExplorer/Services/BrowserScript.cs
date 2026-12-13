@@ -44,6 +44,15 @@ public sealed class BrowserScript(IJSRuntime js, ILogger<BrowserScript> logger) 
     }
 
     /// <summary>
+    /// Closes any open dropdown list when the window is resized, so that it never floats away from its field. False
+    /// when the browser could not set it up.
+    /// </summary>
+    public Task<bool> CloseDropdownsOnResizeAsync()
+    {
+        return CallAsync("closeDropdownsOnResize", false);
+    }
+
+    /// <summary>
     /// The window's width in rem; null when the browser could not tell it.
     /// </summary>
     public Task<double?> ViewportRemAsync()

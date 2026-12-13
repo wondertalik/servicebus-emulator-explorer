@@ -241,6 +241,17 @@ are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counte
   - Depends: Task 10. Size: M.
   - Commit: `feat(send): send the same message several times`
 
+- [x] **Task 11b: Checkpoint C review round**
+  - Asked by the maintainer at Checkpoint C: a **Fit message body** switch and a **Copy** button under the body; the
+    file picker filtered by the chosen content type; open dropdowns closed on a window resize. The blue line under an
+    open dropdown is Fluent 2's focus indicator and stays.
+  - Outcome: `FluentTextArea AutoResize` fits the body (Fluent 5 marks the switch's On/Off messages obsolete, so the
+    panel shows its own On/Off text). `accept` on the `InputFile`. `BrowserScript.CloseDropdownsOnResizeAsync`, set up
+    once by `MainLayout`, hides every open `fluent-listbox` popover on `resize` and when the resize handle is dragged.
+    Browser: fit grows a 30-item JSON body from 242px to 2500px; Copy puts the exact body on the clipboard; Browse
+    offers `.json`/`.txt`; an open dropdown closes on resize and opens again. 12 new tests.
+  - Commit: `feat(send): fit and copy the body, filter Browse by type, close dropdowns on resize`
+
 ### Checkpoint C: Feature complete
 
 - [x] Spec success criteria 1–8 met

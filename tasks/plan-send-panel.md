@@ -122,6 +122,7 @@ app working: Task 8 changes the property map's type without changing what goes o
 - [x] Task 9: MCP sends numbers and booleans typed, breaking (S)
 - [x] Task 10: Typed custom properties in the panel (M)
 - [x] Task 11: Repeat send (M)
+- [x] Task 11b: Checkpoint C review: fit and copy the body, filter Browse by type, close dropdowns on resize (S)
 
 ### Checkpoint C: Feature complete
 
