@@ -121,12 +121,12 @@ app working: Task 8 changes the property map's type without changing what goes o
 - [x] Task 8: Typed application properties in the model and service (M)
 - [x] Task 9: MCP sends numbers and booleans typed, breaking (S)
 - [x] Task 10: Typed custom properties in the panel (M)
-- [ ] Task 11: Repeat send (M)
+- [x] Task 11: Repeat send (M)
 
 ### Checkpoint C: Feature complete
 
-- [ ] Spec success criteria 1 to 8 met
-- [ ] All tests, format check and inspection pass
+- [x] Spec success criteria 1 to 8 met
+- [x] All tests, format check and inspection pass: 1021 tests
 - [ ] Maintainer review
 
 ### Phase 4: Ship

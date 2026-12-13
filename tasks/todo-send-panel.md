@@ -219,7 +219,13 @@ are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counte
   - Depends: Task 8. Size: S.
   - Commit: `feat(send): give custom properties a type`
 
-- [ ] **Task 11: Repeat send**
+- [x] **Task 11: Repeat send**
+  - Outcome: **Repeat send** with Number of messages and Interval between messages in ms side by side, progress
+    "Sent n of N" and **Stop** in the footer, the duplicate-detection note when a message ID is set. The panel numbers
+    each copy itself (a GUID per copy) when no ID is set. The toast titles come from the panel, so `Explorer.razor` and
+    `Topic.razor` needed no change. Closing the panel mid-run ends it after the current send without a toast.
+    Browser: 3 messages at 300 ms; 20 at 1000 ms stopped at 3, toast "Sent 3 of 20 messages to queue orders."
+    (queue `orders`, messages 82–87). 14 new tests.
   - Acceptance:
     - **Repeat send** shows **Number of messages** (1–100, default 1) and **Interval between messages in ms** (0–10000,
       default 0) side by side. Out-of-range values are refused before the first send, naming the field. Each copy
@@ -237,8 +243,8 @@ are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counte
 
 ### Checkpoint C: Feature complete
 
-- [ ] Spec success criteria 1–8 met
-- [x] `dotnet test ServiceBusEmulatorExplorer.slnx` (950 tests), format check, `scripts/inspect-code.sh`
+- [x] Spec success criteria 1–8 met
+- [x] `dotnet test ServiceBusEmulatorExplorer.slnx` (1021 tests), format check, `scripts/inspect-code.sh`
 - [ ] Maintainer review
 
 ### Phase 4: Ship

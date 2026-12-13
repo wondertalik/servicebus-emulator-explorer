@@ -5,6 +5,7 @@
 @inject IOptions<EmulatorOptions> EmulatorSettings
 @inject ILogger<SendPanel> Logger
 @inject BrowserScript Script
+@inject TimeProvider Time
 @implements IDisposable
 
 <aside class="side-panel send-panel" role="dialog" aria-labelledby="@_titleId" @onkeydown="CloseOnEscapeAsync"
@@ -119,6 +120,25 @@
             </FluentButton>
         </details>
 
+        <label class="send-check">
+            <input type="checkbox" class="repeat-send" @bind="_repeat"/>
+            Repeat send
+        </label>
+        @if (_repeat)
+        {
+            <div class="repeat-fields">
+                <FluentTextInput @bind-Value="_repeatCount" Label="Number of messages"/>
+                <FluentTextInput @bind-Value="_repeatInterval" Label="Interval between messages in ms"/>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_messageId))
+            {
+                <p class="dialog-note repeat-warning">
+                    Every copy keeps the message ID. On an entity with duplicate detection only the first copy
+                    arrives; the others are dropped without an error.
+                </p>
+            }
+        }
+
         @if (_refusal is not null)
         {
             <FluentMessageBar Intent="MessageBarIntent.Warning" Title="Not sent" AllowDismiss="false">@_refusal</FluentMessageBar>
@@ -135,6 +155,14 @@
         @if (_sending)
         {
             <FluentSpinner AriaLabel="Sending"/>
+            @if (_total > 1)
+            {
+                <FluentButton OnClick="@(() => _stop?.Cancel())">Stop</FluentButton>
+            }
+        }
+        @if (_progress is not null)
+        {
+            <span class="send-progress" role="status">@_progress</span>
         }
     </div>
 </aside>
@@ -172,6 +200,14 @@
     private string? _timeToLive;
     private DateTime? _scheduled;
     private bool _sending;
+    private bool _repeat;
+    private string? _repeatCount = "1";
+    private string? _repeatInterval = "0";
+    private int _sent;
+    private int _total;
+    private string? _progress;
+    private CancellationTokenSource? _stop;
+    private bool _disposed;
     private string? _refusal;
     private EmulatorError? _error;
 
@@ -262,6 +298,9 @@
 
     public void Dispose()
     {
+        // A run in progress ends after its current send.
+        _disposed = true;
+        _stop?.Cancel();
         _self?.Dispose();
     }
 
@@ -315,10 +354,14 @@
     {
         _refusal = null;
         _error = null;
+        _progress = null;
         OutgoingMessage message;
+        int total;
+        TimeSpan interval;
         try
         {
             message = Build();
+            (total, interval) = Repeat();
             WriteGuard.Validate(message);
         }
         catch (Exception exception) when (exception is WriteRefusedException or FormatException)
@@ -328,26 +371,96 @@
         }
 
         _sending = true;
+        _total = total;
+        _sent = 0;
+        using CancellationTokenSource stop = new();
+        _stop = stop;
         try
         {
-            await Messages.SendAsync(Target, message, CancellationToken.None);
-            await OnSent.InvokeAsync(message.ScheduledEnqueueTime is { } scheduled
-                ? new SendConfirmation("Message scheduled", $"Scheduled a message on {Target} for {ScheduledText(scheduled)}.")
-                : new SendConfirmation("Message sent", $"Sent a message to {Target}."));
+            while (_sent < total && !stop.IsCancellationRequested)
+            {
+                if (_sent > 0 && interval > TimeSpan.Zero)
+                {
+                    await Task.Delay(interval, Time, stop.Token);
+                }
+
+                // Each copy gets its own ID, or duplicate detection would keep only the first.
+                var copy = total > 1 && string.IsNullOrWhiteSpace(message.MessageId)
+                    ? message with { MessageId = Guid.NewGuid().ToString() }
+                    : message;
+                await Messages.SendAsync(Target, copy, CancellationToken.None);
+                _sent++;
+                if (total > 1 && !_disposed)
+                {
+                    _progress = $"Sent {_sent} of {total}";
+                    StateHasChanged();
+                }
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            // Stopped while waiting for the next send.
         }
         catch (WriteRefusedException refused)
         {
             _refusal = refused.Message;
+            _progress = ProgressAfterError(total);
+            return;
         }
         catch (Exception exception)
         {
-            Logger.LogWarning(exception, "Sending to {Target} failed", Target);
+            Logger.LogWarning(exception, "Sending to {Target} failed after {Sent} of {Total}", Target, _sent, total);
             _error = EmulatorErrorText.Describe(exception, EmulatorSettings.Value.Host, EmulatorSettings.Value.AmqpPort);
+            _progress = ProgressAfterError(total);
+            return;
         }
         finally
         {
             _sending = false;
+            _stop = null;
         }
+
+        if (!_disposed)
+        {
+            await OnSent.InvokeAsync(Confirmation(message.ScheduledEnqueueTime, total));
+        }
+    }
+
+    private string? ProgressAfterError(int total)
+    {
+        return total > 1 ? $"Sent {_sent} of {total} before the error." : null;
+    }
+
+    private SendConfirmation Confirmation(DateTimeOffset? scheduled, int total)
+    {
+        if (total == 1)
+        {
+            return scheduled is { } at
+                ? new SendConfirmation("Message scheduled", $"Scheduled a message on {Target} for {ScheduledText(at)}.")
+                : new SendConfirmation("Message sent", $"Sent a message to {Target}.");
+        }
+
+        string count = _sent == total ? $"{total} messages" : $"{_sent} of {total} messages";
+        return scheduled is { } time
+            ? new SendConfirmation("Messages scheduled", $"Scheduled {count} on {Target} for {ScheduledText(time)}.")
+            : new SendConfirmation("Messages sent", $"Sent {count} to {Target}.");
+    }
+
+    private (int Total, TimeSpan Interval) Repeat()
+    {
+        if (!_repeat)
+        {
+            return (1, TimeSpan.Zero);
+        }
+
+        const NumberStyles digits = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite;
+        int total = int.TryParse(_repeatCount, digits, CultureInfo.InvariantCulture, out int count) && count is >= 1 and <= 100
+            ? count
+            : throw new FormatException("Number of messages must be a whole number from 1 to 100.");
+        int interval = int.TryParse(_repeatInterval, digits, CultureInfo.InvariantCulture, out int ms) && ms is >= 0 and <= 10_000
+            ? ms
+            : throw new FormatException("Interval between messages in ms must be a whole number from 0 to 10000.");
+        return (total, TimeSpan.FromMilliseconds(interval));
     }
 
     /// <summary>

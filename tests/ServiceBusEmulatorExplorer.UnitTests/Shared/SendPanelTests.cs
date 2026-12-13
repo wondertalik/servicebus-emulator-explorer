@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Components;
+using Azure.Messaging.ServiceBus;
 using Bunit;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
@@ -748,11 +750,223 @@ public sealed class SendPanelTests : ExplorerComponentTest
             .ShouldBe(1);
     }
 
-    private IRenderedComponent<SendPanel> RenderQueuePanel()
+    [Fact]
+    public async Task Repeat_send_shows_the_count_and_interval_side_by_side_with_their_defaults()
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        panel.FindAll(".repeat-fields").ShouldBeEmpty();
+
+        await TickRepeatAsync(panel);
+
+        panel.FindAll(".repeat-fields fluent-text-input").Count.ShouldBe(2);
+        IRenderedComponent<FluentTextInput>[] fields =
+        [
+            .. panel.FindComponents<FluentTextInput>()
+                .Where(input => input.Instance.Label is "Number of messages" or "Interval between messages in ms")
+        ];
+        fields.Select(field => (field.Instance.Label, field.Instance.Value))
+            .ShouldBe([("Number of messages", "1"), ("Interval between messages in ms", "0")]);
+    }
+
+    [Fact]
+    public async Task Repeat_send_sends_every_copy_with_its_own_message_id_and_reports_the_count()
+    {
+        SendConfirmation? confirmation = null;
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel(sent => confirmation = sent);
+        await SetBodyAsync(panel, "{}");
+        await TickRepeatAsync(panel);
+        await TypeAsync(panel, "Number of messages", "3");
+
+        await ClickSendAsync(panel);
+
+        string?[] ids = [.. SentMessages().Select(message => message.MessageId)];
+        ids.Length.ShouldBe(3);
+        ids.Where(id => !Guid.TryParse(id, out _)).ShouldBeEmpty();
+        ids.Distinct().Count().ShouldBe(3);
+        confirmation.ShouldBe(new SendConfirmation("Messages sent", "Sent 3 messages to queue orders."));
+    }
+
+    [Fact]
+    public async Task A_set_message_id_is_kept_on_every_copy_and_warns_about_duplicate_detection()
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await SetBodyAsync(panel, "{}");
+        await TypeAsync(panel, "Message ID (optional)", "order-1");
+        await TickRepeatAsync(panel);
+        await TypeAsync(panel, "Number of messages", "2");
+
+        panel.Find(".repeat-warning").TextContent.ShouldContain("duplicate detection");
+        await ClickSendAsync(panel);
+
+        SentMessages().Select(message => message.MessageId).ShouldBe(["order-1", "order-1"]);
+    }
+
+    [Fact]
+    public async Task Repeat_send_waits_the_interval_between_messages()
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await SetBodyAsync(panel, "{}");
+        await TickRepeatAsync(panel);
+        await TypeAsync(panel, "Number of messages", "3");
+        await TypeAsync(panel, "Interval between messages in ms", "500");
+
+        Task sending = ClickSendAsync(panel);
+
+        SentMessages().Length.ShouldBe(1);
+        panel.Find(".send-progress").TextContent.ShouldBe("Sent 1 of 3");
+        Time.Advance(TimeSpan.FromMilliseconds(499));
+        SentMessages().Length.ShouldBe(1);
+        Time.Advance(TimeSpan.FromMilliseconds(1));
+        panel.WaitForAssertion(() => SentMessages().Length.ShouldBe(2));
+        Time.Advance(TimeSpan.FromMilliseconds(500));
+        await sending;
+        SentMessages().Length.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task Stop_ends_the_run_after_the_current_send_and_reports_how_many_were_sent()
+    {
+        SendConfirmation? confirmation = null;
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel(sent => confirmation = sent);
+        await SetBodyAsync(panel, "{}");
+        await TickRepeatAsync(panel);
+        await TypeAsync(panel, "Number of messages", "10");
+        await TypeAsync(panel, "Interval between messages in ms", "1000");
+        Task sending = ClickSendAsync(panel);
+        Time.Advance(TimeSpan.FromSeconds(1));
+        panel.WaitForAssertion(() => SentMessages().Length.ShouldBe(2));
+
+        IRenderedComponent<FluentButton> stop = panel.FindComponents<FluentButton>()
+            .Single(button => button.Find("fluent-button").TextContent.Trim() == "Stop");
+        await panel.InvokeAsync(() => stop.Instance.OnClick.InvokeAsync());
+        await sending;
+
+        SentMessages().Length.ShouldBe(2);
+        confirmation.ShouldBe(new SendConfirmation("Messages sent", "Sent 2 of 10 messages to queue orders."));
+    }
+
+    [Fact]
+    public async Task A_broker_error_stops_the_run_keeps_the_panel_open_and_gives_the_count()
+    {
+        SendConfirmation? confirmation = null;
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel(sent => confirmation = sent);
+        int calls = 0;
+        Messages.SendAsync(Arg.Any<SendTarget>(), Arg.Any<OutgoingMessage>(), Arg.Any<CancellationToken>())
+            .Returns(_ => ++calls == 3
+                ? throw new ServiceBusException("quota", ServiceBusFailureReason.QuotaExceeded)
+                : new SentMessage("id", null));
+        await SetBodyAsync(panel, "{}");
+        await TickRepeatAsync(panel);
+        await TypeAsync(panel, "Number of messages", "5");
+
+        await ClickSendAsync(panel);
+
+        calls.ShouldBe(3);
+        confirmation.ShouldBeNull();
+        panel.Find(".send-progress").TextContent.ShouldBe("Sent 2 of 5 before the error.");
+        panel.FindComponents<ErrorBar>().ShouldHaveSingleItem();
+    }
+
+    [Theory]
+    [InlineData("Number of messages", "0", "Number of messages must be a whole number from 1 to 100.")]
+    [InlineData("Number of messages", "101", "Number of messages must be a whole number from 1 to 100.")]
+    [InlineData("Number of messages", "two", "Number of messages must be a whole number from 1 to 100.")]
+    [InlineData("Interval between messages in ms", "-1",
+        "Interval between messages in ms must be a whole number from 0 to 10000.")]
+    [InlineData("Interval between messages in ms", "10001",
+        "Interval between messages in ms must be a whole number from 0 to 10000.")]
+    public async Task A_repeat_value_out_of_range_is_refused_before_the_first_send(string field, string value,
+        string refusal)
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await SetBodyAsync(panel, "{}");
+        await TickRepeatAsync(panel);
+        await TypeAsync(panel, field, value);
+
+        await ClickSendAsync(panel);
+
+        panel.Find("fluent-message-bar").TextContent.ShouldContain(refusal);
+        Messages.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Repeat_send_with_a_schedule_schedules_every_copy_for_that_time()
+    {
+        SendConfirmation? confirmation = null;
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel(sent => confirmation = sent);
+        await SetBodyAsync(panel, "{}");
+        await panel.Find("input.set-scheduled").ChangeAsync(new ChangeEventArgs { Value = true });
+        await panel.Find("input[type=datetime-local]")
+            .InputAsync(new ChangeEventArgs { Value = "2026-12-14T09:30:00" });
+        await TickRepeatAsync(panel);
+        await TypeAsync(panel, "Number of messages", "2");
+
+        await ClickSendAsync(panel);
+
+        DateTimeOffset expected = new(2026, 12, 14, 9, 30, 0, TimeSpan.Zero);
+        SentMessages().Select(message => message.ScheduledEnqueueTime).ShouldBe([expected, expected]);
+        confirmation!.Title.ShouldBe("Messages scheduled");
+        confirmation.Text.ShouldStartWith("Scheduled 2 messages on queue orders for ");
+    }
+
+    [Fact]
+    public async Task Unticking_repeat_send_sends_one_message()
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await SetBodyAsync(panel, "{}");
+        await TickRepeatAsync(panel);
+        await TypeAsync(panel, "Number of messages", "5");
+        await TickRepeatAsync(panel);
+
+        await ClickSendAsync(panel);
+
+        SentMessages().Length.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Repeat_send_logs_neither_the_body_nor_a_property_value()
+    {
+        CaptureLoggerProvider capture = new();
+        Services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Trace).AddProvider(capture));
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        int calls = 0;
+        Messages.SendAsync(Arg.Any<SendTarget>(), Arg.Any<OutgoingMessage>(), Arg.Any<CancellationToken>())
+            .Returns(_ => ++calls == 2
+                ? throw new ServiceBusException("quota", ServiceBusFailureReason.QuotaExceeded)
+                : new SentMessage("id", null));
+        await SetBodyAsync(panel, """{"marker":"body-marker-5e1f"}""");
+        await AddPropertyAsync(panel, "note", "String", "property-marker-5e1f");
+        await TickRepeatAsync(panel);
+        await TypeAsync(panel, "Number of messages", "3");
+
+        await ClickSendAsync(panel);
+
+        capture.Entries.ShouldNotBeEmpty();
+        capture.Entries.ShouldAllBe(entry => !entry.Contains("marker-5e1f"));
+    }
+
+    private OutgoingMessage[] SentMessages()
+    {
+        return [.. Messages.ReceivedCalls().Select(call => (OutgoingMessage) call.GetArguments()[1]!)];
+    }
+
+    private static Task SetBodyAsync(IRenderedComponent<SendPanel> panel, string body)
+    {
+        return panel.InvokeAsync(() => panel.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync(body));
+    }
+
+    private static Task TickRepeatAsync(IRenderedComponent<SendPanel> panel)
+    {
+        bool ticked = panel.Find("input.repeat-send").HasAttribute("checked");
+        return panel.Find("input.repeat-send").ChangeAsync(new ChangeEventArgs { Value = !ticked });
+    }
+
+    private IRenderedComponent<SendPanel> RenderQueuePanel(Action<SendConfirmation>? onSent = null)
     {
         _module.Setup<string?>("read", _ => true).SetResult(null);
-        return Render<SendPanel>(parameters =>
-            parameters.Add(component => component.Target, SendTarget.Queue("orders")));
+        return Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders"))
+            .Add(component => component.OnSent, onSent ?? (_ => { })));
     }
 
     private static Task AddRowAsync(IRenderedComponent<SendPanel> panel)
