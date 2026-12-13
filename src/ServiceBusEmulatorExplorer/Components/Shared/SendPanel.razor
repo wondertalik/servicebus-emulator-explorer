@@ -163,7 +163,11 @@
         }
     </div>
     <div class="side-panel-actions">
-        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="SendAsync" Disabled="_sending">Send</FluentButton>
+        <FluentButton @ref="_sendButton" Id="@($"{_titleId}-send")" Appearance="ButtonAppearance.Primary"
+                      OnClick="SendAsync"
+                      Disabled="_sending">
+            Send
+        </FluentButton>
         <FluentButton OnClick="OnClose" Disabled="_sending">Cancel</FluentButton>
         @if (_sending)
         {
@@ -196,6 +200,8 @@
     // The panel and its width.
     private ElementReference _panel;
     private ElementReference _resizer;
+    private FluentButton? _sendButton;
+    private bool _focusSendButton;
     private DotNetObjectReference<SendPanel>? _self;
     private double _width = PanelWidth.Default;
     private double? _window;
@@ -285,6 +291,14 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_focusSendButton && _sendButton is not null)
+        {
+            // After a failed send, once the button is enabled again: the user can fix the message and send again.
+            _focusSendButton = false;
+            FluentButton send = _sendButton;
+            await FocusAsync(() => send.FocusAsync(false));
+        }
+
         if (!firstRender)
         {
             return;
@@ -292,7 +306,7 @@
 
         // The panel itself, not its first field: a field focused from code shows its focus ring at once. Escape then
         // reaches the panel, and Tab goes on in page order.
-        await _panel.FocusAsync();
+        await FocusPanelAsync();
 
         _window = await Script.ViewportRemAsync();
         _width = PanelWidth.FromStored(await Script.ReadAsync(WidthSetting), _window);
@@ -338,18 +352,23 @@
         _self?.Dispose();
     }
 
+    private Task FocusPanelAsync()
+    {
+        return FocusAsync(() => _panel.FocusAsync().AsTask());
+    }
+
     /// <summary>
-    /// Moves focus to the panel itself; a focus the browser cannot take is a courtesy lost, not a failure.
+    /// Moves focus; a focus the browser cannot take is a courtesy lost, not a failure.
     /// </summary>
-    private async Task FocusPanelAsync()
+    private async Task FocusAsync(Func<Task> focus)
     {
         try
         {
-            await _panel.FocusAsync();
+            await focus();
         }
         catch (Exception exception) when (exception is JSException or JSDisconnectedException)
         {
-            Logger.LogDebug("The send panel could not take focus");
+            Logger.LogDebug("The send panel could not move focus");
         }
     }
 
@@ -506,10 +525,11 @@
         _sent = 0;
         using CancellationTokenSource stop = new();
         _stop = stop;
+        bool failed = false;
+        // The browser drops focus from the Send button once it is disabled; on the panel, Escape still stops.
+        await FocusPanelAsync();
         try
         {
-            // The browser drops focus from the Send button once it is disabled; on the panel, Escape still stops.
-            await _panel.FocusAsync();
             while (_sent < total && !stop.IsCancellationRequested)
             {
                 if (_sent > 0 && interval > TimeSpan.Zero)
@@ -534,12 +554,14 @@
         {
             _refusal = refused.Message;
             _progress = ProgressAfterError(total);
+            failed = true;
         }
         catch (Exception exception)
         {
             Logger.LogWarning(exception, "Sending to {Target} failed after {Sent} of {Total}", Target, _sent, total);
             _error = EmulatorErrorText.Describe(exception, EmulatorSettings.Value.Host, EmulatorSettings.Value.AmqpPort);
             _progress = ProgressAfterError(total);
+            failed = true;
         }
         finally
         {
@@ -552,11 +574,14 @@
             return;
         }
 
-        if (_refusal is null && _error is null)
+        if (!failed)
         {
             await OnSent.InvokeAsync(Confirmation(message.ScheduledEnqueueTime, total));
+            return;
         }
-        else if (_sent > 0)
+
+        _focusSendButton = true;
+        if (_sent > 0)
         {
             // What went out before the error is in the entity: the page behind the panel shows it.
             await OnPartlySent.InvokeAsync();

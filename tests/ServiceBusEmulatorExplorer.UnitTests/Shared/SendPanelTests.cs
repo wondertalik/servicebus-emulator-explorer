@@ -1,3 +1,4 @@
+using Microsoft.JSInterop;
 using Microsoft.AspNetCore.Components;
 using Azure.Messaging.ServiceBus;
 using Bunit;
@@ -1263,6 +1264,38 @@ public sealed class SendPanelTests : ExplorerComponentTest
         panel.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("{}", "order.json"));
 
         panel.WaitForAssertion(() => JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2));
+    }
+
+    [Fact]
+    public async Task A_focus_the_browser_refuses_does_not_turn_a_send_into_an_error()
+    {
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true).SetException(new JSException("no focus"));
+        SendConfirmation? confirmation = null;
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel(sent => confirmation = sent);
+        await SetBodyAsync(panel, "{}");
+
+        await ClickSendAsync(panel);
+
+        SentMessages().ShouldHaveSingleItem();
+        confirmation.ShouldNotBeNull();
+        panel.FindAll("fluent-message-bar").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task After_a_failed_send_focus_goes_back_to_the_send_button()
+    {
+        Messages.SendAsync(Arg.Any<SendTarget>(), Arg.Any<OutgoingMessage>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ServiceBusException("quota", ServiceBusFailureReason.QuotaExceeded));
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await SetBodyAsync(panel, "{}");
+        int focusCalls = JSInterop.Invocations.Count(invocation => invocation.Identifier.Contains("focus"));
+
+        await ClickSendAsync(panel);
+
+        // Once on the panel as the send starts, once on the re-enabled Send button.
+        panel.WaitForAssertion(() =>
+            JSInterop.Invocations.Count(invocation => invocation.Identifier.Contains("focus"))
+                .ShouldBe(focusCalls + 2));
     }
 
     private OutgoingMessage[] SentMessages()
