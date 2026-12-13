@@ -1,7 +1,7 @@
 namespace ServiceBusEmulatorExplorer.Models;
 
 /// <summary>
-/// A message to send, as the send dialog collects it.
+/// A message to send, as the send panel or <c>send_message</c> collects it.
 /// </summary>
 public sealed record OutgoingMessage
 {

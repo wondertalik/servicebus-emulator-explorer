@@ -209,7 +209,7 @@ Sends one message. A message to a topic reaches every subscription whose rules m
 | `subject`, `correlationId`, `sessionId` | string | | `sessionId` is required by a session-enabled queue |
 | `replyTo`, `to`, `replyToSessionId` | string | | Carried with the message for the receiver; Service Bus does not act on them |
 | `messageId` | string | a new GUID | |
-| `applicationProperties` | object | | Names with string, number or boolean values, each sent with its type: a string as `string`, a whole number in the `long` range as `long`, any other number as `double`, `true`/`false` as `bool`. A date is sent as the string it is written as. Before 2.0.0 numbers and booleans were sent as their text |
+| `applicationProperties` | object | | Names with string, number or boolean values, each sent with its type: a string as `string`, a whole number in the `long` range as `long`, any other number, such as `1.0` or `1e2` (a fraction or an exponent), as `double`, `true`/`false` as `bool`. A date is sent as the string it is written as. Before 2.0.0 numbers and booleans were sent as their text |
 | `timeToLiveSeconds` | integer | the entity's | At most 3600 |
 | `scheduledEnqueueTimeUtc` | string | | To schedule the message: ISO 8601 with `Z` or an offset, `yyyy-MM-ddTHH:mm:ssZ` or `yyyy-MM-ddTHH:mm:ss+hh:mm`, for example `2026-12-02T10:30:00Z`. Seconds and fractions may be left out. A time without `Z` or offset, a date alone and any other notation are refused |
 
