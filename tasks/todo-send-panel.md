@@ -1,0 +1,218 @@
+# Todo: Send panel
+
+Spec: [`spec-send-panel.md`](spec-send-panel.md). Plan: [`plan-send-panel.md`](plan-send-panel.md).
+One commit per reviewed task, on `feat/send-panel`. Every task ends with
+`scripts/format-csharp.sh -p "ServiceBusEmulatorExplorer"`, `dotnet build ServiceBusEmulatorExplorer.slnx` and the tests
+it names. Paths are under `src/ServiceBusEmulatorExplorer/` and `tests/ServiceBusEmulatorExplorer.*Tests/` unless they
+are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counted).
+
+### Before Task 1: maintainer
+
+- [ ] Create `feat/send-panel` from `main` and switch to it.
+
+### Phase 1: Panel shell
+
+- [ ] **Task 1: Toast confirms a send**
+  - Description: today's send dialog stays. The pages confirm a send with a toast at the top right instead of the
+    message bar, which proves the toast setup early and on its own.
+  - Acceptance:
+    - After a send from `Explorer` or `Topic`, a success toast shows "Message sent" (or "Message scheduled") and the
+      text passed to `OnSent`. The text names only the target and the time.
+    - The message bar no longer reports sends. It still reports purge, re-send and dead-letter.
+    - Position `TopEnd`. Lifetime, pause on hover and dismiss are the library defaults.
+  - Verify: bUnit page tests with `INotificationService` substituted (called once with the title and text; no message
+    bar). Browser: the toast appears, which confirms that `FluentProviders` renders the toast provider.
+  - Files: `Program.cs`, `Components/Pages/Explorer.razor`, `Components/Pages/Topic.razor`, page tests,
+    `UnitTests/ExplorerComponentTest.cs`
+  - Depends: none. Size: S.
+  - Commit: `feat(send): confirm a send with a toast`
+
+- [ ] **Task 2: SendPanel replaces the modal dialog**
+  - Description: the same fields and send logic, now in a non-modal panel on the right with the portal's order and
+    sections.
+  - Acceptance:
+    - The Send button on a queue, a subscription (sends to its topic) and the topic page opens `SendPanel`, 44rem wide
+      (never wider than the window), titled "Send messages to <target>", with the topic note. `SendDialog.razor` is
+      removed.
+    - Escape, × and Cancel close it. Focus goes to the first field on open and back to the Send button on close.
+    - Order: content type (still a text field), body with byte counter, **Broker properties** (folded; open on a
+      session queue), **Custom properties** (open, string rows as today), actions and refusal or error bar. The actions
+      stay visible while the body scrolls. Time to live and scheduled time are behind **Set time to live** and **Set
+      scheduled enqueue time**; an unticked field is not sent.
+  - Verify: every existing send test passes in `SendPanelTests`, plus open, close and focus tests.
+    `dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --filter "FullyQualifiedName~Send"`.
+  - Files: `Components/Shared/SendPanel.razor` (new, from `SendDialog.razor`, which is removed), `Explorer.razor`,
+    `Topic.razor`, `wwwroot/app.css`, `UnitTests/Shared/SendPanelTests.cs` (from `SendDialogTests.cs`)
+  - Depends: Task 1. Size: M.
+  - Commit: `feat(send): open send as a side panel`
+
+- [ ] **Task 3: Resizable panel with stored width**
+  - Description: a drag and keyboard handle on the panel's left edge. The width is clamped in C# and stored in local
+    storage.
+  - Acceptance:
+    - The handle (`role="separator"`, `aria-orientation="vertical"`, `aria-valuenow`, can take focus) changes the width
+      between 26rem and 90% of the window, by dragging and with the Left/Right arrow keys (2rem steps). On a window
+      narrower than 26rem the panel fills it and has no handle.
+    - The width is stored as `explorer.sendPanelWidth` and used on the next open. A value that is out of range is
+      clamped; one that cannot be read gives 44rem.
+    - The JS helper fails soft, like the rest of `explorer.js`.
+  - Verify: unit tests for the clamp, the keyboard steps, and the read and write of the stored width (JS interop mocked
+    in bUnit). Browser: drag, keyboard, reload keeps the width, narrow window.
+  - Files: `wwwroot/explorer.js`, `Services/BrowserScript.cs`, `SendPanel.razor`, `wwwroot/app.css`, `SendPanelTests.cs`
+  - Depends: Task 2. Size: M.
+  - Commit: `feat(send): resize the send panel and keep its width`
+
+### Checkpoint A: Panel shell
+
+- [ ] `dotnet test tests/ServiceBusEmulatorExplorer.UnitTests`, format check, `scripts/inspect-code.sh`
+- [ ] Browser against the compose stack (own `COMPOSE_PROJECT_NAME`, `--env-file /dev/null`): queue, session queue,
+      subscription, topic page; drag and keyboard resize; light and dark
+- [ ] Maintainer review
+
+### Phase 2: Portal fields
+
+- [ ] **Task 4: Content type dropdown with Other…**
+  - Acceptance:
+    - A dropdown with `text/plain`, `application/xml`, `application/json` (default) and **Other…**, which shows a text
+      field. An empty custom value sends no content type.
+    - Body required and the JSON check follow the chosen or typed type, as today (`+json` included).
+  - Verify: bUnit tests for each preset, for Other… with `application/cloudevents+json` (the JSON check applies), and
+    for an empty custom value.
+  - Files: `SendPanel.razor`, `SendPanelTests.cs`, `wwwroot/app.css` if needed
+  - Depends: Checkpoint A. Size: S.
+  - Commit: `feat(send): choose the content type from a list`
+
+- [ ] **Task 5: Load the body from a file**
+  - Acceptance:
+    - **Browse** loads a UTF-8 file of at most 256 KB into the body, without its BOM. Its name is shown with a clear (×)
+      button that clears only the name. `.json`, `.xml` and `.txt` set the content type; other extensions keep it.
+    - A file over 256 KB, or one that is not valid UTF-8, is refused with the spec's warning, and the body is unchanged.
+    - Neither the file name nor its content is logged at any level.
+  - Verify: bUnit with `InputFileContent`: JSON file, a file with a BOM, `.csv` keeps the type, 256 KB + 1 byte is
+    refused, invalid UTF-8 is refused, clear keeps the body. Trace-level log test.
+  - Files: `SendPanel.razor`, `SendPanelTests.cs`, `wwwroot/app.css`
+  - Depends: Task 4. Size: S.
+  - Commit: `feat(send): load the message body from a file`
+
+- [ ] **Task 6: Reply To, To and Reply To Session ID in the model, service and MCP**
+  - Description: an end-to-end slice through MCP, tested against the emulator. The panel fields follow in Task 7.
+  - Acceptance:
+    - `OutgoingMessage` has `ReplyTo`, `To` and `ReplyToSessionId`. `MessageService` sends them, empty as not set.
+      `WriteGuard.EncodedSize` counts them.
+    - `send_message` takes optional `replyTo`, `to` and `replyToSessionId` with descriptions. `docs/mcp-server.md` lists
+      them.
+  - Verify: unit tests (mapping, size, tool passthrough, schema). Integration in `Messages/SendTests.cs` and
+    `Mcp/SendMessageTests.cs`: send, then peek returns the three values.
+    `dotnet test ServiceBusEmulatorExplorer.slnx --filter "FullyQualifiedName~Send"`.
+  - Files: `Models/OutgoingMessage.cs`, `Services/MessageService.cs`, `Services/WriteGuard.cs`, `Mcp/WriteTools.cs`,
+    `docs/mcp-server.md`
+  - Depends: Checkpoint A. Size: M.
+  - Commit: `feat(send): send reply to, to and reply-to session id`
+
+- [ ] **Task 7: Reply To, To and Reply To Session ID in the panel**
+  - Acceptance:
+    - Broker properties lists the spec's fields in order: Correlation ID, Message ID, Reply To, Reply To Session ID,
+      Label / Subject, To, Session ID (session queue only), then the time to live and scheduled checkboxes.
+    - The three new values reach `IMessageService.SendAsync`. Empty ones are not sent.
+  - Verify: bUnit (the order of the labels; the values are passed to the substituted `IMessageService`).
+  - Files: `SendPanel.razor`, `SendPanelTests.cs`
+  - Depends: Task 6. Size: S.
+  - Commit: `feat(send): reply to, to and reply-to session id in the panel`
+
+### Checkpoint B: Portal layout
+
+- [ ] `dotnet test ServiceBusEmulatorExplorer.slnx`, format check, `scripts/inspect-code.sh`
+- [ ] Browser: content types, file load, the new broker fields show in the message detail after a peek
+- [ ] Maintainer review
+
+### Phase 3: Typed properties and repeat send
+
+- [ ] **Task 8: Typed application properties in the model and service**
+  - Description: an internal change with no change on the wire. MCP still passes strings, so all existing tests stay
+    as they are.
+  - Acceptance:
+    - `OutgoingMessage.ApplicationProperties` is `IReadOnlyDictionary<string, object>` holding only `string`, `long`,
+      `double`, `bool` or `DateTimeOffset`. `MessageService` sends them typed. `EncodedSize` counts their invariant text.
+    - `PropertyValue` parses text with a type (String, Number, Boolean, Date) and a `JsonElement` (string, whole number
+      in range → `long`, other number → `double`, bool → `bool`; null, object or array refused). Each refusal names the
+      key and the format, never the value.
+    - `ToolArguments.Properties` still returns text for numbers and booleans (today's behaviour), as `object`.
+  - Verify: unit tests for the parser (`long.MaxValue`, `1e20`, `-0.5`, `TRUE`, ISO dates with `Z` and an offset, a
+    date without an offset refused), `EncodedSize` with typed values. Integration: a peek returns each type with its
+    CLR type, sent through `MessageService`. All existing tests pass unchanged.
+  - Files: `Models/OutgoingMessage.cs`, `Services/PropertyValue.cs` (new), `Services/MessageService.cs`,
+    `Services/WriteGuard.cs`, `Mcp/ToolArguments.cs`
+  - Depends: Checkpoint B. Size: M.
+  - Commit: `refactor(send): carry application properties as typed values`
+
+- [ ] **Task 9: MCP sends numbers and booleans typed (breaking)**
+  - Acceptance:
+    - `send_message` sends JSON numbers as `long`/`double` and booleans as `bool`, through `PropertyValue`. Strings stay
+      strings.
+    - `docs/mcp-server.md:211` describes the types and that this changed in 2.0.0.
+    - `WriteToolsTests.cs:64` expects `2.5d` and `false` instead of `"2.5"` and `"False"`. That is this task's intent,
+      not removing a failing test, and the commit message says so.
+  - Verify: `dotnet test ServiceBusEmulatorExplorer.slnx --filter "FullyQualifiedName~Mcp"`. Integration: an MCP send
+    peeks back with `long`, `double` and `bool`.
+  - Files: `Mcp/ToolArguments.cs`, `docs/mcp-server.md`, `UnitTests/Mcp/WriteToolsTests.cs`,
+    `IntegrationTests/Mcp/SendMessageTests.cs`
+  - Depends: Task 8. Size: S.
+  - Commit: `feat(mcp)!: send application property numbers and booleans typed`, with the footer
+    `BREAKING CHANGE: send_message sends numbers and booleans in applicationProperties as long, double and bool, not as text.`
+
+- [ ] **Task 10: Typed custom properties in the panel**
+  - Acceptance:
+    - **+ Add custom property** adds a row with Key, Type and Value under the headings, ending with a trash button
+      labelled "Remove property <key>". Type: String (default), Number, Boolean, Date. Changing the type keeps the text.
+    - On Send, a value that does not parse (or an empty Number, Boolean or Date) is refused through `PropertyValue`,
+      naming the key and the format, never the value. A duplicate key is refused as today.
+  - Verify: bUnit (each type reaches `SendAsync` with the right CLR type; refusals do not contain the value; a type
+    change keeps the text). Trace-level log test.
+  - Files: `SendPanel.razor`, `SendPanelTests.cs`, `wwwroot/app.css`
+  - Depends: Task 8. Size: S.
+  - Commit: `feat(send): give custom properties a type`
+
+- [ ] **Task 11: Repeat send**
+  - Acceptance:
+    - **Repeat send** shows **Number of messages** (1–100, default 1) and **Interval between messages in ms** (0–10000,
+      default 0) side by side. Out-of-range values are refused before the first send, naming the field. Each copy
+      without a message ID gets its own GUID. With a message ID set, the duplicate-detection warning shows.
+    - Progress "Sent n of N" and **Stop**. Stop and closing the panel cancel after the current send. At the end or on
+      Stop, the panel closes and the toast says "Sent N messages…" or "Sent n of N messages…". A broker error stops the
+      run, keeps the panel open, and shows the error with the count.
+    - The guard checks once. With a scheduled time, every copy is scheduled for that time.
+  - Verify: bUnit with `ManualTimeProvider`: N calls with distinct IDs, the interval waits, Stop, error with the count,
+    out-of-range refusals, the warning. Trace-level log test.
+  - Files: `SendPanel.razor`, `SendPanelTests.cs`, `Explorer.razor`, `Topic.razor` (toast title "Messages sent"),
+    `wwwroot/app.css`
+  - Depends: Task 10. Size: M.
+  - Commit: `feat(send): send the same message several times`
+
+### Checkpoint C: Feature complete
+
+- [ ] Spec success criteria 1–8 met
+- [ ] `dotnet test ServiceBusEmulatorExplorer.slnx`, format check, `scripts/inspect-code.sh`
+- [ ] Maintainer review
+
+### Phase 4: Ship
+
+- [ ] **Task 12: Feature page, README and screenshots, archive the board**
+  - Acceptance:
+    - `docs/features/send.md` describes the panel, resizing, content types, file load, broker and typed properties,
+      repeat send, the toast and the MCP types (with the 2.0.0 change).
+    - `README.md` shows `docs/images/send-panel.png` and `send-panel-dark.png` (1440x900, sample entities, invented
+      data), the old `send-dialog*.png` are removed, and the size bullet says "send panel". `site/index.html` changes
+      only if it mentions the dialog.
+    - The board moves to `tasks/archive/send-panel/`.
+  - Verify: `grep -rn "send-dialog\|send dialog" README.md docs/features site` returns nothing. Screenshots are checked
+    by eye.
+  - Files: `docs/features/send.md`, `README.md`, `docs/images/*`, `tasks/*-send-panel.md`
+  - Depends: Checkpoint C. Size: S.
+  - Commit: `docs: describe the send panel`
+
+### Checkpoint D: Complete
+
+- [ ] Spec success criterion 9 met
+- [ ] `dotnet build ServiceBusEmulatorExplorer.slnx --configuration Release` from a fresh clone, all tests, format
+      check, inspection
+- [ ] Maintainer pushes and opens the pull request
