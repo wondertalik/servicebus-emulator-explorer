@@ -280,10 +280,6 @@ h1:focus {
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
 }
 
-.dialog-wide {
-    width: min(52rem, 100%);
-}
-
 .dialog h2 {
     margin-block: 0 0.75rem;
     font-size: 1.25rem;
@@ -533,6 +529,29 @@ body[data-theme="dark"] .receive-mode-choice input {
     min-height: 0;
     overflow: auto;
     padding-block: 0.75rem;
+}
+
+/* Send is wider than Receive: it holds a message body, and the page behind it stays in view. */
+.side-panel.send-panel {
+    width: min(44rem, 100%);
+}
+
+.send-section {
+    margin-block: 0.75rem;
+    border-block-start: 1px solid var(--colorNeutralStroke2, #e0e0e0);
+}
+
+.send-section summary {
+    padding-block: 0.5rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.send-check {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-block: 0.5rem;
 }
 
 .side-panel-body .receive-fields {

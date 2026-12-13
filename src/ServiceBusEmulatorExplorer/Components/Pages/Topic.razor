@@ -28,7 +28,7 @@ else
         <AutoRefresh OnRefresh="RefreshAsync"/>
         @if (!Guard.ReadOnly)
         {
-            <FluentButton OnClick="@(() => _showSend = true)">Send to topic</FluentButton>
+            <FluentButton @ref="_sendButton" Id="send-button" OnClick="@(() => _showSend = true)">Send to topic</FluentButton>
         }
         @if (_loading)
         {
@@ -117,7 +117,7 @@ else
 
 @if (_showSend)
 {
-    <SendDialog Target="SendTarget.Topic(TopicName)" OnClose="@(() => _showSend = false)" OnSent="SentAsync"/>
+    <SendPanel Target="SendTarget.Topic(TopicName)" OnClose="CloseSend" OnSent="SentAsync"/>
 }
 
 @code {
@@ -133,6 +133,8 @@ else
     private EntityProperties? _properties;
     private EmulatorError? _propertiesError;
     private bool _showSend;
+    private FluentButton? _sendButton;
+    private bool _focusSend;
 
     [Parameter] public required string TopicName { get; set; }
 
@@ -152,6 +154,24 @@ else
             _rendered = true;
             await StartTopicAsync();
         }
+
+        if (_focusSend)
+        {
+            _focusSend = false;
+            if (_sendButton is not null)
+            {
+                await _sendButton.FocusAsync();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Closes the send panel; focus goes back to the button that opened it once the page has rendered.
+    /// </summary>
+    private void CloseSend()
+    {
+        _showSend = false;
+        _focusSend = true;
     }
 
     /// <summary>
@@ -164,7 +184,7 @@ else
 
     private async Task SentAsync(SendConfirmation confirmation)
     {
-        _showSend = false;
+        CloseSend();
         await Notifications.ShowSuccessToastAsync(confirmation.Title, confirmation.Text);
         await RefreshAsync();
     }

@@ -31,7 +31,7 @@
                           ValueChanged="ChangeMode" OptionText="ModeName" OptionValue="ModeName"
                           AriaLabel="Mode" Disabled="@(!CanReceive || _busy)"/>
         </span>
-        <FluentButton OnClick="@(() => _showSend = true)" Disabled="_busy">@SendLabel</FluentButton>
+        <FluentButton @ref="_sendButton" Id="send-button" OnClick="@(() => _showSend = true)" Disabled="_busy">@SendLabel</FluentButton>
     </div>
 }
 
@@ -126,8 +126,8 @@
 
 @if (_showSend)
 {
-    <SendDialog Target="SendTargetForEntity" RequiresSession="@(TopicName is null && _requiresSession == true)"
-                OnClose="@(() => _showSend = false)" OnSent="SentAsync"/>
+    <SendPanel Target="SendTargetForEntity" RequiresSession="@(TopicName is null && _requiresSession == true)"
+               OnClose="CloseSend" OnSent="SentAsync"/>
 }
 
 @if (_confirmPurge is { } purgeTarget)
@@ -251,6 +251,8 @@
     private EntityProperties? _properties;
     private EmulatorError? _propertiesError;
     private bool _showSend;
+    private FluentButton? _sendButton;
+    private bool _focusSend;
     private SubQueueKind? _confirmPurge;
     private bool _confirmResend;
     private bool _confirmDeadLetter;
@@ -596,9 +598,30 @@
         _confirmDeadLetter = false;
     }
 
-    private async Task SentAsync(SendConfirmation confirmation)
+    /// <summary>
+    /// Closes the send panel; focus goes back to the button that opened it once the page has rendered.
+    /// </summary>
+    private void CloseSend()
     {
         _showSend = false;
+        _focusSend = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusSend)
+        {
+            _focusSend = false;
+            if (_sendButton is not null)
+            {
+                await _sendButton.FocusAsync();
+            }
+        }
+    }
+
+    private async Task SentAsync(SendConfirmation confirmation)
+    {
+        CloseSend();
         ClearActionResult();
         await Notifications.ShowSuccessToastAsync(confirmation.Title, confirmation.Text);
         await ReloadAsync();

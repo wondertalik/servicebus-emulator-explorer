@@ -186,7 +186,7 @@ public sealed class TopicPageTests : ExplorerComponentTest
     }
 
     [Fact]
-    public async Task A_send_to_the_topic_closes_the_dialog_and_shows_a_toast_naming_the_topic()
+    public async Task A_send_to_the_topic_closes_the_panel_and_shows_a_toast_naming_the_topic()
     {
         Entities.GetSubscriptionsAsync("events", Arg.Any<CancellationToken>())
             .Returns([new SubscriptionSummary("events", "all", "Active", 0, false, [])]);
@@ -196,7 +196,7 @@ public sealed class TopicPageTests : ExplorerComponentTest
             Render<Topic>(parameters => parameters.Add(topic => topic.TopicName, "events"));
         page.WaitForAssertion(() => page.Find("a[href='topics/events/subscriptions/all']"));
         await page.InvokeAsync(() => Button(page, "Send to topic").Instance.OnClick.InvokeAsync());
-        IRenderedComponent<SendDialog> dialog = page.FindComponent<SendDialog>();
+        IRenderedComponent<SendPanel> dialog = page.FindComponent<SendPanel>();
         await page.InvokeAsync(() =>
             dialog.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("{\"orderId\":7}"));
 
@@ -204,7 +204,7 @@ public sealed class TopicPageTests : ExplorerComponentTest
 
         page.WaitForAssertion(() =>
         {
-            page.FindComponents<SendDialog>().ShouldBeEmpty();
+            page.FindComponents<SendPanel>().ShouldBeEmpty();
             page.FindAll(".action-result").ShouldBeEmpty();
         });
         toasts.WaitForAssertion(() =>

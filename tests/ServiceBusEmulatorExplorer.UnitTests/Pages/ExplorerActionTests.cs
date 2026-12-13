@@ -395,11 +395,34 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
     }
 
     [Fact]
-    public async Task Send_dialog_refuses_invalid_json_without_calling_the_service()
+    public async Task Closing_the_send_panel_moves_focus_back_to_the_send_button()
     {
         IRenderedComponent<Explorer> page = RenderOrders();
         await ClickAsync(page, "Send message");
-        IRenderedComponent<SendDialog> dialog = page.FindComponent<SendDialog>();
+        page.FindComponent<SendPanel>();
+        int focusCalls = FocusCalls();
+
+        await ClickAsync(page, "Cancel", inDialog: true);
+
+        page.WaitForAssertion(() =>
+        {
+            page.FindComponents<SendPanel>().ShouldBeEmpty();
+            FocusCalls().ShouldBe(focusCalls + 1);
+        });
+    }
+
+    private int FocusCalls()
+    {
+        return JSInterop.Invocations.Count(invocation =>
+            invocation.Identifier.Contains("focus", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Send_panel_refuses_invalid_json_without_calling_the_service()
+    {
+        IRenderedComponent<Explorer> page = RenderOrders();
+        await ClickAsync(page, "Send message");
+        IRenderedComponent<SendPanel> dialog = page.FindComponent<SendPanel>();
 
         await page.InvokeAsync(() =>
             dialog.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("{\"orderId\":"));
@@ -411,12 +434,12 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
     }
 
     [Fact]
-    public async Task Send_dialog_sends_the_body_and_fields_and_reports_it()
+    public async Task Send_panel_sends_the_body_and_fields_and_reports_it()
     {
         IRenderedComponent<FluentToastProvider> toasts = RenderToasts();
         IRenderedComponent<Explorer> page = RenderOrders();
         await ClickAsync(page, "Send message");
-        IRenderedComponent<SendDialog> dialog = page.FindComponent<SendDialog>();
+        IRenderedComponent<SendPanel> dialog = page.FindComponent<SendPanel>();
         IReadOnlyList<IRenderedComponent<FluentTextInput>> inputs = dialog.FindComponents<FluentTextInput>();
 
         await page.InvokeAsync(() =>
@@ -424,8 +447,10 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
         await page.InvokeAsync(() =>
             inputs.Single(input => input.Instance.Label == "Subject").Instance.ValueChanged
                 .InvokeAsync("order-created"));
+        dialog.Find("input.set-time-to-live").Change(true);
         await page.InvokeAsync(() =>
-            inputs.Single(input => input.Instance.Label?.StartsWith("Time to live") == true).Instance.ValueChanged
+            dialog.FindComponents<FluentTextInput>()
+                .Single(input => input.Instance.Label?.StartsWith("Time to live") == true).Instance.ValueChanged
                 .InvokeAsync("00:10:00"));
         await ClickAsync(page, "Send", inDialog: true);
 
@@ -436,7 +461,7 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
             Arg.Any<CancellationToken>());
         page.WaitForAssertion(() =>
         {
-            page.FindComponents<SendDialog>().ShouldBeEmpty();
+            page.FindComponents<SendPanel>().ShouldBeEmpty();
             page.FindAll(".action-result").ShouldBeEmpty();
         });
         toasts.WaitForAssertion(() =>
@@ -675,7 +700,7 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
         List<IRenderedComponent<FluentButton>> dialogButtons =
         [
             .. page.FindComponents<ConfirmDialog>().SelectMany(dialog => Buttons(dialog, text)),
-            .. page.FindComponents<SendDialog>().SelectMany(dialog => Buttons(dialog, text))
+            .. page.FindComponents<SendPanel>().SelectMany(dialog => Buttons(dialog, text))
         ];
         IRenderedComponent<FluentButton> button = inDialog
             ? dialogButtons.First()

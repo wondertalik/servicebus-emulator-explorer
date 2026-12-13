@@ -33,7 +33,14 @@ are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counte
   - Depends: none. Size: S.
   - Commit: `feat(send): confirm a send with a toast`
 
-- [ ] **Task 2: SendPanel replaces the modal dialog**
+- [x] **Task 2: SendPanel replaces the modal dialog**
+  - Outcome: `SendDialog` became `SendPanel` (`git mv`, so history follows), a `.side-panel.send-panel` of 44rem. The
+    sections are native `<details>` (no JS). The body label is now "Message body", as in the portal. Both pages return
+    focus to their Send button (`Id="send-button"`) after close or send. Checked in a browser: queue, session queue
+    (Broker properties open, Session ID required), subscription (sends to its topic), topic page with its note, dark
+    theme; 704px wide, focus on Content type, Escape closes and focus returns. 692 unit tests pass, inspection clean.
+  - Learned: `FluentButton.FocusAsync` throws without an `Id`. Fluent's focus helper is not Blazor's
+    `domWrapper.focus`, so `VerifyFocusAsyncInvoke` does not see it; the tests count invocations named "focus".
   - Description: the same fields and send logic, now in a non-modal panel on the right with the portal's order and
     sections.
   - Acceptance:

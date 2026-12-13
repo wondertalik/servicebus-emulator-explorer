@@ -2,39 +2,62 @@
 @inject IMessageService Messages
 @inject UiSettings Settings
 @inject IOptions<EmulatorOptions> EmulatorSettings
-@inject ILogger<SendDialog> Logger
+@inject ILogger<SendPanel> Logger
 
-<div class="dialog-backdrop">
-    <div class="dialog dialog-wide" role="dialog" aria-modal="true" aria-labelledby="send-dialog-title">
-        <h2 id="send-dialog-title">Send a message to @Target</h2>
+<aside class="side-panel send-panel" role="dialog" aria-labelledby="@_titleId" @onkeydown="CloseOnEscapeAsync">
+    <div class="side-panel-header">
+        <h2 id="@_titleId">Send messages to @Target</h2>
+        <button type="button" class="side-panel-close" aria-label="Close" title="Close" @onclick="OnClose">
+            <span aria-hidden="true">&#x2715;</span>
+        </button>
+    </div>
+    <div class="side-panel-body send-form">
         @if (Target.IsTopic)
         {
             <p class="dialog-note">Every subscription of the topic whose rules match receives a copy.</p>
         }
 
-        <div class="send-form">
-            <FluentTextArea @bind-Value="_body" Label="Body" Height="12rem" Width="100%" Resize="TextAreaResize.Vertical"
-                            Placeholder="Message body, for example {&quot;orderId&quot;: 1}"
-                            Spellcheck="false" Class="send-body" Required="@BodyRequired"/>
-            <p class="body-meta">@BodySize</p>
+        <FluentTextInput @ref="_contentTypeInput" @bind-Value="_contentType" Label="Content type" Width="100%"/>
+        <FluentTextArea @bind-Value="_body" Label="Message body" Height="16rem" Width="100%" Resize="TextAreaResize.Vertical"
+                        Placeholder="Message body, for example {&quot;orderId&quot;: 1}"
+                        Spellcheck="false" Class="send-body" Required="@BodyRequired"/>
+        <p class="body-meta">@BodySize</p>
+
+        <details class="send-section broker-properties" open="@RequiresSession">
+            <summary>Broker properties</summary>
             <div class="send-fields">
-                <FluentTextInput @bind-Value="_contentType" Label="Content type"/>
-                <FluentTextInput @bind-Value="_subject" Label="Subject"/>
-                <FluentTextInput @bind-Value="_messageId" Label="Message ID (optional)"/>
                 <FluentTextInput @bind-Value="_correlationId" Label="Correlation ID"/>
+                <FluentTextInput @bind-Value="_messageId" Label="Message ID (optional)"/>
+                <FluentTextInput @bind-Value="_subject" Label="Subject"/>
                 @if (RequiresSession)
                 {
                     <FluentTextInput @bind-Value="_sessionId" Label="Session ID" Required="true"/>
                 }
+            </div>
+            <label class="send-check">
+                <input type="checkbox" class="set-time-to-live" @bind="_setTimeToLive"/>
+                Set time to live
+            </label>
+            @if (_setTimeToLive)
+            {
                 <FluentTextInput @bind-Value="_timeToLive" Label="Time to live (hh:mm:ss, at most 01:00:00)"
-                                 Placeholder="Entity default"/>
+                                 Placeholder="00:30:00"/>
+            }
+            <label class="send-check">
+                <input type="checkbox" class="set-scheduled" @bind="_setScheduled"/>
+                Set scheduled enqueue time
+            </label>
+            @if (_setScheduled)
+            {
                 <label class="native-field">
-                    <span>Scheduled enqueue time (UTC, optional)</span>
+                    <span>Scheduled enqueue time (UTC)</span>
                     <input type="datetime-local" step="1" @bind="_scheduled" @bind:event="oninput"/>
                 </label>
-            </div>
+            }
+        </details>
 
-            <h3>Application properties</h3>
+        <details class="send-section custom-properties" open>
+            <summary>Custom properties</summary>
             @foreach (PropertyRow row in _properties)
             {
                 <div class="property-row">
@@ -47,7 +70,7 @@
                 </div>
             }
             <FluentButton OnClick="@(() => _properties.Add(new PropertyRow()))">Add property</FluentButton>
-        </div>
+        </details>
 
         @if (_refusal is not null)
         {
@@ -58,20 +81,23 @@
         {
             <ErrorBar Title="The emulator refused the message" Error="_error"/>
         }
-
-        <div class="dialog-actions">
-            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="SendAsync" Disabled="_sending">Send</FluentButton>
-            <FluentButton OnClick="OnClose" Disabled="_sending">Cancel</FluentButton>
-            @if (_sending)
-            {
-                <FluentSpinner AriaLabel="Sending"/>
-            }
-        </div>
     </div>
-</div>
+    <div class="side-panel-actions">
+        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="SendAsync" Disabled="_sending">Send</FluentButton>
+        <FluentButton OnClick="OnClose" Disabled="_sending">Cancel</FluentButton>
+        @if (_sending)
+        {
+            <FluentSpinner AriaLabel="Sending"/>
+        }
+    </div>
+</aside>
 
 @code {
+    private readonly string _titleId = $"panel-{Guid.NewGuid():N}";
     private readonly List<PropertyRow> _properties = [];
+    private FluentTextInput? _contentTypeInput;
+    private bool _setTimeToLive;
+    private bool _setScheduled;
     private string? _body;
     private string? _contentType = OutgoingMessage.DefaultContentType;
     private string? _subject;
@@ -113,6 +139,20 @@
             return string.Create(CultureInfo.InvariantCulture,
                 $"{bytes:N0} of {WriteGuard.MaxMessageBytes:N0} bytes (256 KB, the emulator's limit)");
         }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _contentTypeInput is not null)
+        {
+            // Keyboard users land in the panel, and Escape then reaches it.
+            await _contentTypeInput.FocusAsync();
+        }
+    }
+
+    private Task CloseOnEscapeAsync(KeyboardEventArgs args)
+    {
+        return args.Key == "Escape" ? OnClose.InvokeAsync() : Task.CompletedTask;
     }
 
     private async Task SendAsync()
@@ -171,7 +211,7 @@
     private OutgoingMessage Build()
     {
         TimeSpan? timeToLive = null;
-        if (!string.IsNullOrWhiteSpace(_timeToLive))
+        if (_setTimeToLive && !string.IsNullOrWhiteSpace(_timeToLive))
         {
             timeToLive = TimeSpan.TryParse(_timeToLive, CultureInfo.InvariantCulture, out TimeSpan parsed)
                 ? parsed
@@ -194,7 +234,7 @@
             CorrelationId = _correlationId,
             SessionId = _sessionId,
             TimeToLive = timeToLive,
-            ScheduledEnqueueTime = _scheduled is { } utc ? new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)) : null,
+            ScheduledEnqueueTime = _setScheduled && _scheduled is { } utc ? new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)) : null,
             ApplicationProperties = named.ToDictionary(row => row.Key!.Trim(), row => row.Value ?? "")
         };
     }
