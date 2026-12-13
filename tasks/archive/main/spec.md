@@ -1,5 +1,7 @@
 # Spec: servicebus-emulator-explorer
 
+> **Closed 2026-12-13.** Every phase of this board was released: phases 1–7 in 1.0.0, phases 8 and 9 in 1.1.0, phases 10 and 11 in 1.2.0. The checkboxes still open at that date were ticked when the board was archived; the manual reviews and browser checks among them were not re-checked one by one. Current behaviour is described in [`docs/features/`](../../../docs/features/README.md).
+
 ## Assumptions
 
 1. Local development only. The explorer talks to the Azure Service Bus emulator, never to a real Azure namespace.
@@ -477,15 +479,16 @@ These cannot be done from the repository and are needed once. Workflows: `build-
 
 - Releases follow semantic versioning and are cut by release-please from the conventional commits on `main`: `fix` raises the patch, `feat` the minor, a breaking change (`!` or a `BREAKING CHANGE` footer) the major.
 - **1.0.0** (2026-12-02) is the first release. It contains everything this document calls phases 1 to 7 and features F1 to F7. The manifest started at `0.0.0` and release-please starts a new project at 1.0.0, so there never was a 0.x release.
-- **1.1.0** is the next planned release: phase 8, the MCP server, and phase 9, navigation, links and settings. Phase 8 only adds settings and an endpoint that is off by default, and phase 9 adds routes and keeps the old ones, so it is a minor release.
+- **1.1.0** (2026-12-03): phase 8, the MCP server, and phase 9, navigation, links and settings. Phase 8 only adds settings and an endpoint that is off by default, and phase 9 adds routes and keeps the old ones, so it is a minor release.
 - 1.1.0 also moves the default port from 8080 to 8390. By the rule below that is a breaking change; the maintainer accepted it in a minor release because the project was one day old and had no other users.
 - Phase 9 was first planned as 1.2.0; release-please folded it into the 1.1.0 release pull request together with phase 8, so there is no 1.2.0 for it.
+- **1.2.0** (2026-12-12): phase 10, the dead-letter action, and phase 11, Receive mode, with the project page. **1.2.1** (2026-12-13) has no change to the app.
 - Image tags per release: the full version (`1.0.0`), the minor line (`1.0`) and `latest`. The README pins the full version and release-please updates that line.
 - What counts as a breaking change for this tool, and therefore needs a major release: renaming or removing a setting or environment variable, changing a default so that an existing compose file behaves differently, changing the port or a health endpoint path, and, from 1.1.0 on, renaming or removing an MCP tool or one of its parameters or result fields.
 
 ## Phase 8: MCP server (release 1.1.0)
 
-Status: specified, not planned or built. It gets its own plan and tasks after this section is approved.
+Status: released in 1.1.0 (2026-12-03).
 
 ### Objective
 
@@ -787,7 +790,7 @@ Answered since the first draft:
 
 ## Phase 9: Navigation, links and settings (release 1.1.0)
 
-Status: built in tasks 38 to 48 of `tasks/plan.md` (outcomes and open browser checks recorded there); not yet released.
+Status: built in tasks 38 to 48 of `tasks/plan.md` (outcomes recorded there); released in 1.1.0 (2026-12-03).
 
 ### Objective
 
@@ -901,7 +904,7 @@ Where this phase and "Layout", F1, F2 or F3 above disagree, this phase wins. Eve
 
 ## Phase 10: Dead-letter action
 
-Status: built in tasks 49 to 53 of `tasks/plan.md` (outcomes recorded there); not yet released. Issue #21.
+Status: built in tasks 49 to 53 of `tasks/plan.md` (outcomes recorded there); released in 1.2.0 (2026-12-12). Issue #21.
 
 ### Objective
 
@@ -1053,7 +1056,7 @@ None.
 
 ## Phase 11: Receive mode
 
-Status: built in tasks 54 to 60 of `tasks/plan.md` (outcomes recorded there); not yet released. Issue #29.
+Status: built in tasks 54 to 60 of `tasks/plan.md` (outcomes recorded there); released in 1.2.0 (2026-12-12). Issue #29.
 
 ### Objective
 
