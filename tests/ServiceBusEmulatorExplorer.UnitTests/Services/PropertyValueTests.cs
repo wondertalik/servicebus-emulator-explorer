@@ -31,6 +31,8 @@ public sealed class PropertyValueTests
     [InlineData("-0.5", -0.5)]
     [InlineData("2.5", 2.5)]
     [InlineData("1e20", 1e20)]
+    [InlineData("1.0", 1.0)]
+    [InlineData("1e2", 100.0)]
     [InlineData("9223372036854775808", 9223372036854775808d)]
     public void Other_number_is_sent_as_a_double(string text, double expected)
     {
@@ -107,6 +109,8 @@ public sealed class PropertyValueTests
     [InlineData("-0.5", -0.5)]
     [InlineData("1e20", 1e20)]
     [InlineData("4.0", 4.0)]
+    [InlineData("1.0", 1.0)]
+    [InlineData("1e2", 100.0)]
     [InlineData("true", true)]
     [InlineData("false", false)]
     public void Json_value_keeps_its_type(string json, object expected)

@@ -72,6 +72,23 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
         result.ShouldBe(new SendResult("queue orders", "m-1", 42, captured.ScheduledEnqueueTime));
     }
 
+    [Theory]
+    [InlineData("1.0", 1.0)]
+    [InlineData("1e2", 100.0)]
+    public async Task SendMessage_sends_a_number_with_a_fraction_or_an_exponent_as_a_double(string json,
+        double expected)
+    {
+        OutgoingMessage? captured = null;
+        _messages.SendAsync(SendTarget.Queue("orders"), Arg.Do<OutgoingMessage>(message => captured = message),
+            Arg.Any<CancellationToken>()).Returns(new SentMessage("m-1", null));
+
+        await Tools().SendMessageAsync(queue: "orders", body: "{}",
+            applicationProperties: Properties($$"""{"ratio":{{json}}}"""), cancellationToken: CancellationToken);
+
+        captured.ShouldNotBeNull();
+        captured.ApplicationProperties["ratio"].ShouldBeOfType<double>().ShouldBe(expected);
+    }
+
     [Fact]
     public async Task SendMessage_to_a_topic_keeps_a_given_content_type()
     {
