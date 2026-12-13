@@ -121,7 +121,11 @@ are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counte
   - Depends: Task 4. Size: S.
   - Commit: `feat(send): load the message body from a file`
 
-- [ ] **Task 6: Reply To, To and Reply To Session ID in the model, service and MCP**
+- [x] **Task 6: Reply To, To and Reply To Session ID in the model, service and MCP**
+  - Outcome: the three fields go through `OutgoingMessage`, `WriteGuard.EncodedSize`, `MessageService` and
+    `send_message`. The two existing round-trip integration tests now also send them and read them back through the
+    fixture's own `ServiceBusClient` (the detail model and `peek_messages` carry `replyTo` and `to` but not
+    `replyToSessionId`, and this task adds no result field). 22 send integration tests pass against the emulator.
   - Description: an end-to-end slice through MCP, tested against the emulator. The panel fields follow in Task 7.
   - Acceptance:
     - `OutgoingMessage` has `ReplyTo`, `To` and `ReplyToSessionId`. `MessageService` sends them, empty as not set.

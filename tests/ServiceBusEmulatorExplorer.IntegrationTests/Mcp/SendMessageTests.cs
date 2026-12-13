@@ -1,3 +1,4 @@
+using Azure.Messaging.ServiceBus;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Logging;
@@ -29,6 +30,9 @@ public sealed class SendMessageTests(EmulatorFixture fixture, ITestContextAccess
                 ["subject"] = "order-created",
                 ["messageId"] = "mcp-send-full-1",
                 ["correlationId"] = "mcp-send-full-correlation",
+                ["replyTo"] = "mcp-send-replies",
+                ["to"] = "mcp-send-billing",
+                ["replyToSessionId"] = "mcp-send-reply-session",
                 ["applicationProperties"] = new Dictionary<string, object>
                     { ["customer"] = "c-7", ["attempt"] = 2, ["urgent"] = true },
                 ["timeToLiveSeconds"] = 600
@@ -45,6 +49,10 @@ public sealed class SendMessageTests(EmulatorFixture fixture, ITestContextAccess
         message.ApplicationProperties.ShouldContainKeyAndValue("attempt", "2");
         message.ApplicationProperties.ShouldContainKeyAndValue("urgent", "true");
         message.BodyJson!.Value.GetProperty("order").GetString().ShouldBe("mcp-send-full");
+        await using ServiceBusReceiver receiver = fixture.Client.CreateReceiver("mcp-send");
+        ServiceBusReceivedMessage raw = (await receiver.PeekMessageAsync(message.SequenceNumber, CancellationToken))!;
+        (raw.ReplyTo, raw.To, raw.ReplyToSessionId)
+            .ShouldBe(("mcp-send-replies", "mcp-send-billing", "mcp-send-reply-session"));
     }
 
     [Fact]

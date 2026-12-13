@@ -1,3 +1,4 @@
+using Azure.Messaging.ServiceBus;
 using Microsoft.Extensions.DependencyInjection;
 using ServiceBusEmulatorExplorer.IntegrationTests.Fixtures;
 using ServiceBusEmulatorExplorer.Models;
@@ -21,6 +22,9 @@ public sealed class SendTests(EmulatorFixture fixture, ITestContextAccessor test
             Subject = "order-created",
             MessageId = "send-full-1",
             CorrelationId = "send-full-correlation",
+            ReplyTo = "send-full-replies",
+            To = "send-full-billing",
+            ReplyToSessionId = "send-full-reply-session",
             ApplicationProperties = new Dictionary<string, string> { ["priority"] = "high", ["region"] = "west" },
             TimeToLive = TimeSpan.FromMinutes(30)
         };
@@ -33,6 +37,11 @@ public sealed class SendTests(EmulatorFixture fixture, ITestContextAccessor test
         detail.Subject.ShouldBe("order-created");
         detail.MessageId.ShouldBe("send-full-1");
         detail.CorrelationId.ShouldBe("send-full-correlation");
+        detail.ReplyTo.ShouldBe("send-full-replies");
+        detail.To.ShouldBe("send-full-billing");
+        await using ServiceBusReceiver receiver = fixture.Client.CreateReceiver("send-full");
+        ServiceBusReceivedMessage raw = (await receiver.PeekMessageAsync(detail.SequenceNumber, cancellationToken))!;
+        raw.ReplyToSessionId.ShouldBe("send-full-reply-session");
         detail.ApplicationProperties.ShouldBe(message.ApplicationProperties);
         detail.TimeToLive.ShouldBe(TimeSpan.FromMinutes(30));
         detail.State.ShouldBe("Active");

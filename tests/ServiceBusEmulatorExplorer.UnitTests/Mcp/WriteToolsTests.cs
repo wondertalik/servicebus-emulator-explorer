@@ -52,6 +52,7 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
 
         SendResult result = await Tools().SendMessageAsync(
             queue: "orders", body: "{}", subject: "s", messageId: "m-1", correlationId: "c", sessionId: "cart-1",
+            replyTo: "replies", to: "billing", replyToSessionId: "reply-cart-1",
             applicationProperties: Properties("""{"text":"a","number":2.5,"flag":false}"""),
             timeToLiveSeconds: 90, scheduledEnqueueTimeUtc: "2026-12-02T10:30:00+01:00",
             cancellationToken: CancellationToken);
@@ -61,6 +62,7 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
         captured.ContentType.ShouldBe("application/json");
         (captured.Subject, captured.MessageId, captured.CorrelationId, captured.SessionId)
             .ShouldBe(("s", "m-1", "c", "cart-1"));
+        (captured.ReplyTo, captured.To, captured.ReplyToSessionId).ShouldBe(("replies", "billing", "reply-cart-1"));
         captured.ApplicationProperties.ShouldBe(new Dictionary<string, string>
         {
             ["text"] = "a", ["number"] = "2.5", ["flag"] = "false"

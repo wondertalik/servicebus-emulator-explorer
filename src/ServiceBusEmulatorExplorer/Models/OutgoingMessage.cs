@@ -18,6 +18,21 @@ public sealed record OutgoingMessage
     public string? CorrelationId { get; init; }
 
     /// <summary>
+    /// Where a receiver is asked to send its reply.
+    /// </summary>
+    public string? ReplyTo { get; init; }
+
+    /// <summary>
+    /// The session the reply belongs in, for a reply sent to a session-enabled entity.
+    /// </summary>
+    public string? ReplyToSessionId { get; init; }
+
+    /// <summary>
+    /// The address the message is meant for; Service Bus carries it and does not act on it.
+    /// </summary>
+    public string? To { get; init; }
+
+    /// <summary>
     /// Required by a session-enabled queue.
     /// </summary>
     public string? SessionId { get; init; }

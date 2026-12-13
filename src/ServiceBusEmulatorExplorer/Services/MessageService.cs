@@ -158,6 +158,9 @@ public sealed partial class MessageService(
             Subject = NullIfEmpty(message.Subject),
             CorrelationId = NullIfEmpty(message.CorrelationId),
             SessionId = NullIfEmpty(message.SessionId),
+            ReplyTo = NullIfEmpty(message.ReplyTo),
+            ReplyToSessionId = NullIfEmpty(message.ReplyToSessionId),
+            To = NullIfEmpty(message.To),
             // Set here when not given, so the caller learns the ID the message was sent with.
             MessageId = NullIfEmpty(message.MessageId) ?? Guid.NewGuid().ToString()
         };

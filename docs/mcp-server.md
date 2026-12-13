@@ -207,6 +207,7 @@ Sends one message. A message to a topic reaches every subscription whose rules m
 | `body` | string | | Required |
 | `contentType` | string | `application/json` | A JSON content type requires a valid JSON body |
 | `subject`, `correlationId`, `sessionId` | string | | `sessionId` is required by a session-enabled queue |
+| `replyTo`, `to`, `replyToSessionId` | string | | Carried with the message for the receiver; Service Bus does not act on them |
 | `messageId` | string | a new GUID | |
 | `applicationProperties` | object | | Names with string values; numbers and booleans are sent as their text |
 | `timeToLiveSeconds` | integer | the entity's | At most 3600 |
