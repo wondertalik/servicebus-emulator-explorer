@@ -1,5 +1,7 @@
 using Bunit;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
 using ServiceBusEmulatorExplorer.Components.Shared;
@@ -422,6 +424,155 @@ public sealed class SendPanelTests : ExplorerComponentTest
         panel.FindAll("label[required]").ShouldBeEmpty();
         await Messages.Received(1).SendAsync(SendTarget.Queue("orders"),
             Arg.Is<OutgoingMessage>(message => message.ContentType == null), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void Upload_row_offers_a_browse_button_and_no_file_yet()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+
+        panel.Find(".file-upload").TextContent.ShouldContain("Upload file");
+        panel.Find(".file-upload").TextContent.ShouldContain("Browse");
+        panel.Find(".file-upload input[type=file]");
+        panel.FindAll(".file-name").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_json_file_fills_the_body_shows_its_name_and_sets_the_content_type()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+        await ChooseContentTypeAsync(panel, "text/plain");
+
+        panel.FindComponent<InputFile>().UploadFiles(
+            InputFileContent.CreateFromText("{\"orderId\":7}", "order.json", contentType: "application/json"));
+
+        panel.WaitForAssertion(() =>
+        {
+            panel.FindComponent<FluentTextArea>().Instance.Value.ShouldBe("{\"orderId\":7}");
+            panel.Find(".file-name").TextContent.ShouldBe("order.json");
+            ContentTypeSelect(panel).Instance.Value.ShouldBe("application/json");
+        });
+    }
+
+    [Theory]
+    [InlineData("order.xml", "application/xml")]
+    [InlineData("NOTES.TXT", "text/plain")]
+    [InlineData("rows.csv", "application/json")]
+    public void The_file_extension_sets_the_content_type_or_keeps_it(string name, string expected)
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+
+        panel.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("content", name));
+
+        panel.WaitForAssertion(() => ContentTypeSelect(panel).Instance.Value.ShouldBe(expected));
+    }
+
+    [Fact]
+    public void A_byte_order_mark_is_removed_from_the_body()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+
+        panel.FindComponent<InputFile>().UploadFiles(
+            InputFileContent.CreateFromBinary([0xEF, 0xBB, 0xBF, (byte) '{', (byte) '}'], "bom.json"));
+
+        panel.WaitForAssertion(() => panel.FindComponent<FluentTextArea>().Instance.Value.ShouldBe("{}"));
+    }
+
+    [Fact]
+    public async Task A_file_over_256_KB_is_refused_and_the_body_kept()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+        await panel.InvokeAsync(() => panel.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("kept"));
+
+        panel.FindComponent<InputFile>().UploadFiles(
+            InputFileContent.CreateFromText(new string('a', WriteGuard.MaxMessageBytes + 1), "big.txt"));
+
+        panel.WaitForAssertion(() =>
+        {
+            panel.Find(".file-warning").TextContent.ShouldBe("big.txt is larger than the emulator's 256 KB limit.");
+            panel.FindComponent<FluentTextArea>().Instance.Value.ShouldBe("kept");
+            panel.FindAll(".file-name").ShouldBeEmpty();
+            ContentTypeSelect(panel).Instance.Value.ShouldBe("application/json");
+        });
+    }
+
+    [Fact]
+    public void A_file_of_exactly_256_KB_is_loaded()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+
+        panel.FindComponent<InputFile>().UploadFiles(
+            InputFileContent.CreateFromText(new string('a', WriteGuard.MaxMessageBytes), "full.txt"));
+
+        panel.WaitForAssertion(() =>
+            panel.FindComponent<FluentTextArea>().Instance.Value!.Length.ShouldBe(WriteGuard.MaxMessageBytes));
+    }
+
+    [Fact]
+    public async Task A_file_that_is_not_utf8_is_refused_and_the_body_kept()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+        await panel.InvokeAsync(() => panel.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("kept"));
+
+        panel.FindComponent<InputFile>().UploadFiles(
+            InputFileContent.CreateFromBinary([0x89, 0x50, 0x4E, 0x47, 0xFF, 0xFE], "image.png"));
+
+        panel.WaitForAssertion(() =>
+        {
+            panel.Find(".file-warning").TextContent.ShouldBe("image.png is not a UTF-8 text file.");
+            panel.FindComponent<FluentTextArea>().Instance.Value.ShouldBe("kept");
+        });
+    }
+
+    [Fact]
+    public async Task Clearing_the_file_removes_its_name_and_keeps_the_body()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+        panel.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("{}", "order.json"));
+        panel.WaitForAssertion(() => panel.Find(".file-name"));
+
+        await panel.Find("button.file-clear").ClickAsync(new MouseEventArgs());
+
+        panel.FindAll(".file-name").ShouldBeEmpty();
+        panel.FindComponent<FluentTextArea>().Instance.Value.ShouldBe("{}");
+    }
+
+    [Fact]
+    public void Neither_the_file_name_nor_its_content_is_logged()
+    {
+        const string nameMarker = "file-name-marker-7d2a";
+        const string contentMarker = "file-content-marker-7d2a";
+        CaptureLoggerProvider capture = new();
+        Services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Trace).AddProvider(capture));
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+
+        panel.FindComponent<InputFile>()
+            .UploadFiles(InputFileContent.CreateFromText(contentMarker, nameMarker + ".txt"));
+        panel.WaitForAssertion(() => panel.Find(".file-name"));
+        panel.FindComponent<InputFile>()
+            .UploadFiles(InputFileContent.CreateFromBinary([0xFF, 0xFE], nameMarker + ".bin"));
+
+        panel.WaitForAssertion(() => panel.Find(".file-warning"));
+        capture.Entries.ShouldAllBe(entry => !entry.Contains(nameMarker) && !entry.Contains(contentMarker));
     }
 
     private static IRenderedComponent<FluentSelect<string, string>> ContentTypeSelect(

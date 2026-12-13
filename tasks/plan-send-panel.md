@@ -106,7 +106,7 @@ app working: Task 8 changes the property map's type without changing what goes o
 ### Phase 2: Portal fields
 
 - [x] Task 4: Content type dropdown with Other… (S)
-- [ ] Task 5: Load the body from a file (M)
+- [x] Task 5: Load the body from a file (M)
 - [ ] Task 6: Reply To, To and Reply To Session ID in the model, service and MCP (M)
 - [ ] Task 7: Reply To, To and Reply To Session ID in the panel (S)
 

@@ -1,4 +1,5 @@
 @using System.Globalization
+@using System.Text
 @inject IMessageService Messages
 @inject UiSettings Settings
 @inject IOptions<EmulatorOptions> EmulatorSettings
@@ -31,6 +32,25 @@
         {
             <FluentTextInput @bind-Value="_customContentType" Label="Custom content type" Width="100%"
                              Placeholder="for example application/cloudevents+json"/>
+        }
+        <div class="file-upload">
+            <span class="file-upload-label">Upload file</span>
+            @if (_fileName is not null)
+            {
+                <span class="file-name">@_fileName</span>
+                <button type="button" class="file-clear" aria-label="Clear the file name" title="Clear"
+                        @onclick="@(() => _fileName = null)">
+                    <span aria-hidden="true">&#x2715;</span>
+                </button>
+            }
+            <label class="file-browse">
+                <InputFile OnChange="LoadFileAsync" class="visually-hidden" aria-label="Upload file: browse"/>
+                <span>Browse</span>
+            </label>
+        </div>
+        @if (_fileWarning is not null)
+        {
+            <p class="file-warning field-error" role="alert">@_fileWarning</p>
         }
         <FluentTextArea @bind-Value="_body" Label="Message body" Height="16rem" Width="100%" Resize="TextAreaResize.Vertical"
                         Placeholder="Message body, for example {&quot;orderId&quot;: 1}"
@@ -117,6 +137,9 @@
     private FluentSelect<string, string>? _contentTypeInput;
     private string? _contentTypeChoice = OutgoingMessage.DefaultContentType;
     private string? _customContentType;
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    private string? _fileName;
+    private string? _fileWarning;
     private bool _setTimeToLive;
     private bool _setScheduled;
     private const string WidthSetting = "sendPanelWidth";
@@ -228,6 +251,47 @@
     private Task CloseOnEscapeAsync(KeyboardEventArgs args)
     {
         return args.Key == "Escape" ? OnClose.InvokeAsync() : Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Puts a chosen file's text into the body. Neither its name nor its content is logged.
+    /// </summary>
+    private async Task LoadFileAsync(InputFileChangeEventArgs args)
+    {
+        _fileWarning = null;
+        IBrowserFile file = args.File;
+        if (file.Size > WriteGuard.MaxMessageBytes)
+        {
+            _fileWarning = $"{file.Name} is larger than the emulator's 256 KB limit.";
+            return;
+        }
+
+        using MemoryStream copy = new();
+        await using (Stream stream = file.OpenReadStream(WriteGuard.MaxMessageBytes))
+        {
+            await stream.CopyToAsync(copy, CancellationToken.None);
+        }
+
+        string text;
+        try
+        {
+            text = StrictUtf8.GetString(copy.ToArray());
+        }
+        catch (DecoderFallbackException)
+        {
+            _fileWarning = $"{file.Name} is not a UTF-8 text file.";
+            return;
+        }
+
+        _body = text.StartsWith('\uFEFF') ? text[1..] : text;
+        _fileName = file.Name;
+        _contentTypeChoice = Path.GetExtension(file.Name).ToLowerInvariant() switch
+        {
+            ".json" => "application/json",
+            ".xml" => "application/xml",
+            ".txt" => "text/plain",
+            _ => _contentTypeChoice
+        };
     }
 
     private async Task SendAsync()

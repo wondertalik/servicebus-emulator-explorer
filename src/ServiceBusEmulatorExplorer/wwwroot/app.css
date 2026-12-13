@@ -567,6 +567,54 @@ body[data-theme="dark"] .receive-mode-choice input {
     }
 }
 
+.file-upload {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-block: 0.75rem;
+}
+
+.file-upload-label {
+    margin-inline-end: auto;
+    font-size: 0.875rem;
+}
+
+.file-name {
+    overflow: hidden;
+    max-width: 24rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.file-clear {
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+/* The native file input stays in the tab order but is drawn as a plain button. */
+.file-browse {
+    position: relative;
+    padding: 0.3rem 0.9rem;
+    border: 1px solid var(--colorNeutralStroke1, #d1d1d1);
+    border-radius: 4px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.file-browse:hover,
+.file-clear:hover {
+    background: var(--colorNeutralBackground1Hover, #f5f5f5);
+}
+
+.file-browse:focus-within {
+    outline: 2px solid var(--colorStrokeFocus2, #000000);
+    outline-offset: 1px;
+}
+
 .send-section {
     margin-block: 0.75rem;
     border-block-start: 1px solid var(--colorNeutralStroke2, #e0e0e0);

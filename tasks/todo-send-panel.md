@@ -103,7 +103,13 @@ are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counte
   - Depends: Checkpoint A. Size: S.
   - Commit: `feat(send): choose the content type from a list`
 
-- [ ] **Task 5: Load the body from a file**
+- [x] **Task 5: Load the body from a file**
+  - Outcome: Blazor's `InputFile` inside a label drawn as a Browse button (the input stays in the tab order). The file
+    is read through `OpenReadStream` capped at 256 KB and decoded as strict UTF-8; the warnings name the file, the logs
+    do not. Checked in a browser with real files: a JSON file fills the body and sets the type, a 300 KB text file and
+    a PNG are refused with the body kept, clearing keeps the body. 11 new tests.
+  - Noticed, not changed: the body text area is not monospace and the browser still spell-checks it, although
+    `send-body` asks for both (`.send-body` styles the Fluent host, not its inner text area). Older than this feature.
   - Acceptance:
     - **Browse** loads a UTF-8 file of at most 256 KB into the body, without its BOM. Its name is shown with a clear (×)
       button that clears only the name. `.json`, `.xml` and `.txt` set the content type; other extensions keep it.
