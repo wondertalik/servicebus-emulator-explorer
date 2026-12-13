@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.1](https://github.com/wondertalik/servicebus-emulator-explorer/compare/v1.2.0...v1.2.1) (2026-12-13)
+
+
+### Continuous Integration
+
+* bump googleapis/release-please-action ([#34](https://github.com/wondertalik/servicebus-emulator-explorer/issues/34)) ([116fa93](https://github.com/wondertalik/servicebus-emulator-explorer/commit/116fa93db559bd4163a4fa01be0e0442390ecb8d))
+
+
+### Documentation
+
+* run the explorer with Aspire ([#32](https://github.com/wondertalik/servicebus-emulator-explorer/issues/32)) ([40a3a13](https://github.com/wondertalik/servicebus-emulator-explorer/commit/40a3a133febc650210f6694de64fb56e9efc8f3c))
+
 ## [1.2.0](https://github.com/wondertalik/servicebus-emulator-explorer/compare/v1.1.0...v1.2.0) (2026-12-12)
 
 
