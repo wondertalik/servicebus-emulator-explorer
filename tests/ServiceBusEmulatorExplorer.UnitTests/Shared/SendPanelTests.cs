@@ -1298,6 +1298,25 @@ public sealed class SendPanelTests : ExplorerComponentTest
                 .ShouldBe(focusCalls + 2));
     }
 
+    [Fact]
+    public async Task A_stop_before_the_first_send_sends_nothing_and_confirms_nothing()
+    {
+        IRenderedComponent<SendPanel> panel =
+            RenderQueuePanel(sent => throw new ShouldAssertException($"Confirmed: {sent}"));
+        await SetBodyAsync(panel, "{}");
+        // The focus at the start of the send waits here, so Escape lands before the first send.
+        JSRuntimeInvocationHandler focus = JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true);
+        Task sending = ClickSendAsync(panel);
+
+        await panel.Find("aside").KeyDownAsync(new KeyboardEventArgs { Key = "Escape" });
+        focus.SetVoidResult();
+        await sending.WaitAsync(TimeSpan.FromSeconds(5), _testContextAccessor.Current.CancellationToken);
+
+        Messages.ReceivedCalls().ShouldBeEmpty();
+        panel.FindComponents<FluentButton>().Single(button => button.Instance.Appearance == ButtonAppearance.Primary)
+            .Instance.Disabled.ShouldBe(false);
+    }
+
     private OutgoingMessage[] SentMessages()
     {
         return [.. Messages.ReceivedCalls().Select(call => (OutgoingMessage) call.GetArguments()[1]!)];

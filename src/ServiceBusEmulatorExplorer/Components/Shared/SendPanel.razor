@@ -366,7 +366,8 @@
         {
             await focus();
         }
-        catch (Exception exception) when (exception is JSException or JSDisconnectedException)
+        catch (Exception exception) when (exception is JSException or JSDisconnectedException
+                                              or OperationCanceledException)
         {
             Logger.LogDebug("The send panel could not move focus");
         }
@@ -526,10 +527,10 @@
         using CancellationTokenSource stop = new();
         _stop = stop;
         bool failed = false;
-        // The browser drops focus from the Send button once it is disabled; on the panel, Escape still stops.
-        await FocusPanelAsync();
         try
         {
+            // The browser drops focus from the Send button once it is disabled; on the panel, Escape still stops.
+            await FocusPanelAsync();
             while (_sent < total && !stop.IsCancellationRequested)
             {
                 if (_sent > 0 && interval > TimeSpan.Zero)
@@ -571,6 +572,13 @@
 
         if (_disposed)
         {
+            return;
+        }
+
+        if (!failed && _sent == 0)
+        {
+            // Stopped before the first send: nothing went out, so nothing is confirmed and the panel stays.
+            _progress = null;
             return;
         }
 
