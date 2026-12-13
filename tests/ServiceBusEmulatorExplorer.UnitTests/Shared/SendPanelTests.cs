@@ -218,14 +218,19 @@ public sealed class SendPanelTests : ExplorerComponentTest
     }
 
     [Fact]
-    public void Opening_the_panel_moves_focus_into_it()
+    public void Opening_the_panel_moves_focus_to_the_panel_itself_not_to_a_field()
     {
         _module.Setup<string?>("read", _ => true).SetResult(null);
 
-        Render<SendPanel>(parameters => parameters.Add(component => component.Target, SendTarget.Queue("orders")));
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters =>
+            parameters.Add(component => component.Target, SendTarget.Queue("orders")));
 
-        // Shouldly compares without case by default; Fluent's focus helper is not named like Blazor's.
-        string.Join(", ", JSInterop.Invocations.Select(invocation => invocation.Identifier)).ShouldContain("focus");
+        // A field focused from code shows its focus ring at once; the panel is reached by Escape and Tab alike.
+        JSInterop.VerifyFocusAsyncInvoke().Arguments[0].ShouldBeOfType<ElementReference>();
+        JSInterop.Invocations.Count(invocation =>
+                invocation.Identifier.Contains("focus", StringComparison.OrdinalIgnoreCase))
+            .ShouldBe(1);
+        panel.Find("aside").GetAttribute("tabindex").ShouldBe("-1");
     }
 
     [Fact]

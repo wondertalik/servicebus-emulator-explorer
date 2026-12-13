@@ -63,7 +63,10 @@ Out of scope:
 - **Broker properties** and **Custom properties** are sections that can be folded. Broker properties starts folded
   unless the queue requires a session (the Session ID is required then, so it must be visible). Custom properties
   starts open.
-- Opening the panel moves focus to the content type field. Closing it moves focus back to the Send button.
+- Opening the panel moves focus to the panel itself (not reachable by Tab, no outline), so no field shows a focus ring
+  until the user acts; a screen reader announces the panel's title, Escape closes it, and Tab goes on in page order
+  (resize handle, close button, then the content type). Closing it moves focus back to the Send button. (Changed at Checkpoint C: focusing Content type drew its focus
+  ring and Fluent's blue underline as soon as the panel opened.)
 
 ### Width and resizing
 

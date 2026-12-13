@@ -8,7 +8,7 @@
 @inject TimeProvider Time
 @implements IDisposable
 
-<aside class="side-panel send-panel" role="dialog" aria-labelledby="@_titleId" @onkeydown="CloseOnEscapeAsync"
+<aside @ref="_panel" class="side-panel send-panel" role="dialog" tabindex="-1" aria-labelledby="@_titleId" @onkeydown="CloseOnEscapeAsync"
        style="--send-panel-width: @(PanelWidth.ToStored(_width))rem">
     <div class="panel-resizer" @ref="_resizer" role="separator" aria-orientation="vertical" tabindex="0"
          aria-label="Resize the panel" aria-valuemin="@PanelWidth.ToStored(PanelWidth.Min)"
@@ -27,7 +27,7 @@
             <p class="dialog-note">Every subscription of the topic whose rules match receives a copy.</p>
         }
 
-        <FluentSelect TOption="string" TValue="string" @ref="_contentTypeInput" Items="ContentTypeChoices"
+        <FluentSelect TOption="string" TValue="string" Items="ContentTypeChoices"
                       @bind-Value="_contentTypeChoice" Label="Content type" Width="100%"/>
         @if (_contentTypeChoice == OtherContentType)
         {
@@ -187,7 +187,7 @@
     private static readonly string[] ContentTypeChoices =
         ["text/plain", "application/xml", OutgoingMessage.DefaultContentType, OtherContentType];
 
-    private FluentSelect<string, string>? _contentTypeInput;
+    private ElementReference _panel;
     private string? _contentTypeChoice = OutgoingMessage.DefaultContentType;
     private string? _customContentType;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
@@ -270,11 +270,9 @@
             return;
         }
 
-        if (_contentTypeInput is not null)
-        {
-            // Keyboard users land in the panel, and Escape then reaches it.
-            await _contentTypeInput.FocusAsync();
-        }
+        // The panel itself, not its first field: a field focused from code shows its focus ring at once. Escape then
+        // reaches the panel, and Tab goes on in page order.
+        await _panel.FocusAsync();
 
         _window = await Script.ViewportRemAsync();
         _width = PanelWidth.FromStored(await Script.ReadAsync(WidthSetting), _window);

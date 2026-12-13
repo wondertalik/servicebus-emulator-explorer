@@ -251,6 +251,10 @@ are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counte
     Browser: fit grows a 30-item JSON body from 242px to 2500px; Copy puts the exact body on the clipboard; Browse
     offers `.json`/`.txt`; an open dropdown closes on resize and opens again. 12 new tests.
   - Commit: `feat(send): fit and copy the body, filter Browse by type, close dropdowns on resize`
+  - Then: opening the panel focused Content type, which drew its focus ring and blue underline at once. Focus now goes
+    to the panel itself (`tabindex="-1"`, no outline). Browser: nothing outlined on open, Escape closes at once and
+    returns focus to the Send button, Tab goes handle → close → content type. The Receive panel still focuses its
+    count field on open. Commit: `fix(send): focus the panel, not its first field, when it opens`
 
 ### Checkpoint C: Feature complete
 
