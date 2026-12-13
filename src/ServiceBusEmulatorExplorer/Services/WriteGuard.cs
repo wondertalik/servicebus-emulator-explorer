@@ -298,15 +298,16 @@ public sealed class WriteGuard(IOptions<ExplorerOptions> explorer, IEntityServic
         int size = Encoding.UTF8.GetByteCount(message.Body);
         foreach (string? value in new[]
                  {
-                     message.ContentType, message.Subject, message.MessageId, message.CorrelationId, message.SessionId
+                     message.ContentType, message.Subject, message.MessageId, message.CorrelationId, message.SessionId,
+                     message.ReplyTo, message.ReplyToSessionId, message.To
                  })
         {
             size += value is null ? 0 : Encoding.UTF8.GetByteCount(value);
         }
 
-        foreach ((string key, string value) in message.ApplicationProperties)
+        foreach ((string key, object value) in message.ApplicationProperties)
         {
-            size += Encoding.UTF8.GetByteCount(key) + Encoding.UTF8.GetByteCount(value);
+            size += Encoding.UTF8.GetByteCount(key) + Encoding.UTF8.GetByteCount(PropertyValue.Text(value));
         }
 
         return size;

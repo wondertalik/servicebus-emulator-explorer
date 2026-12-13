@@ -48,7 +48,14 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
         [Description("Correlation ID.")] string? correlationId = null,
         [Description("Session ID; required by a session-enabled queue.")]
         string? sessionId = null,
-        [Description("Application properties: names with string values (numbers and booleans are sent as text).")]
+        [Description("Reply to: where a receiver is asked to send its reply.")]
+        string? replyTo = null,
+        [Description("To: the address the message is meant for; carried, not acted on.")]
+        string? to = null,
+        [Description("Reply-to session ID: the session the reply belongs in.")]
+        string? replyToSessionId = null,
+        [Description("Application properties: names with string, number or boolean values, each sent with its " +
+                     "type (a whole number as long, any other number, such as 1.0 or 1e2, as double).")]
         IReadOnlyDictionary<string, JsonElement>? applicationProperties = null,
         [Description("Time to live in seconds, at most 3600. Default: the entity's.")]
         int? timeToLiveSeconds = null,
@@ -66,6 +73,9 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
             MessageId = messageId,
             CorrelationId = correlationId,
             SessionId = sessionId,
+            ReplyTo = replyTo,
+            To = to,
+            ReplyToSessionId = replyToSessionId,
             ApplicationProperties = ToolArguments.Properties(nameof(applicationProperties), applicationProperties),
             TimeToLive = timeToLiveSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null,
             ScheduledEnqueueTime = ToolArguments.UtcTime(nameof(scheduledEnqueueTimeUtc), scheduledEnqueueTimeUtc)

@@ -1,7 +1,7 @@
 namespace ServiceBusEmulatorExplorer.Models;
 
 /// <summary>
-/// A message to send, as the send dialog collects it.
+/// A message to send, as the send panel or <c>send_message</c> collects it.
 /// </summary>
 public sealed record OutgoingMessage
 {
@@ -18,11 +18,29 @@ public sealed record OutgoingMessage
     public string? CorrelationId { get; init; }
 
     /// <summary>
+    /// Where a receiver is asked to send its reply.
+    /// </summary>
+    public string? ReplyTo { get; init; }
+
+    /// <summary>
+    /// The session the reply belongs in, for a reply sent to a session-enabled entity.
+    /// </summary>
+    public string? ReplyToSessionId { get; init; }
+
+    /// <summary>
+    /// The address the message is meant for; Service Bus carries it and does not act on it.
+    /// </summary>
+    public string? To { get; init; }
+
+    /// <summary>
     /// Required by a session-enabled queue.
     /// </summary>
     public string? SessionId { get; init; }
 
-    public IReadOnlyDictionary<string, string> ApplicationProperties { get; init; } = new Dictionary<string, string>();
+    /// <summary>
+    /// Values are a string, long, double, bool or DateTimeOffset, sent with that type.
+    /// </summary>
+    public IReadOnlyDictionary<string, object> ApplicationProperties { get; init; } = new Dictionary<string, object>();
 
     /// <summary>
     /// Sends as a scheduled message when set.

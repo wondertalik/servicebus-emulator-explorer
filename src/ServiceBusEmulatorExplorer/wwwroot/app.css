@@ -280,10 +280,6 @@ h1:focus {
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
 }
 
-.dialog-wide {
-    width: min(52rem, 100%);
-}
-
 .dialog h2 {
     margin-block: 0 0.75rem;
     font-size: 1.25rem;
@@ -371,9 +367,26 @@ body[data-theme="dark"] .native-field input {
 
 .property-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+    /* Type is 10rem: the Fluent dropdown draws its control at least 160px wide. */
+    grid-template-columns: minmax(0, 1fr) 10rem minmax(0, 1fr) 2rem;
     gap: 0.5rem;
+    align-items: center;
     margin-block-end: 0.5rem;
+}
+
+.repeat-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.send-progress {
+    align-self: center;
+}
+
+.property-headings {
+    margin-block-end: 0.25rem;
+    font-weight: 600;
 }
 
 .toolbar-actions {
@@ -415,6 +428,20 @@ body[data-theme="dark"] .native-field input {
 
 .copy-status {
     color: var(--colorNeutralForeground3, #616161);
+}
+
+/* In the send panel the size stays on the left; the switch and Copy move to the right and wrap when narrow. */
+.send-form .body-bar {
+    flex-wrap: wrap;
+    margin-block-start: 0.25rem;
+}
+
+.send-form .body-bar .body-meta {
+    margin-inline-end: auto;
+}
+
+.fit-state {
+    min-width: 1.75rem;
 }
 
 /* The content area has no top padding (for the sticky grid header), so a page heading keeps its own distance
@@ -533,6 +560,115 @@ body[data-theme="dark"] .receive-mode-choice input {
     min-height: 0;
     overflow: auto;
     padding-block: 0.75rem;
+}
+
+/* Send is wider than Receive: it holds a message body, and the page behind it stays in view. Its width comes from
+   the panel (in rem) or from a drag (in px); the limits hold either way, and a narrow window is filled. */
+.side-panel.send-panel {
+    width: min(var(--send-panel-width, 44rem), 100%);
+    min-width: min(26rem, 100%);
+    max-width: max(90vw, min(26rem, 100%));
+}
+
+.panel-resizer {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: -4px;
+    width: 8px;
+    cursor: ew-resize;
+    touch-action: none;
+}
+
+.panel-resizer:hover,
+.panel-resizer:focus-visible,
+.send-panel.resizing .panel-resizer {
+    background: var(--colorBrandStroke1, #0f6cbd);
+    outline: none;
+}
+
+/* Focused when it opens, but not reachable by Tab: no ring around the whole panel. */
+.side-panel:focus {
+    outline: none;
+}
+
+/* No text gets selected while the edge is dragged. */
+.send-panel.resizing {
+    user-select: none;
+}
+
+/* A window narrower than the minimum is filled by the panel, and there is nothing to drag. */
+@media (max-width: 26rem) {
+    .panel-resizer {
+        display: none;
+    }
+}
+
+.file-upload {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-block: 0.75rem;
+}
+
+.file-upload-label {
+    margin-inline-end: auto;
+    font-size: 0.875rem;
+}
+
+.file-name {
+    overflow: hidden;
+    max-width: 24rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.file-clear {
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+/* The native file input stays in the tab order but is drawn as a plain button. */
+.file-browse {
+    position: relative;
+    padding: 0.3rem 0.9rem;
+    border: 1px solid var(--colorNeutralStroke1, #d1d1d1);
+    border-radius: 4px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.file-browse:hover,
+.file-clear:hover {
+    background: var(--colorNeutralBackground1Hover, #f5f5f5);
+}
+
+/* Keyboard focus only (a click focuses the hidden input too), and drawn over the border: the scrolling panel body
+   would cut off a ring outside it. */
+.file-browse:has(input:focus-visible) {
+    outline: 2px solid var(--colorStrokeFocus2, #000000);
+    outline-offset: -2px;
+}
+
+.send-section {
+    margin-block: 0.75rem;
+    border-block-start: 1px solid var(--colorNeutralStroke2, #e0e0e0);
+}
+
+.send-section summary {
+    padding-block: 0.5rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.send-check {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-block: 0.5rem;
 }
 
 .side-panel-body .receive-fields {

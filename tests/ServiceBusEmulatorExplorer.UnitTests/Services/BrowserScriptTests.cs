@@ -1,4 +1,5 @@
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using ServiceBusEmulatorExplorer.Services;
@@ -59,6 +60,44 @@ public sealed class BrowserScriptTests : IDisposable
         (await script.ReadAsync("theme")).ShouldBeNull();
         (await script.WriteAsync("theme", "dark")).ShouldBeFalse();
         (await script.TimeZoneAsync()).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Resizing_calls_fall_back_when_the_script_throws()
+    {
+        _module.Setup<double?>("viewportRem").SetException(new JSException("blocked"));
+        _module.Setup<bool>("trackResize", _ => true).SetException(new JSException("blocked"));
+        BrowserScript script = Script();
+        using DotNetObjectReference<object> target = DotNetObjectReference.Create(new object());
+
+        (await script.ViewportRemAsync()).ShouldBeNull();
+        (await script.TrackResizeAsync(new ElementReference("handle"), target)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Closing_dropdowns_on_resize_is_set_up_in_the_browser()
+    {
+        _module.Setup<bool>("closeDropdownsOnResize", _ => true).SetResult(true);
+
+        (await Script().CloseDropdownsOnResizeAsync()).ShouldBeTrue();
+
+        _module.VerifyInvoke("closeDropdownsOnResize");
+    }
+
+    [Fact]
+    public async Task Closing_dropdowns_on_resize_falls_back_when_the_script_throws()
+    {
+        _module.Setup<bool>("closeDropdownsOnResize", _ => true).SetException(new JSException("blocked"));
+
+        (await Script().CloseDropdownsOnResizeAsync()).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Viewport_width_is_what_the_browser_answers()
+    {
+        _module.Setup<double?>("viewportRem").SetResult(90);
+
+        (await Script().ViewportRemAsync()).ShouldBe(90);
     }
 
     [Fact]

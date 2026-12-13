@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using ServiceBusEmulatorExplorer.Models;
 using ServiceBusEmulatorExplorer.Services;
@@ -84,15 +83,6 @@ public static class ToolArguments
         return value ?? throw new ToolArgumentException(argument, $"{argument} is required: {hint}");
     }
 
-    // ISO 8601 with Z or an offset; seconds and fractions of a second are optional.
-    private static readonly string[] IsoTimeFormats =
-    [
-        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'",
-        "yyyy-MM-dd'T'HH:mm'Z'",
-        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz",
-        "yyyy-MM-dd'T'HH:mmzzz"
-    ];
-
     /// <summary>
     /// An optional time in ISO 8601 with Z or an offset, such as <c>2026-12-02T10:30:00Z</c>, as UTC. A time without
     /// either, a date alone and every other notation are refused: they would be guessed at.
@@ -104,10 +94,7 @@ public static class ToolArguments
             return null;
         }
 
-        // The offset must be written +hh:mm: the zzz specifier alone also takes +hhmm.
-        bool hasOffset = value.EndsWith('Z') || (value.Length > 6 && value[^3] == ':' && value[^6] is '+' or '-');
-        return hasOffset && DateTimeOffset.TryParseExact(value, IsoTimeFormats, CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTimeOffset time)
+        return PropertyValue.TryParseTime(value, out DateTimeOffset time)
             ? time
             : throw new ToolArgumentException(argument,
                 $"{argument} must be an ISO 8601 time with Z or an offset, in the form yyyy-MM-ddTHH:mm:ssZ or " +
@@ -115,12 +102,13 @@ public static class ToolArguments
     }
 
     /// <summary>
-    /// Application properties: string values, or numbers and booleans, which are sent as their text.
+    /// Application properties: strings stay strings, a whole number in the long range becomes a long, any other
+    /// number a double, and a boolean a bool.
     /// </summary>
-    public static IReadOnlyDictionary<string, string> Properties(string argument,
+    public static IReadOnlyDictionary<string, object> Properties(string argument,
         IReadOnlyDictionary<string, JsonElement>? properties)
     {
-        Dictionary<string, string> result = [];
+        Dictionary<string, object> result = [];
         foreach ((string key, JsonElement value) in properties ?? new Dictionary<string, JsonElement>())
         {
             if (string.IsNullOrWhiteSpace(key))
@@ -128,14 +116,16 @@ public static class ToolArguments
                 throw new ToolArgumentException(argument, $"{argument} names must not be empty.");
             }
 
-            result[key] = value.ValueKind switch
+            try
             {
-                JsonValueKind.String => value.GetString()!,
-                JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => value.GetRawText(),
+                result[key] = PropertyValue.FromJson(key, value);
+            }
+            catch (FormatException)
+            {
                 // The key is named; the value is not repeated.
-                _ => throw new ToolArgumentException(argument,
-                    $"{argument} value of \"{key}\" must be a string, number or boolean.")
-            };
+                throw new ToolArgumentException(argument,
+                    $"{argument} value of \"{key}\" must be a string, number or boolean.");
+            }
         }
 
         return result;

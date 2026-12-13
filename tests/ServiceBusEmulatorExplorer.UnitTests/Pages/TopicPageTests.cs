@@ -1,8 +1,11 @@
+using Azure.Messaging.ServiceBus;
 using Bunit;
 using Microsoft.FluentUI.AspNetCore.Components;
 using NSubstitute;
 using ServiceBusEmulatorExplorer.Components.Pages;
+using ServiceBusEmulatorExplorer.Components.Shared;
 using ServiceBusEmulatorExplorer.Models;
+using ServiceBusEmulatorExplorer.Services;
 
 namespace ServiceBusEmulatorExplorer.UnitTests.Pages;
 
@@ -182,5 +185,89 @@ public sealed class TopicPageTests : ExplorerComponentTest
         await page.InvokeAsync(() => refresh.Instance.OnClick.InvokeAsync());
 
         await Entities.Received(2).GetSubscriptionsAsync("events", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task A_send_to_the_topic_closes_the_panel_and_shows_a_toast_naming_the_topic()
+    {
+        Entities.GetSubscriptionsAsync("events", Arg.Any<CancellationToken>())
+            .Returns([new SubscriptionSummary("events", "all", "Active", 0, false, [])]);
+        UseRenderer();
+        IRenderedComponent<FluentToastProvider> toasts = RenderToasts();
+        IRenderedComponent<Topic> page =
+            Render<Topic>(parameters => parameters.Add(topic => topic.TopicName, "events"));
+        page.WaitForAssertion(() => page.Find("a[href='topics/events/subscriptions/all']"));
+        await page.InvokeAsync(() => Button(page, "Send to topic").Instance.OnClick.InvokeAsync());
+        IRenderedComponent<SendPanel> dialog = page.FindComponent<SendPanel>();
+        await page.InvokeAsync(() =>
+            dialog.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("{\"orderId\":7}"));
+
+        await page.InvokeAsync(() => Button(dialog, "Send").Instance.OnClick.InvokeAsync());
+
+        page.WaitForAssertion(() =>
+        {
+            page.FindComponents<SendPanel>().ShouldBeEmpty();
+            page.FindAll(".action-result").ShouldBeEmpty();
+        });
+        toasts.WaitForAssertion(() =>
+        {
+            toasts.Markup.ShouldContain("Message sent");
+            toasts.Markup.ShouldContain("Sent a message to topic events.");
+        });
+    }
+
+    [Fact]
+    public async Task Opening_another_topic_closes_the_send_panel()
+    {
+        Entities.GetSubscriptionsAsync("events", Arg.Any<CancellationToken>())
+            .Returns([new SubscriptionSummary("events", "all", "Active", 0, false, [])]);
+        UseRenderer();
+        IRenderedComponent<Topic> page =
+            Render<Topic>(parameters => parameters.Add(topic => topic.TopicName, "events"));
+        page.WaitForAssertion(() => page.Find("a[href='topics/events/subscriptions/all']"));
+        await page.InvokeAsync(() => Button(page, "Send to topic").Instance.OnClick.InvokeAsync());
+        page.FindComponent<SendPanel>();
+
+        page.Render(parameters => parameters.Add(topic => topic.TopicName, "audit"));
+
+        page.WaitForAssertion(() => page.FindComponents<SendPanel>().ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task A_repeat_run_that_stops_on_an_error_refreshes_the_topic_and_keeps_the_panel_open()
+    {
+        Entities.GetSubscriptionsAsync("events", Arg.Any<CancellationToken>())
+            .Returns([new SubscriptionSummary("events", "all", "Active", 0, false, [])]);
+        int sends = 0;
+        Messages.SendAsync(Arg.Any<SendTarget>(), Arg.Any<OutgoingMessage>(), Arg.Any<CancellationToken>())
+            .Returns(_ => ++sends == 2
+                ? throw new ServiceBusException("quota", ServiceBusFailureReason.QuotaExceeded)
+                : new SentMessage("id", null));
+        UseRenderer();
+        IRenderedComponent<Topic> page =
+            Render<Topic>(parameters => parameters.Add(topic => topic.TopicName, "events"));
+        page.WaitForAssertion(() => page.Find("a[href='topics/events/subscriptions/all']"));
+        await page.InvokeAsync(() => Button(page, "Send to topic").Instance.OnClick.InvokeAsync());
+        IRenderedComponent<SendPanel> panel = page.FindComponent<SendPanel>();
+        await page.InvokeAsync(() => panel.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("{}"));
+        panel.Find("input.repeat-send").Change(true);
+        await page.InvokeAsync(() => panel.FindComponents<FluentTextInput>()
+            .Single(input => input.Instance.Label == "Number of messages").Instance.ValueChanged.InvokeAsync("3"));
+        int loads = Entities.ReceivedCalls()
+            .Count(call => call.GetMethodInfo().Name == nameof(IEntityService.GetSubscriptionsAsync));
+
+        await page.InvokeAsync(() => Button(panel, "Send").Instance.OnClick.InvokeAsync());
+
+        page.WaitForAssertion(() => Entities.ReceivedCalls()
+            .Count(call => call.GetMethodInfo().Name == nameof(IEntityService.GetSubscriptionsAsync))
+            .ShouldBeGreaterThan(loads));
+        page.FindComponents<SendPanel>().ShouldHaveSingleItem();
+    }
+
+    private static IRenderedComponent<FluentButton> Button<T>(IRenderedComponent<T> parent, string text)
+        where T : class, Microsoft.AspNetCore.Components.IComponent
+    {
+        return parent.FindComponents<FluentButton>()
+            .First(button => button.Find("fluent-button").TextContent.Trim() == text);
     }
 }

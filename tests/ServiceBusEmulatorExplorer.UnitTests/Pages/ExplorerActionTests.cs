@@ -1,3 +1,4 @@
+using Azure.Messaging.ServiceBus;
 using System.Text.RegularExpressions;
 using Bunit;
 using Microsoft.FluentUI.AspNetCore.Components;
@@ -395,11 +396,34 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
     }
 
     [Fact]
-    public async Task Send_dialog_refuses_invalid_json_without_calling_the_service()
+    public async Task Closing_the_send_panel_moves_focus_back_to_the_send_button()
     {
         IRenderedComponent<Explorer> page = RenderOrders();
         await ClickAsync(page, "Send message");
-        IRenderedComponent<SendDialog> dialog = page.FindComponent<SendDialog>();
+        page.FindComponent<SendPanel>();
+        int focusCalls = FocusCalls();
+
+        await ClickAsync(page, "Cancel", inDialog: true);
+
+        page.WaitForAssertion(() =>
+        {
+            page.FindComponents<SendPanel>().ShouldBeEmpty();
+            FocusCalls().ShouldBe(focusCalls + 1);
+        });
+    }
+
+    private int FocusCalls()
+    {
+        return JSInterop.Invocations.Count(invocation =>
+            invocation.Identifier.Contains("focus", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Send_panel_refuses_invalid_json_without_calling_the_service()
+    {
+        IRenderedComponent<Explorer> page = RenderOrders();
+        await ClickAsync(page, "Send message");
+        IRenderedComponent<SendPanel> dialog = page.FindComponent<SendPanel>();
 
         await page.InvokeAsync(() =>
             dialog.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("{\"orderId\":"));
@@ -411,20 +435,23 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
     }
 
     [Fact]
-    public async Task Send_dialog_sends_the_body_and_fields_and_reports_it()
+    public async Task Send_panel_sends_the_body_and_fields_and_reports_it()
     {
+        IRenderedComponent<FluentToastProvider> toasts = RenderToasts();
         IRenderedComponent<Explorer> page = RenderOrders();
         await ClickAsync(page, "Send message");
-        IRenderedComponent<SendDialog> dialog = page.FindComponent<SendDialog>();
+        IRenderedComponent<SendPanel> dialog = page.FindComponent<SendPanel>();
         IReadOnlyList<IRenderedComponent<FluentTextInput>> inputs = dialog.FindComponents<FluentTextInput>();
 
         await page.InvokeAsync(() =>
             dialog.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("{\"orderId\":7}"));
         await page.InvokeAsync(() =>
-            inputs.Single(input => input.Instance.Label == "Subject").Instance.ValueChanged
+            inputs.Single(input => input.Instance.Label == "Label / Subject").Instance.ValueChanged
                 .InvokeAsync("order-created"));
+        dialog.Find("input.set-time-to-live").Change(true);
         await page.InvokeAsync(() =>
-            inputs.Single(input => input.Instance.Label?.StartsWith("Time to live") == true).Instance.ValueChanged
+            dialog.FindComponents<FluentTextInput>()
+                .Single(input => input.Instance.Label?.StartsWith("Time to live") == true).Instance.ValueChanged
                 .InvokeAsync("00:10:00"));
         await ClickAsync(page, "Send", inDialog: true);
 
@@ -435,9 +462,70 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
             Arg.Any<CancellationToken>());
         page.WaitForAssertion(() =>
         {
-            page.FindComponents<SendDialog>().ShouldBeEmpty();
-            page.Find(".action-result").TextContent.ShouldContain("Message sent to queue orders.");
+            page.FindComponents<SendPanel>().ShouldBeEmpty();
+            page.FindAll(".action-result").ShouldBeEmpty();
         });
+        toasts.WaitForAssertion(() =>
+        {
+            toasts.Markup.ShouldContain("Message sent");
+            toasts.Markup.ShouldContain("Sent a message to queue orders.");
+        });
+    }
+
+    [Fact]
+    public async Task Opening_another_entity_closes_the_send_panel()
+    {
+        IRenderedComponent<Explorer> page = RenderOrders();
+        await ClickAsync(page, "Send message");
+        page.FindComponent<SendPanel>();
+
+        page.Render(parameters => parameters.Add(explorer => explorer.QueueName, "invoices"));
+
+        page.WaitForAssertion(() => page.FindComponents<SendPanel>().ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task Opening_another_subscription_of_the_same_topic_closes_the_send_panel()
+    {
+        UseRenderer();
+        IRenderedComponent<Explorer> page = Render<Explorer>(parameters => parameters
+            .Add(explorer => explorer.TopicName, "events").Add(explorer => explorer.SubscriptionName, "all"));
+        page.WaitForAssertion(() => Buttons(page, "Send to topic events").ShouldNotBeEmpty());
+        await ClickAsync(page, "Send to topic events");
+        page.FindComponent<SendPanel>();
+
+        page.Render(parameters => parameters
+            .Add(explorer => explorer.TopicName, "events").Add(explorer => explorer.SubscriptionName, "by-subject"));
+
+        page.WaitForAssertion(() => page.FindComponents<SendPanel>().ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task A_repeat_run_that_stops_on_an_error_reloads_the_page_and_keeps_the_panel_open()
+    {
+        IRenderedComponent<Explorer> page = RenderOrders();
+        int sends = 0;
+        Messages.SendAsync(Arg.Any<SendTarget>(), Arg.Any<OutgoingMessage>(), Arg.Any<CancellationToken>())
+            .Returns(_ => ++sends == 2
+                ? throw new ServiceBusException("quota", ServiceBusFailureReason.QuotaExceeded)
+                : new SentMessage("id", null));
+        await ClickAsync(page, "Send message");
+        IRenderedComponent<SendPanel> panel = page.FindComponent<SendPanel>();
+        await page.InvokeAsync(() => panel.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("{}"));
+        panel.Find("input.repeat-send").Change(true);
+        await page.InvokeAsync(() => panel.FindComponents<FluentTextInput>()
+            .Single(input => input.Instance.Label == "Number of messages").Instance.ValueChanged.InvokeAsync("3"));
+        int counts = CountCalls();
+
+        await ClickAsync(page, "Send", inDialog: true);
+
+        page.WaitForAssertion(() => CountCalls().ShouldBeGreaterThan(counts));
+        page.FindComponents<SendPanel>().ShouldHaveSingleItem();
+    }
+
+    private int CountCalls()
+    {
+        return Messages.ReceivedCalls().Count(call => call.GetMethodInfo().Name == nameof(IMessageService.CountAsync));
     }
 
     [Fact]
@@ -669,7 +757,7 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
         List<IRenderedComponent<FluentButton>> dialogButtons =
         [
             .. page.FindComponents<ConfirmDialog>().SelectMany(dialog => Buttons(dialog, text)),
-            .. page.FindComponents<SendDialog>().SelectMany(dialog => Buttons(dialog, text))
+            .. page.FindComponents<SendPanel>().SelectMany(dialog => Buttons(dialog, text))
         ];
         IRenderedComponent<FluentButton> button = inDialog
             ? dialogButtons.First()

@@ -130,8 +130,8 @@ The image's Docker `HEALTHCHECK` runs `dotnet ServiceBusEmulatorExplorer.dll --h
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/send-dialog-dark.png">
-  <img src="docs/images/send-dialog.png" alt="Send dialog for the orders queue: a JSON order body, marked as required, with its size, content type, subject, correlation ID and an application property priority set to high">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/send-panel-dark.png">
+  <img src="docs/images/send-panel.png" alt="Send panel open beside the orders queue: content type application/json, an order body loaded from the file order-41060.json with its size, the Fit message body switch and Copy, the folded broker properties, and two custom properties, priority as a String and retries as a Number">
 </picture>
 
 ## What works on the emulator, and what does not
@@ -142,7 +142,7 @@ The emulator is not Azure Service Bus. These differences show up in the explorer
 - **Counts stop at 1000.** Counting stops at 1000 messages per sub-queue. A count with a `+`, such as `1000+` or `990+`, means there are at least that many. The explorer counts one entity at a time over its single connection, so a namespace with full queues takes a moment to fill in.
 - **Messages live at most 1 hour.** The emulator caps time to live at one hour, so queues empty themselves. An entity that dead-letters on expiration moves expired messages to its dead-letter queue.
 - **Expiry is a sweep.** The emulator moves expired messages in a sweep that runs about every 30 to 40 seconds, so an expired message can take that long to appear on the Dead-letter tab.
-- **Messages are at most 256 KB.** The send dialog checks the size (UTF-8 bytes of the body and properties) before sending, and refuses a time to live over one hour.
+- **Messages are at most 256 KB.** The send panel checks the size (UTF-8 bytes of the body and properties) before sending, and refuses a time to live over one hour.
 - **Nothing survives a restart.** The emulator keeps no messages across a container restart, and creates its entities from its config file at every start. The explorer never creates, changes or deletes entities.
 - **Sessions.** Peeking works on session-enabled entities without a session, and sending to a session-enabled queue needs a session ID. Dead-letter, re-send, purge and Receive mode need a session-aware receive, so they are disabled on those entities.
 - **Duplicate detection.** The emulator honours it, with the configured window (at most 5 minutes): a second message with the same message ID inside the window is accepted by the send and then silently dropped. For an entity without duplicate detection the emulator reports the window as 00:10:00 whatever its config file says; with duplicate detection on, it reports the configured window. The explorer shows what the emulator reports.
@@ -162,7 +162,7 @@ The emulator is not Azure Service Bus. These differences show up in the explorer
 
 These actions are hidden, and refused by the explorer itself, when `EXPLORER_READONLY=true`.
 
-- **Send** to a queue, or to a topic from the topic page or a subscription. The dialog also checks that a JSON body is valid when the content type is JSON.
+- **Send** to a queue, or to a topic from the topic page or a subscription, from a side panel you can widen. Load the body from a file, set the broker properties the portal offers (reply to, to, reply-to session ID among them) and typed custom properties (string, number, boolean or date), and send the same message up to 100 times at an interval. The panel also checks that a JSON body is valid when the content type is JSON.
 - **Dead-letter** selected messages from the Messages tab, with a reason and description you type (each at most 4096 characters). It is there to test your dead-letter handling and the re-send without writing a client.
   - Only the messages at the front of the queue can be dead-lettered. Service Bus hands out messages in order and cannot receive one chosen message, so the selected messages must be the first active ones. If others are in front, nothing is changed and the result says how many: select them too, or receive or purge them first.
   - Scheduled and deferred messages have no checkbox, and do not count as being in front.

@@ -56,7 +56,7 @@
           <li>Peek at messages and dead letters, page by page.</li>
           <li>Read a message in detail: body, properties and dead-letter reason.</li>
           <li>Receive messages under a lock, then complete, abandon or dead-letter them.</li>
-          <li>Send a message to a queue or topic.</li>
+          <li>Send a message to a queue or topic, from a file if you like, with typed properties, once or many times.</li>
           <li>Dead-letter a message with a reason you choose, to test your dead-letter handling.</li>
           <li>Re-send dead letters to the entity they came from.</li>
           <li>Purge a queue or a dead-letter queue.</li>
@@ -102,10 +102,10 @@
             <figcaption>Receive mode: messages held under a lock</figcaption>
           </figure>
           <figure>
-            <a class="shot" href="images/send-dialog.png" data-light="images/send-dialog.png" data-dark="images/send-dialog-dark.png">
+            <a class="shot" href="images/send-panel.png" data-light="images/send-panel.png" data-dark="images/send-panel-dark.png">
               <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="images/send-dialog-dark.png">
-                <img src="images/send-dialog.png" width="1440" height="900" loading="lazy" alt="Send dialog for the orders queue: a JSON order body, marked as required, with its size, content type, subject, correlation ID and an application property priority set to high">
+                <source media="(prefers-color-scheme: dark)" srcset="images/send-panel-dark.png">
+                <img src="images/send-panel.png" width="1440" height="900" loading="lazy" alt="Send panel open beside the orders queue: content type application/json, an order body loaded from the file order-41060.json with its size, the Fit message body switch and Copy, the folded broker properties, and two custom properties, priority as a String and retries as a Number">
               </picture>
             </a>
             <figcaption>Sending a message</figcaption>

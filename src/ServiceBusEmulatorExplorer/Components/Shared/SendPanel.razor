@@ -1,0 +1,720 @@
+@using System.Globalization
+@using System.Text
+@inject IMessageService Messages
+@inject UiSettings Settings
+@inject IOptions<EmulatorOptions> EmulatorSettings
+@inject ILogger<SendPanel> Logger
+@inject BrowserScript Script
+@inject TimeProvider Time
+@implements IDisposable
+
+<aside @ref="_panel" class="side-panel send-panel" role="dialog" tabindex="-1" aria-labelledby="@_titleId" @onkeydown="CloseOnEscapeAsync"
+       style="--send-panel-width: @(PanelWidth.ToStored(_width))rem">
+    <div class="panel-resizer" @ref="_resizer" role="separator" aria-orientation="vertical" tabindex="0"
+         aria-label="Resize the panel" aria-valuemin="@PanelWidth.ToStored(PanelWidth.Min)"
+         aria-valuemax="@(_window is { } window ? PanelWidth.ToStored(PanelWidth.Max(window)) : null)"
+         aria-valuenow="@PanelWidth.ToStored(_width)" @onkeydown="ResizeByKeyAsync">
+    </div>
+    <div class="side-panel-header">
+        <h2 id="@_titleId">Send messages to @Target</h2>
+        <button type="button" class="side-panel-close" aria-label="Close" title="Close" @onclick="CloseOrStopAsync">
+            <span aria-hidden="true">&#x2715;</span>
+        </button>
+    </div>
+    <div class="side-panel-body send-form">
+        @if (Target.IsTopic)
+        {
+            <p class="dialog-note">Every subscription of the topic whose rules match receives a copy.</p>
+        }
+
+        <FluentSelect TOption="string" TValue="string" Items="ContentTypeChoices"
+                      @bind-Value="_contentTypeChoice" Label="Content type" Width="100%"/>
+        @if (_contentTypeChoice == OtherContentType)
+        {
+            <FluentTextInput @bind-Value="_customContentType" Label="Custom content type" Width="100%"
+                             Placeholder="for example application/cloudevents+json"/>
+        }
+        <div class="file-upload">
+            <span class="file-upload-label">Upload file</span>
+            @if (_fileName is not null)
+            {
+                <span class="file-name">@_fileName</span>
+                <button type="button" class="file-clear" aria-label="Clear the file name" title="Clear"
+                        @onclick="@(() => _fileName = null)">
+                    <span aria-hidden="true">&#x2715;</span>
+                </button>
+            }
+            <label class="file-browse">
+                @* A new input after each load: choosing the same file again fires no change on the old one. *@
+                <InputFile @key="_fileLoads" OnChange="LoadFileAsync" class="visually-hidden"
+                           aria-label="Upload file: browse"
+                           accept="@FileAccept"/>
+                <span>Browse</span>
+            </label>
+        </div>
+        @if (_fileWarning is not null)
+        {
+            <p class="file-warning field-error" role="alert">@_fileWarning</p>
+        }
+        <FluentTextArea @bind-Value="_body" Label="Message body" Height="@(_fitBody ? null : "16rem")"
+                        AutoResize="_fitBody" Width="100%" Resize="TextAreaResize.Vertical"
+                        Placeholder="Message body, for example {&quot;orderId&quot;: 1}"
+                        Spellcheck="false" Class="send-body" Required="@BodyRequired"/>
+        <div class="body-bar">
+            <p class="body-meta">@BodySize</p>
+            <FluentSwitch @bind-Value="_fitBody" Label="Fit message body"/>
+            <span class="fit-state" aria-hidden="true">@(_fitBody ? "On" : "Off")</span>
+            <FluentButton Class="copy-button" Appearance="ButtonAppearance.Subtle" OnClick="CopyBodyAsync"
+                          Disabled="@string.IsNullOrEmpty(_body)">
+                Copy
+            </FluentButton>
+            <span class="copy-status" role="status">@_copyStatus</span>
+        </div>
+
+        <details class="send-section broker-properties" open="@RequiresSession">
+            <summary>Broker properties</summary>
+            <div class="send-fields">
+                <FluentTextInput @bind-Value="_correlationId" Label="Correlation ID"/>
+                <FluentTextInput @bind-Value="_messageId" Label="Message ID (optional)"/>
+                <FluentTextInput @bind-Value="_replyTo" Label="Reply To"/>
+                <FluentTextInput @bind-Value="_replyToSessionId" Label="Reply To Session ID"/>
+                <FluentTextInput @bind-Value="_subject" Label="Label / Subject"/>
+                <FluentTextInput @bind-Value="_to" Label="To"/>
+                @if (RequiresSession)
+                {
+                    <FluentTextInput @bind-Value="_sessionId" Label="Session ID" Required="true"/>
+                }
+            </div>
+            <label class="send-check">
+                <input type="checkbox" class="set-time-to-live" @bind="_setTimeToLive"/>
+                Set time to live
+            </label>
+            @if (_setTimeToLive)
+            {
+                <FluentTextInput @bind-Value="_timeToLive" Label="Time to live (hh:mm:ss, at most 01:00:00)"
+                                 Placeholder="00:30:00"/>
+            }
+            <label class="send-check">
+                <input type="checkbox" class="set-scheduled" @bind="_setScheduled"/>
+                Set scheduled enqueue time
+            </label>
+            @if (_setScheduled)
+            {
+                <label class="native-field">
+                    <span>Scheduled enqueue time (UTC)</span>
+                    <input type="datetime-local" step="1" @bind="_scheduled" @bind:event="oninput"/>
+                </label>
+            }
+        </details>
+
+        <details class="send-section custom-properties" open>
+            <summary>Custom properties</summary>
+            @if (_properties.Count > 0)
+            {
+                <div class="property-row property-headings" aria-hidden="true">
+                    <span>Key</span><span>Type</span><span>Value</span>
+                </div>
+            }
+            @foreach (PropertyRow row in _properties)
+            {
+                <div class="property-row" @key="row">
+                    <FluentTextInput @bind-Value="row.Key" AriaLabel="Property key"/>
+                    <FluentSelect TOption="string" TValue="string" Class="property-type" Items="PropertyTypes"
+                                  @bind-Value="row.Type" aria-label="Property type" Width="100%"/>
+                    <FluentTextInput @bind-Value="row.Value" AriaLabel="Property value"/>
+                    <FluentButton Appearance="ButtonAppearance.Subtle" OnClick="@(() => _properties.Remove(row))"
+                                  IconStart="@(new Icons.Regular.Size20.Delete())" IconOnly="true"
+                                  Title="@RemoveLabel(row)" aria-label="@RemoveLabel(row)"/>
+                </div>
+            }
+            <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Add())"
+                          OnClick="@(() => _properties.Add(new PropertyRow()))">
+                Add custom property
+            </FluentButton>
+        </details>
+
+        <label class="send-check">
+            <input type="checkbox" class="repeat-send" @bind="_repeat"/>
+            Repeat send
+        </label>
+        @if (_repeat)
+        {
+            <div class="repeat-fields">
+                <FluentTextInput @bind-Value="_repeatCount" Label="Number of messages"/>
+                <FluentTextInput @bind-Value="_repeatInterval" Label="Interval between messages in ms"/>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_messageId))
+            {
+                <p class="dialog-note repeat-warning">
+                    Every copy keeps the message ID. On an entity with duplicate detection only the first copy
+                    arrives; the others are dropped without an error.
+                </p>
+            }
+        }
+
+        @if (_refusal is not null)
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Warning" Title="Not sent" AllowDismiss="false">@_refusal</FluentMessageBar>
+        }
+
+        @if (_error is not null)
+        {
+            <ErrorBar Title="The emulator refused the message" Error="_error"/>
+        }
+    </div>
+    <div class="side-panel-actions">
+        <FluentButton @ref="_sendButton" Id="@($"{_titleId}-send")" Appearance="ButtonAppearance.Primary"
+                      OnClick="SendAsync"
+                      Disabled="_sending">
+            Send
+        </FluentButton>
+        <FluentButton OnClick="OnClose" Disabled="_sending">Cancel</FluentButton>
+        @if (_sending)
+        {
+            <FluentSpinner AriaLabel="Sending"/>
+            @if (_total > 1)
+            {
+                <FluentButton OnClick="@(() => _stop?.Cancel())">Stop</FluentButton>
+            }
+        }
+        @if (_progress is not null)
+        {
+            <span class="send-progress" role="status">@_progress</span>
+        }
+    </div>
+</aside>
+
+@code {
+    private const string OtherContentType = "Other…";
+    private const string WidthSetting = "sendPanelWidth";
+
+    private static readonly string[] ContentTypeChoices =
+        ["text/plain", "application/xml", OutgoingMessage.DefaultContentType, OtherContentType];
+
+    private static readonly string[] PropertyTypes = Enum.GetNames<PropertyType>();
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
+    private readonly string _titleId = $"panel-{Guid.NewGuid():N}";
+    private readonly List<PropertyRow> _properties = [];
+
+    // The panel and its width.
+    private ElementReference _panel;
+    private ElementReference _resizer;
+    private FluentButton? _sendButton;
+    private bool _focusSendButton;
+    private DotNetObjectReference<SendPanel>? _self;
+    private double _width = PanelWidth.Default;
+    private double? _window;
+
+    // The body, its file and its tools.
+    private string? _contentTypeChoice = OutgoingMessage.DefaultContentType;
+    private string? _customContentType;
+    private string? _body;
+    private string? _fileName;
+    private string? _fileWarning;
+    private int _fileLoads;
+    private bool _fitBody;
+    private string? _copyStatus;
+    private CancellationTokenSource? _copyStatusReset;
+
+    // Broker properties.
+    private string? _correlationId;
+    private string? _messageId;
+    private string? _replyTo;
+    private string? _replyToSessionId;
+    private string? _subject;
+    private string? _to;
+    private string? _sessionId;
+    private bool _setTimeToLive;
+    private string? _timeToLive;
+    private bool _setScheduled;
+    private DateTime? _scheduled;
+
+    // Repeat send and the run in progress.
+    private bool _repeat;
+    private string? _repeatCount = "1";
+    private string? _repeatInterval = "0";
+    private bool _sending;
+    private int _sent;
+    private int _total;
+    private string? _progress;
+    private CancellationTokenSource? _stop;
+    private bool _disposed;
+
+    // What the last attempt reported.
+    private string? _refusal;
+    private EmulatorError? _error;
+
+    [Parameter] [EditorRequired] public required SendTarget Target { get; set; }
+
+    /// <summary>
+    /// A session-enabled queue needs a session ID on every message.
+    /// </summary>
+    [Parameter]
+    public bool RequiresSession { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>
+    /// Raised after the message was sent (or scheduled), with the confirmation the page shows.
+    /// </summary>
+    [Parameter]
+    public EventCallback<SendConfirmation> OnSent { get; set; }
+
+    /// <summary>
+    /// Raised when an error ends a run after some messages went out: the panel stays open, the page reloads.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnPartlySent { get; set; }
+
+    /// <summary>
+    /// A JSON content type needs a body: an empty one is not valid JSON and is refused.
+    /// </summary>
+    private bool BodyRequired => WriteGuard.IsJson(ContentType);
+
+    /// <summary>
+    /// The chosen type, or the typed one under Other…; none when that is left empty.
+    /// </summary>
+    private string? ContentType => _contentTypeChoice == OtherContentType
+        ? string.IsNullOrWhiteSpace(_customContentType) ? null : _customContentType.Trim()
+        : _contentTypeChoice;
+
+    private string BodySize
+    {
+        get
+        {
+            int bytes = WriteGuard.EncodedSize(new OutgoingMessage { Body = _body ?? "", ContentType = null });
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{bytes:N0} of {WriteGuard.MaxMessageBytes:N0} bytes (256 KB, the emulator's limit)");
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusSendButton && _sendButton is not null)
+        {
+            // After a failed send, once the button is enabled again: the user can fix the message and send again.
+            _focusSendButton = false;
+            FluentButton send = _sendButton;
+            await FocusAsync(() => send.FocusAsync());
+        }
+
+        if (!firstRender)
+        {
+            return;
+        }
+
+        // The panel itself, not its first field: a field focused from code shows its focus ring at once. Escape then
+        // reaches the panel, and Tab goes on in page order.
+        await FocusPanelAsync();
+
+        _window = await Script.ViewportRemAsync();
+        _width = PanelWidth.FromStored(await Script.ReadAsync(WidthSetting), _window);
+        _self = DotNetObjectReference.Create(this);
+        await Script.TrackResizeAsync(_resizer, _self);
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// The width a drag of the handle ended at, in rem; kept inside the limits and stored for the next panel.
+    /// </summary>
+    [JSInvokable]
+    public Task ResizedAsync(double width)
+    {
+        return ResizeToAsync(width);
+    }
+
+    private Task ResizeByKeyAsync(KeyboardEventArgs args)
+    {
+        // The panel sits on the right, so Left moves its edge outwards and widens it.
+        return args.Key switch
+        {
+            "ArrowLeft" => ResizeToAsync(_width + PanelWidth.Step),
+            "ArrowRight" => ResizeToAsync(_width - PanelWidth.Step),
+            _ => Task.CompletedTask
+        };
+    }
+
+    private async Task ResizeToAsync(double width)
+    {
+        _width = PanelWidth.Clamp(width, _window);
+        StateHasChanged();
+        await Script.WriteAsync(WidthSetting, PanelWidth.ToStored(_width));
+    }
+
+    public void Dispose()
+    {
+        // A run in progress ends after its current send.
+        _disposed = true;
+        _stop?.Cancel();
+        _copyStatusReset?.Cancel();
+        _copyStatusReset?.Dispose();
+        _self?.Dispose();
+    }
+
+    private Task FocusPanelAsync()
+    {
+        return FocusAsync(() => _panel.FocusAsync().AsTask());
+    }
+
+    /// <summary>
+    /// Moves focus; a focus the browser cannot take is a courtesy lost, not a failure.
+    /// </summary>
+    private async Task FocusAsync(Func<Task> focus)
+    {
+        try
+        {
+            await focus();
+        }
+        catch (Exception exception) when (exception is JSException or JSDisconnectedException
+                                              or OperationCanceledException)
+        {
+            Logger.LogDebug("The send panel could not move focus");
+        }
+    }
+
+    private Task CloseOnEscapeAsync(KeyboardEventArgs args)
+    {
+        return args.Key == "Escape" ? CloseOrStopAsync() : Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// During a run the close button and Escape stop it, as Stop does; it then reports what went out.
+    /// </summary>
+    private Task CloseOrStopAsync()
+    {
+        if (_sending)
+        {
+            _stop?.Cancel();
+            return Task.CompletedTask;
+        }
+
+        return OnClose.InvokeAsync();
+    }
+
+    /// <summary>
+    /// Puts a chosen file's text into the body. Neither its name nor its content is logged.
+    /// </summary>
+    private async Task LoadFileAsync(InputFileChangeEventArgs args)
+    {
+        _fileWarning = null;
+        try
+        {
+            await ReadFileAsync(args.File);
+        }
+        finally
+        {
+            // Replaced only now, while nothing reads from it: the same file can then be chosen again.
+            _fileLoads++;
+        }
+
+        // The picker was opened from the input that is replaced: focus stays in the panel, where Escape works.
+        await FocusPanelAsync();
+    }
+
+    /// <summary>
+    /// Reads the file into the body, or sets the warning that says why it was not taken.
+    /// </summary>
+    private async Task ReadFileAsync(IBrowserFile file)
+    {
+        if (file.Size > WriteGuard.MaxMessageBytes)
+        {
+            _fileWarning = $"{file.Name} is larger than the emulator's 256 KB limit.";
+            return;
+        }
+
+        using MemoryStream copy = new();
+        try
+        {
+            await using Stream stream = file.OpenReadStream(WriteGuard.MaxMessageBytes);
+            await stream.CopyToAsync(copy, CancellationToken.None);
+        }
+        catch (Exception exception) when (exception is IOException or JSException)
+        {
+            _fileWarning = $"{file.Name} could not be read.";
+            return;
+        }
+
+        string text;
+        try
+        {
+            text = StrictUtf8.GetString(copy.ToArray());
+        }
+        catch (DecoderFallbackException)
+        {
+            _fileWarning = $"{file.Name} is not a UTF-8 text file.";
+            return;
+        }
+
+        _body = text.StartsWith('\uFEFF') ? text[1..] : text;
+        _fileName = file.Name;
+        _contentTypeChoice = Path.GetExtension(file.Name).ToLowerInvariant() switch
+        {
+            ".json" => "application/json",
+            ".xml" => "application/xml",
+            ".txt" => "text/plain",
+            _ => _contentTypeChoice
+        };
+    }
+
+    /// <summary>
+    /// The file picker offers the files of the chosen type first; for another type any file.
+    /// </summary>
+    private string? FileAccept => _contentTypeChoice switch
+    {
+        "application/json" => ".json,application/json",
+        "application/xml" => ".xml,application/xml,text/xml",
+        "text/plain" => ".txt,text/plain",
+        _ => null
+    };
+
+    private async Task CopyBodyAsync()
+    {
+        bool copied = await Script.CopyTextAsync(_body ?? "");
+        Logger.LogTrace("Copy of the send body: {Copied}", copied);
+        _copyStatusReset?.Cancel();
+        _copyStatusReset?.Dispose();
+        _copyStatusReset = new CancellationTokenSource();
+        _copyStatus = copied ? "Copied" : "Copy is not available on this address";
+        _ = ClearCopyStatusAsync(_copyStatusReset.Token);
+    }
+
+    private async Task ClearCopyStatusAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2), Time, cancellationToken);
+            await InvokeAsync(() =>
+            {
+                _copyStatus = null;
+                StateHasChanged();
+            });
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task SendAsync()
+    {
+        // The disabled button does not stop a second click that arrives before the re-render.
+        if (_sending)
+        {
+            return;
+        }
+
+        _refusal = null;
+        _error = null;
+        _progress = null;
+        OutgoingMessage message;
+        int total;
+        TimeSpan interval;
+        try
+        {
+            message = Build();
+            (total, interval) = Repeat();
+            WriteGuard.Validate(Copy(message, total));
+        }
+        catch (Exception exception) when (exception is WriteRefusedException or FormatException)
+        {
+            _refusal = exception.Message;
+            return;
+        }
+
+        _sending = true;
+        _total = total;
+        _sent = 0;
+        using CancellationTokenSource stop = new();
+        _stop = stop;
+        bool failed = false;
+        try
+        {
+            // The browser drops focus from the Send button once it is disabled; on the panel, Escape still stops.
+            await FocusPanelAsync();
+            while (_sent < total && !stop.IsCancellationRequested)
+            {
+                if (_sent > 0 && interval > TimeSpan.Zero)
+                {
+                    await Task.Delay(interval, Time, stop.Token);
+                }
+
+                await Messages.SendAsync(Target, Copy(message, total), CancellationToken.None);
+                _sent++;
+                if (total > 1 && !_disposed)
+                {
+                    _progress = $"Sent {_sent} of {total}";
+                    StateHasChanged();
+                }
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            // Stopped while waiting for the next send.
+        }
+        catch (WriteRefusedException refused)
+        {
+            _refusal = refused.Message;
+            _progress = ProgressAfterError(total);
+            failed = true;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Sending to {Target} failed after {Sent} of {Total}", Target, _sent, total);
+            _error = EmulatorErrorText.Describe(exception, EmulatorSettings.Value.Host, EmulatorSettings.Value.AmqpPort);
+            _progress = ProgressAfterError(total);
+            failed = true;
+        }
+        finally
+        {
+            _sending = false;
+            _stop = null;
+        }
+
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (!failed && _sent == 0)
+        {
+            // Stopped before the first send: nothing went out, so nothing is confirmed and the panel stays.
+            _progress = null;
+            return;
+        }
+
+        if (!failed)
+        {
+            await OnSent.InvokeAsync(Confirmation(message.ScheduledEnqueueTime, total));
+            return;
+        }
+
+        _focusSendButton = true;
+        if (_sent > 0)
+        {
+            // What went out before the error is in the entity: the page behind the panel shows it.
+            await OnPartlySent.InvokeAsync();
+        }
+    }
+
+    /// <summary>
+    /// Each copy of a run gets its own ID, or duplicate detection would keep only the first.
+    /// </summary>
+    private static OutgoingMessage Copy(OutgoingMessage message, int total)
+    {
+        return total > 1 && string.IsNullOrWhiteSpace(message.MessageId)
+            ? message with { MessageId = Guid.NewGuid().ToString() }
+            : message;
+    }
+
+    private string? ProgressAfterError(int total)
+    {
+        return total > 1 ? $"Sent {_sent} of {total} before the error." : null;
+    }
+
+    private SendConfirmation Confirmation(DateTimeOffset? scheduled, int total)
+    {
+        if (total == 1)
+        {
+            return scheduled is { } at
+                ? new SendConfirmation("Message scheduled", $"Scheduled a message on {Target} for {ScheduledText(at)}.")
+                : new SendConfirmation("Message sent", $"Sent a message to {Target}.");
+        }
+
+        string count = _sent == total ? $"{total} messages" : $"{_sent} of {total} messages";
+        return scheduled is { } time
+            ? new SendConfirmation("Messages scheduled", $"Scheduled {count} on {Target} for {ScheduledText(time)}.")
+            : new SendConfirmation("Messages sent", $"Sent {count} to {Target}.");
+    }
+
+    private (int Total, TimeSpan Interval) Repeat()
+    {
+        if (!_repeat)
+        {
+            return (1, TimeSpan.Zero);
+        }
+
+        const NumberStyles digits = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite;
+        int total = int.TryParse(_repeatCount, digits, CultureInfo.InvariantCulture, out int count) && count is >= 1 and <= 100
+            ? count
+            : throw new FormatException("Number of messages must be a whole number from 1 to 100.");
+        int interval = int.TryParse(_repeatInterval, digits, CultureInfo.InvariantCulture, out int ms) && ms is >= 0 and <= 10_000
+            ? ms
+            : throw new FormatException("Interval between messages in ms must be a whole number from 0 to 10000.");
+        return (total, TimeSpan.FromMilliseconds(interval));
+    }
+
+    /// <summary>
+    /// The time is typed in UTC, so the confirmation always names its form: UTC, or local time with UTC beside it.
+    /// </summary>
+    private string ScheduledText(DateTimeOffset scheduled)
+    {
+        string utc = TimeText.Format(scheduled, TimeDisplay.Utc, null).Shown;
+        if (Settings.Time == TimeDisplay.Utc || Settings.Zone is null)
+        {
+            return utc;
+        }
+
+        return $"{TimeText.Format(scheduled, TimeDisplay.Local, Settings.Zone).Shown} local time ({utc})";
+    }
+
+    private OutgoingMessage Build()
+    {
+        // A ticked box with no value is refused: sending without it would quietly drop what the box asks for.
+        TimeSpan? timeToLive = null;
+        if (_setTimeToLive)
+        {
+            timeToLive = TimeSpan.TryParse(_timeToLive?.Trim(), CultureInfo.InvariantCulture, out TimeSpan parsed)
+                ? parsed
+                : throw new FormatException(
+                    "Write the time to live as hh:mm:ss, for example 00:30:00, or untick Set time to live.");
+        }
+
+        DateTimeOffset? scheduled = null;
+        if (_setScheduled)
+        {
+            scheduled = _scheduled is { } utc
+                ? new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc))
+                : throw new FormatException(
+                    "Choose the scheduled enqueue time, or untick Set scheduled enqueue time.");
+        }
+
+        List<PropertyRow> named = _properties.Where(row => !string.IsNullOrWhiteSpace(row.Key)).ToList();
+        string? duplicate = named.GroupBy(row => row.Key!.Trim()).FirstOrDefault(group => group.Count() > 1)?.Key;
+        if (duplicate is not null)
+        {
+            throw new FormatException($"The property \"{duplicate}\" is listed twice.");
+        }
+
+        return new OutgoingMessage
+        {
+            Body = _body ?? "",
+            ContentType = ContentType,
+            Subject = _subject,
+            MessageId = _messageId,
+            CorrelationId = _correlationId,
+            ReplyTo = _replyTo,
+            ReplyToSessionId = _replyToSessionId,
+            To = _to,
+            SessionId = _sessionId,
+            TimeToLive = timeToLive,
+            ScheduledEnqueueTime = scheduled,
+            ApplicationProperties = named.ToDictionary(row => row.Key!.Trim(),
+                row => PropertyValue.Parse(row.Key!.Trim(), Enum.Parse<PropertyType>(row.Type), row.Value ?? ""))
+        };
+    }
+
+    private static string RemoveLabel(PropertyRow row)
+    {
+        return string.IsNullOrWhiteSpace(row.Key) ? "Remove property" : $"Remove property {row.Key.Trim()}";
+    }
+
+    private sealed class PropertyRow
+    {
+        public string? Key { get; set; }
+
+        public string Type { get; set; } = nameof(PropertyType.String);
+
+        public string? Value { get; set; }
+    }
+
+}

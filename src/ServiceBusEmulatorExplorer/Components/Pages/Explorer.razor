@@ -10,6 +10,7 @@
 @inject WriteGuard Guard
 @inject ILogger<Explorer> Logger
 @inject IOptions<EmulatorOptions> EmulatorSettings
+@inject INotificationService Notifications
 
 <PageTitle>@Entity</PageTitle>
 
@@ -30,7 +31,10 @@
                           ValueChanged="ChangeMode" OptionText="ModeName" OptionValue="ModeName"
                           AriaLabel="Mode" Disabled="@(!CanReceive || _busy)"/>
         </span>
-        <FluentButton OnClick="@(() => _showSend = true)" Disabled="_busy">@SendLabel</FluentButton>
+        @* Keyed by the entity, not the target: another subscription of the same topic also closes the panel. *@
+        <SendAction @key="Entity" Target="SendTargetForEntity" Label="@SendLabel" Disabled="_busy"
+                    RequiresSession="@(TopicName is null && _requiresSession == true)" OnSent="SentAsync"
+                    OnPartlySent="ReloadAsync"/>
     </div>
 }
 
@@ -122,12 +126,6 @@
                             EntityDefaultTimeToLive="_properties?.DefaultMessageTimeToLive" OnClose="CloseDetail"/>
     }
 </div>
-
-@if (_showSend)
-{
-    <SendDialog Target="SendTargetForEntity" RequiresSession="@(TopicName is null && _requiresSession == true)"
-                OnClose="@(() => _showSend = false)" OnSent="SentAsync"/>
-}
 
 @if (_confirmPurge is { } purgeTarget)
 {
@@ -249,7 +247,6 @@
     private bool? _requiresSession;
     private EntityProperties? _properties;
     private EmulatorError? _propertiesError;
-    private bool _showSend;
     private SubQueueKind? _confirmPurge;
     private bool _confirmResend;
     private bool _confirmDeadLetter;
@@ -334,7 +331,6 @@
         _requiresSession = null;
         _properties = null;
         _propertiesError = null;
-        _showSend = false;
         _confirmPurge = null;
         _confirmResend = false;
         _confirmDeadLetter = false;
@@ -595,11 +591,10 @@
         _confirmDeadLetter = false;
     }
 
-    private async Task SentAsync(string description)
+    private async Task SentAsync(SendConfirmation confirmation)
     {
-        _showSend = false;
         ClearActionResult();
-        _actionInfo = description;
+        await Notifications.ShowSuccessToastAsync(confirmation.Title, confirmation.Text);
         await ReloadAsync();
     }
 

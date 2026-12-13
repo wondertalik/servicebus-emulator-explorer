@@ -52,7 +52,8 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
 
         SendResult result = await Tools().SendMessageAsync(
             queue: "orders", body: "{}", subject: "s", messageId: "m-1", correlationId: "c", sessionId: "cart-1",
-            applicationProperties: Properties("""{"text":"a","number":2.5,"flag":false}"""),
+            replyTo: "replies", to: "billing", replyToSessionId: "reply-cart-1",
+            applicationProperties: Properties("""{"text":"a","count":3,"number":2.5,"flag":false}"""),
             timeToLiveSeconds: 90, scheduledEnqueueTimeUtc: "2026-12-02T10:30:00+01:00",
             cancellationToken: CancellationToken);
 
@@ -61,13 +62,31 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
         captured.ContentType.ShouldBe("application/json");
         (captured.Subject, captured.MessageId, captured.CorrelationId, captured.SessionId)
             .ShouldBe(("s", "m-1", "c", "cart-1"));
-        captured.ApplicationProperties.ShouldBe(new Dictionary<string, string>
+        (captured.ReplyTo, captured.To, captured.ReplyToSessionId).ShouldBe(("replies", "billing", "reply-cart-1"));
+        captured.ApplicationProperties.ShouldBe(new Dictionary<string, object>
         {
-            ["text"] = "a", ["number"] = "2.5", ["flag"] = "false"
+            ["text"] = "a", ["count"] = 3L, ["number"] = 2.5d, ["flag"] = false
         });
         captured.TimeToLive.ShouldBe(TimeSpan.FromSeconds(90));
         captured.ScheduledEnqueueTime.ShouldBe(new DateTimeOffset(2026, 12, 2, 9, 30, 0, TimeSpan.Zero));
         result.ShouldBe(new SendResult("queue orders", "m-1", 42, captured.ScheduledEnqueueTime));
+    }
+
+    [Theory]
+    [InlineData("1.0", 1.0)]
+    [InlineData("1e2", 100.0)]
+    public async Task SendMessage_sends_a_number_with_a_fraction_or_an_exponent_as_a_double(string json,
+        double expected)
+    {
+        OutgoingMessage? captured = null;
+        _messages.SendAsync(SendTarget.Queue("orders"), Arg.Do<OutgoingMessage>(message => captured = message),
+            Arg.Any<CancellationToken>()).Returns(new SentMessage("m-1", null));
+
+        await Tools().SendMessageAsync(queue: "orders", body: "{}",
+            applicationProperties: Properties($$"""{"ratio":{{json}}}"""), cancellationToken: CancellationToken);
+
+        captured.ShouldNotBeNull();
+        captured.ApplicationProperties["ratio"].ShouldBeOfType<double>().ShouldBe(expected);
     }
 
     [Fact]
@@ -285,6 +304,15 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
     {
         Enum.GetValues<MessageIdMode>().Select(ResendToolResult.MessageIdModeName)
             .ShouldBe(["automatic", "new", "keep"]);
+    }
+
+    [Fact]
+    public void Properties_refuse_null_naming_the_key()
+    {
+        ToolArgumentException exception = Should.Throw<ToolArgumentException>(() =>
+            ToolArguments.Properties("applicationProperties", Properties("""{"missing":null}""")));
+
+        exception.Message.ShouldBe("applicationProperties value of \"missing\" must be a string, number or boolean.");
     }
 
     [Fact]

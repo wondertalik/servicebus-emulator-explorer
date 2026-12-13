@@ -1,0 +1,66 @@
+@* A page's Send button and the panel it opens; focus goes back to the button when the panel closes. The panel is
+   position: fixed and sits next to the button, so no ancestor may set transform, filter or contain. *@
+<FluentButton @ref="_button" Id="send-button" OnClick="@(() => _open = true)" Disabled="Disabled">@Label</FluentButton>
+@if (_open)
+{
+    <SendPanel Target="Target" RequiresSession="RequiresSession" OnClose="Close" OnSent="SentAsync"
+               OnPartlySent="OnPartlySent"/>
+}
+
+@code {
+    private FluentButton? _button;
+    private bool _open;
+    private bool _focusButton;
+
+    [Parameter] [EditorRequired] public required SendTarget Target { get; set; }
+
+    [Parameter] [EditorRequired] public required string Label { get; set; }
+
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>
+    /// A session-enabled queue needs a session ID on every message.
+    /// </summary>
+    [Parameter]
+    public bool RequiresSession { get; set; }
+
+    /// <summary>
+    /// Raised once the panel has closed after a send, with the confirmation the page shows.
+    /// </summary>
+    [Parameter]
+    public EventCallback<SendConfirmation> OnSent { get; set; }
+
+    /// <summary>
+    /// Raised when an error ends a run after some messages went out; the panel stays open.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnPartlySent { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusButton)
+        {
+            _focusButton = false;
+            if (_button is not null)
+            {
+                await _button.FocusAsync();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Closes the panel; focus goes back to the button once the page has rendered.
+    /// </summary>
+    private void Close()
+    {
+        _open = false;
+        _focusButton = true;
+    }
+
+    private async Task SentAsync(SendConfirmation confirmation)
+    {
+        Close();
+        await OnSent.InvokeAsync(confirmation);
+    }
+
+}

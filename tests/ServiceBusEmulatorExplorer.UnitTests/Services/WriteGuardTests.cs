@@ -57,13 +57,36 @@ public sealed class WriteGuardTests(ITestContextAccessor testContextAccessor)
     }
 
     [Fact]
+    public void WriteGuard_counts_reply_to_to_and_reply_to_session_id_towards_the_limit()
+    {
+        OutgoingMessage message = new()
+        {
+            Body = "", ContentType = null, ReplyTo = "replies", To = "billing", ReplyToSessionId = "reply-1"
+        };
+
+        WriteGuard.EncodedSize(message).ShouldBe("replies".Length + "billing".Length + "reply-1".Length);
+    }
+
+    [Fact]
+    public void WriteGuard_counts_typed_property_values_as_their_text()
+    {
+        OutgoingMessage message = new()
+        {
+            Body = "", ContentType = null,
+            ApplicationProperties = new Dictionary<string, object> { ["n"] = 42L, ["ok"] = true }
+        };
+
+        WriteGuard.EncodedSize(message).ShouldBe("n42".Length + "oktrue".Length);
+    }
+
+    [Fact]
     public void WriteGuard_counts_properties_towards_the_limit()
     {
         OutgoingMessage message = new()
         {
             Body = new string('x', WriteGuard.MaxMessageBytes - 5),
             ContentType = null,
-            ApplicationProperties = new Dictionary<string, string> { ["key"] = "value" }
+            ApplicationProperties = new Dictionary<string, object> { ["key"] = "value" }
         };
 
         Refusal(() => WriteGuard.Validate(message)).ShouldBe(WriteRefusal.TooLarge);
