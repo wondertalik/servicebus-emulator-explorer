@@ -123,20 +123,21 @@ app working: Task 8 changes the property map's type without changing what goes o
 - [x] Task 10: Typed custom properties in the panel (M)
 - [x] Task 11: Repeat send (M)
 - [x] Task 11b: Checkpoint C review: fit and copy the body, filter Browse by type, close dropdowns on resize (S)
+- [x] Task 11c: Five-axis review rounds, every finding fixed (M)
 
 ### Checkpoint C: Feature complete
 
 - [x] Spec success criteria 1 to 8 met
 - [x] All tests, format check and inspection pass: 1021 tests
-- [ ] Maintainer review
+- [x] Maintainer review (Task 11c)
 
 ### Phase 4: Ship
 
-- [ ] Task 12: Feature page, README and screenshots, archive the board (S)
+- [x] Task 12: Feature page, README and screenshots, archive the board (S)
 
 ### Checkpoint D: Complete
 
-- [ ] Spec success criterion 9 met
+- [x] Spec success criterion 9 met
 - [ ] Release build from a fresh clone, all tests, format check, inspection
 - [ ] Maintainer pushes and opens the pull request
 

@@ -262,15 +262,41 @@ are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counte
     click, a full ring after Shift+Tab; Receive opens focused on its panel and closes on Escape. Commit:
     `fix(ui): focus the receive panel itself, ring Browse for keyboard focus only`
 
+- [x] **Task 11c: Five-axis review rounds**
+  - The maintainer ran `/agent-skills:review` here and in a second session (the "reviewer"), then asked for every
+    finding, optional ones included, to be fixed and reviewed again. Three rounds; the last found nothing.
+  - Round 1 (both reviews):
+    - Critical, found in the browser: a body over 32 KB typed or edited in the panel never reached the server (SignalR's
+      default receive limit), so the server kept the old body. The hub now takes 6 × 256 KB + 64 KB. `fb66419`
+    - A ticked schedule or time to live without a value sent anyway; refused now. `2f6d2cd`
+    - A run stopped by an error left the page stale; it reloads when any message went out. × and Escape act as Stop
+      during a run, a second Send click is ignored, and the size check looks at the first copy with its ID. `af1b421`
+    - A failed file read showed the app's error bar, the same file could not be chosen again, and the property rows had
+      no key. `415d910`. Nits: field order, refusal wording, two comments. `4dd2642`
+    - Found in the browser while checking: Escape during a run reached nothing, because focus fell to the page body
+      when Send was disabled. The panel takes focus as a send starts. `0c11b24`
+    - Not confirmed: "the page reload waits for the toast". The list reloaded 149 ms after Send.
+  - Round 2: the file input is replaced only after its read, and focus goes back to the panel after a load (`2d118f7`);
+    a refused focus no longer reads as a failed send, focus returns to Send after an error, success has its own flag
+    (`dad745d`); one owner for the JSON value check (`45cdbdb`, `bf8131d`); `SendAction` holds the Send button, the
+    panel and the focus return for both pages (`2456ad8`).
+  - Round 3: a stop in the moment before the first send confirmed a send that never happened (`fdb4fad`); keyed by the
+    entity again, so another subscription of the same topic closes the panel (`ffe3bf8`).
+  - Left by choice: the panel opens at 44rem and then takes the stored width; each copy of a run makes an admin call and
+    opens a sender; the copy button is duplicated with the message detail panel; `PropertyValue.TryParseTime` also
+    serves the MCP schedule; `SendPanelTests.cs` is over 1,000 lines.
+  - Browser: 40 KB and 250 KB bodies arrive whole; Escape and × stop a run with "Sent 2 of 10 messages"; a 255 KB file
+    loads whole and loads again after an edit; the topic page opens and closes the panel. 1056 tests.
+
 ### Checkpoint C: Feature complete
 
 - [x] Spec success criteria 1–8 met
 - [x] `dotnet test ServiceBusEmulatorExplorer.slnx` (1021 tests), format check, `scripts/inspect-code.sh`
-- [ ] Maintainer review
+- [x] Maintainer review (five-axis review rounds, Task 11c)
 
 ### Phase 4: Ship
 
-- [ ] **Task 12: Feature page, README and screenshots, archive the board**
+- [x] **Task 12: Feature page, README and screenshots, archive the board**
   - Acceptance:
     - `docs/features/send.md` describes the panel, resizing, content types, file load, broker and typed properties,
       repeat send, the toast and the MCP types (with the 2.0.0 change).
@@ -283,10 +309,14 @@ are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counte
   - Files: `docs/features/send.md`, `README.md`, `docs/images/*`, `tasks/*-send-panel.md`
   - Depends: Checkpoint C. Size: S.
   - Commit: `docs: describe the send panel`
+  - Outcome: `docs/features/send.md` rewritten for the panel, including the hub limit and the review decisions; the
+    features index, README (screenshot, size bullet, Send bullet) and `site/index.html` (screenshot, feature line)
+    updated. Screenshots taken on an isolated compose stack (own project name and ports, `--env-file /dev/null`, taken
+    down with its volumes) with nine invented orders; the body is loaded from an invented `order-41060.json`.
 
 ### Checkpoint D: Complete
 
-- [ ] Spec success criterion 9 met
+- [x] Spec success criterion 9 met
 - [ ] `dotnet build ServiceBusEmulatorExplorer.slnx --configuration Release` from a fresh clone, all tests, format
       check, inspection
 - [ ] Maintainer pushes and opens the pull request

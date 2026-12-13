@@ -1,6 +1,6 @@
 # Spec: Send panel
 
-Status: approved 2026-12-13. Changes the [send](../docs/features/send.md) feature; its page is rewritten when
+Status: approved 2026-12-13. Changes the [send](../../../docs/features/send.md) feature; its page is rewritten when
 this ships.
 
 ## Assumptions
@@ -158,7 +158,7 @@ Empty text fields are not sent, as today.
   A value outside these limits is refused before the first send, naming the field.
 - Sends one after another. A message without a message ID gets a new GUID for **each** send. With a message ID set,
   the panel warns that on an entity with duplicate detection only the first copy will arrive (see
-  [emulator limits](../docs/features/emulator-limits.md)).
+  [emulator limits](../../../docs/features/emulator-limits.md)).
 - The write guard checks the message once before the first send, as the first copy goes out (with its message ID).
 - While sending, the panel shows progress ("Sent 4 of 10") and a **Stop** button. Stop ends the run after the current
   send. The panel stays open. During a run the close button and Escape act as Stop, so a run is not cut short without
