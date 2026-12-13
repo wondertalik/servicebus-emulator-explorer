@@ -68,8 +68,7 @@ ID of a dead letter inside the detection window would be dropped, and completing
 
 - The confirmation reads the target's duplicate detection before it opens. Meanwhile the action buttons are disabled
   and a second click is ignored. The previous result stays visible until the re-send is confirmed, so cancelling the
-  dialog loses nothing. Open issue #9 reports a double click that reads the target twice, and a cancel that clears
-  the previous result.
+  dialog loses nothing.
 - Disabled on session-enabled entities; hidden in read-only mode.
 
 ## MCP tool
