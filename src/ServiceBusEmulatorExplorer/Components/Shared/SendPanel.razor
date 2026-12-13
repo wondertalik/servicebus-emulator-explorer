@@ -296,7 +296,7 @@
             // After a failed send, once the button is enabled again: the user can fix the message and send again.
             _focusSendButton = false;
             FluentButton send = _sendButton;
-            await FocusAsync(() => send.FocusAsync(false));
+            await FocusAsync(() => send.FocusAsync());
         }
 
         if (!firstRender)
