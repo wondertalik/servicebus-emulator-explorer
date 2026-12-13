@@ -1232,6 +1232,39 @@ public sealed class SendPanelTests : ExplorerComponentTest
         JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2);
     }
 
+    [Fact]
+    public async Task The_file_input_is_replaced_only_after_its_file_was_read()
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        TaskCompletionSource gate = new();
+        IBrowserFile file = Substitute.For<IBrowserFile>();
+        file.Name.Returns("order.json");
+        file.Size.Returns(2);
+        file.OpenReadStream(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(new GatedStream("{}"u8.ToArray(), gate.Task));
+        InputFile before = panel.FindComponent<InputFile>().Instance;
+
+        Task loading = panel.InvokeAsync(() => before.OnChange.InvokeAsync(new InputFileChangeEventArgs([file])));
+        panel.FindComponent<InputFile>().Instance.ShouldBeSameAs(before);
+        gate.SetResult();
+        await loading;
+
+        panel.FindComponent<InputFile>().Instance.ShouldNotBeSameAs(before);
+        panel.FindComponent<FluentTextArea>().Instance.Value.ShouldBe("{}");
+    }
+
+    [Fact]
+    public void After_a_file_is_loaded_focus_goes_back_to_the_panel()
+    {
+        // The picker was opened from the input that is replaced; without this, focus falls to the page body.
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        JSInterop.VerifyFocusAsyncInvoke();
+
+        panel.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("{}", "order.json"));
+
+        panel.WaitForAssertion(() => JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2));
+    }
+
     private OutgoingMessage[] SentMessages()
     {
         return [.. Messages.ReceivedCalls().Select(call => (OutgoingMessage) call.GetArguments()[1]!)];
@@ -1331,5 +1364,74 @@ public sealed class SendPanelTests : ExplorerComponentTest
             .Single(button => button.Instance.Appearance == ButtonAppearance.Primary);
         await panel.InvokeAsync(() => send.Instance.OnClick.InvokeAsync());
         return sent;
+    }
+
+    /// <summary>
+    /// A file stream whose reads wait for the test to open the gate.
+    /// </summary>
+    private sealed class GatedStream(byte[] content, Task gate) : Stream
+    {
+        private readonly MemoryStream _inner = new(content);
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer,
+            CancellationToken cancellationToken = default)
+        {
+            await gate.WaitAsync(cancellationToken);
+            return await _inner.ReadAsync(buffer, cancellationToken);
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count,
+            CancellationToken cancellationToken)
+        {
+            return ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void SetLength(long value)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            throw new NotSupportedException();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
     }
 }

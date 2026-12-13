@@ -338,6 +338,21 @@
         _self?.Dispose();
     }
 
+    /// <summary>
+    /// Moves focus to the panel itself; a focus the browser cannot take is a courtesy lost, not a failure.
+    /// </summary>
+    private async Task FocusPanelAsync()
+    {
+        try
+        {
+            await _panel.FocusAsync();
+        }
+        catch (Exception exception) when (exception is JSException or JSDisconnectedException)
+        {
+            Logger.LogDebug("The send panel could not take focus");
+        }
+    }
+
     private Task CloseOnEscapeAsync(KeyboardEventArgs args)
     {
         return args.Key == "Escape" ? CloseOrStopAsync() : Task.CompletedTask;
@@ -363,14 +378,31 @@
     private async Task LoadFileAsync(InputFileChangeEventArgs args)
     {
         _fileWarning = null;
-        IBrowserFile file = args.File;
+        try
+        {
+            await ReadFileAsync(args.File);
+        }
+        finally
+        {
+            // Replaced only now, while nothing reads from it: the same file can then be chosen again.
+            _fileLoads++;
+        }
+
+        // The picker was opened from the input that is replaced: focus stays in the panel, where Escape works.
+        await FocusPanelAsync();
+    }
+
+    /// <summary>
+    /// Reads the file into the body, or sets the warning that says why it was not taken.
+    /// </summary>
+    private async Task ReadFileAsync(IBrowserFile file)
+    {
         if (file.Size > WriteGuard.MaxMessageBytes)
         {
             _fileWarning = $"{file.Name} is larger than the emulator's 256 KB limit.";
             return;
         }
 
-        _fileLoads++;
         using MemoryStream copy = new();
         try
         {
