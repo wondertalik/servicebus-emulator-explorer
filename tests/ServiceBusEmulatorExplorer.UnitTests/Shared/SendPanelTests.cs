@@ -1219,6 +1219,19 @@ public sealed class SendPanelTests : ExplorerComponentTest
         PropertyInput(panel, "Property value", 0).Instance.ShouldBeSameAs(secondValue);
     }
 
+    [Fact]
+    public async Task Starting_a_send_moves_focus_to_the_panel_so_Escape_still_reaches_it()
+    {
+        // The browser drops focus from the Send button when it is disabled, and Escape then goes nowhere.
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await SetBodyAsync(panel, "{}");
+        JSInterop.VerifyFocusAsyncInvoke();
+
+        await ClickSendAsync(panel);
+
+        JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2);
+    }
+
     private OutgoingMessage[] SentMessages()
     {
         return [.. Messages.ReceivedCalls().Select(call => (OutgoingMessage) call.GetArguments()[1]!)];

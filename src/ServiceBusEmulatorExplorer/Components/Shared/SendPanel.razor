@@ -476,6 +476,8 @@
         _stop = stop;
         try
         {
+            // The browser drops focus from the Send button once it is disabled; on the panel, Escape still stops.
+            await _panel.FocusAsync();
             while (_sent < total && !stop.IsCancellationRequested)
             {
                 if (_sent > 0 && interval > TimeSpan.Zero)
