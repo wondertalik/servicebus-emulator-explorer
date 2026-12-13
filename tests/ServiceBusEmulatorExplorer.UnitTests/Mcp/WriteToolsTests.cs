@@ -53,7 +53,7 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
         SendResult result = await Tools().SendMessageAsync(
             queue: "orders", body: "{}", subject: "s", messageId: "m-1", correlationId: "c", sessionId: "cart-1",
             replyTo: "replies", to: "billing", replyToSessionId: "reply-cart-1",
-            applicationProperties: Properties("""{"text":"a","number":2.5,"flag":false}"""),
+            applicationProperties: Properties("""{"text":"a","count":3,"number":2.5,"flag":false}"""),
             timeToLiveSeconds: 90, scheduledEnqueueTimeUtc: "2026-12-02T10:30:00+01:00",
             cancellationToken: CancellationToken);
 
@@ -65,7 +65,7 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
         (captured.ReplyTo, captured.To, captured.ReplyToSessionId).ShouldBe(("replies", "billing", "reply-cart-1"));
         captured.ApplicationProperties.ShouldBe(new Dictionary<string, object>
         {
-            ["text"] = "a", ["number"] = "2.5", ["flag"] = "false"
+            ["text"] = "a", ["count"] = 3L, ["number"] = 2.5d, ["flag"] = false
         });
         captured.TimeToLive.ShouldBe(TimeSpan.FromSeconds(90));
         captured.ScheduledEnqueueTime.ShouldBe(new DateTimeOffset(2026, 12, 2, 9, 30, 0, TimeSpan.Zero));
@@ -287,6 +287,15 @@ public sealed class WriteToolsTests(ITestContextAccessor testContextAccessor)
     {
         Enum.GetValues<MessageIdMode>().Select(ResendToolResult.MessageIdModeName)
             .ShouldBe(["automatic", "new", "keep"]);
+    }
+
+    [Fact]
+    public void Properties_refuse_null_naming_the_key()
+    {
+        ToolArgumentException exception = Should.Throw<ToolArgumentException>(() =>
+            ToolArguments.Properties("applicationProperties", Properties("""{"missing":null}""")));
+
+        exception.Message.ShouldBe("applicationProperties value of \"missing\" must be a string, number or boolean.");
     }
 
     [Fact]

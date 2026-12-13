@@ -54,7 +54,8 @@ public sealed class WriteTools(IMessageService messages, ILogger<WriteTools> log
         string? to = null,
         [Description("Reply-to session ID: the session the reply belongs in.")]
         string? replyToSessionId = null,
-        [Description("Application properties: names with string values (numbers and booleans are sent as text).")]
+        [Description("Application properties: names with string, number or boolean values, each sent with its " +
+                     "type (a whole number as long, any other number as double).")]
         IReadOnlyDictionary<string, JsonElement>? applicationProperties = null,
         [Description("Time to live in seconds, at most 3600. Default: the entity's.")]
         int? timeToLiveSeconds = null,

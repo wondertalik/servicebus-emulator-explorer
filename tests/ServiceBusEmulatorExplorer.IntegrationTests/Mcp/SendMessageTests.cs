@@ -34,7 +34,7 @@ public sealed class SendMessageTests(EmulatorFixture fixture, ITestContextAccess
                 ["to"] = "mcp-send-billing",
                 ["replyToSessionId"] = "mcp-send-reply-session",
                 ["applicationProperties"] = new Dictionary<string, object>
-                    { ["customer"] = "c-7", ["attempt"] = 2, ["urgent"] = true },
+                    { ["customer"] = "c-7", ["attempt"] = 2, ["ratio"] = 0.5, ["urgent"] = true },
                 ["timeToLiveSeconds"] = 600
             }, CancellationToken));
 
@@ -44,15 +44,20 @@ public sealed class SendMessageTests(EmulatorFixture fixture, ITestContextAccess
         message.Subject.ShouldBe("order-created");
         message.CorrelationId.ShouldBe("mcp-send-full-correlation");
         message.TimeToLive.ShouldBe(TimeSpan.FromMinutes(10));
-        // The SDK adds Diagnostic-Id when tracing is on; the sent properties are all there, as text.
+        // The SDK adds Diagnostic-Id when tracing is on; peek shows each sent value as invariant text.
         message.ApplicationProperties.ShouldContainKeyAndValue("customer", "c-7");
         message.ApplicationProperties.ShouldContainKeyAndValue("attempt", "2");
-        message.ApplicationProperties.ShouldContainKeyAndValue("urgent", "true");
+        message.ApplicationProperties.ShouldContainKeyAndValue("ratio", "0.5");
+        message.ApplicationProperties.ShouldContainKeyAndValue("urgent", "True");
         message.BodyJson!.Value.GetProperty("order").GetString().ShouldBe("mcp-send-full");
         await using ServiceBusReceiver receiver = fixture.Client.CreateReceiver("mcp-send");
         ServiceBusReceivedMessage raw = (await receiver.PeekMessageAsync(message.SequenceNumber, CancellationToken))!;
         (raw.ReplyTo, raw.To, raw.ReplyToSessionId)
             .ShouldBe(("mcp-send-replies", "mcp-send-billing", "mcp-send-reply-session"));
+        raw.ApplicationProperties["customer"].ShouldBeOfType<string>();
+        raw.ApplicationProperties["attempt"].ShouldBeOfType<long>().ShouldBe(2L);
+        raw.ApplicationProperties["ratio"].ShouldBeOfType<double>().ShouldBe(0.5d);
+        raw.ApplicationProperties["urgent"].ShouldBeOfType<bool>().ShouldBeTrue();
     }
 
     [Fact]

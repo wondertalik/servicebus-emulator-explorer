@@ -119,7 +119,7 @@ app working: Task 8 changes the property map's type without changing what goes o
 ### Phase 3: Typed properties and repeat send
 
 - [x] Task 8: Typed application properties in the model and service (M)
-- [ ] Task 9: MCP sends numbers and booleans typed, breaking (S)
+- [x] Task 9: MCP sends numbers and booleans typed, breaking (S)
 - [ ] Task 10: Typed custom properties in the panel (M)
 - [ ] Task 11: Repeat send (M)
 

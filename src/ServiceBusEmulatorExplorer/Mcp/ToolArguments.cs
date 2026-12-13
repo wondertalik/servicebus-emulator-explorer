@@ -104,7 +104,8 @@ public static class ToolArguments
     }
 
     /// <summary>
-    /// Application properties: string values, or numbers and booleans, which are sent as their text.
+    /// Application properties: strings stay strings, a whole number in the long range becomes a long, any other
+    /// number a double, and a boolean a bool.
     /// </summary>
     public static IReadOnlyDictionary<string, object> Properties(string argument,
         IReadOnlyDictionary<string, JsonElement>? properties)
@@ -119,8 +120,8 @@ public static class ToolArguments
 
             result[key] = value.ValueKind switch
             {
-                JsonValueKind.String => value.GetString()!,
-                JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => value.GetRawText(),
+                JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False =>
+                    PropertyValue.FromJson(key, value),
                 // The key is named; the value is not repeated.
                 _ => throw new ToolArgumentException(argument,
                     $"{argument} value of \"{key}\" must be a string, number or boolean.")

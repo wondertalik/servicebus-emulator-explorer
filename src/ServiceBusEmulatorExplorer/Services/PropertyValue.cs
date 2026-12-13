@@ -47,7 +47,8 @@ public static class PropertyValue
         return value.ValueKind switch
         {
             JsonValueKind.String => value.GetString()!,
-            JsonValueKind.Number => value.TryGetInt64(out long whole) ? whole : value.GetDouble(),
+            // Boxed apart: a plain conditional would widen the long to double.
+            JsonValueKind.Number => value.TryGetInt64(out long whole) ? (object) whole : value.GetDouble(),
             JsonValueKind.True => true,
             JsonValueKind.False => false,
             _ => throw new FormatException($"The property \"{key}\" must be a string, number or boolean.")

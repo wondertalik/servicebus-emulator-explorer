@@ -24,7 +24,7 @@ public sealed class PropertyValueTests
     [InlineData("9223372036854775807", long.MaxValue)]
     public void Whole_number_is_sent_as_a_long(string text, long expected)
     {
-        PropertyValue.Parse("count", PropertyType.Number, text).ShouldBe(expected);
+        PropertyValue.Parse("count", PropertyType.Number, text).ShouldBeOfType<long>().ShouldBe(expected);
     }
 
     [Theory]
@@ -34,7 +34,7 @@ public sealed class PropertyValueTests
     [InlineData("9223372036854775808", 9223372036854775808d)]
     public void Other_number_is_sent_as_a_double(string text, double expected)
     {
-        PropertyValue.Parse("ratio", PropertyType.Number, text).ShouldBe(expected);
+        PropertyValue.Parse("ratio", PropertyType.Number, text).ShouldBeOfType<double>().ShouldBe(expected);
     }
 
     [Theory]
@@ -58,7 +58,7 @@ public sealed class PropertyValueTests
     [InlineData(" false ", false)]
     public void Boolean_is_true_or_false_in_any_case(string text, bool expected)
     {
-        PropertyValue.Parse("urgent", PropertyType.Boolean, text).ShouldBe(expected);
+        PropertyValue.Parse("urgent", PropertyType.Boolean, text).ShouldBeOfType<bool>().ShouldBe(expected);
     }
 
     [Theory]
@@ -80,7 +80,7 @@ public sealed class PropertyValueTests
     [InlineData("2026-12-13T10:00Z")]
     public void Date_with_z_or_an_offset_is_sent_as_a_point_in_time(string text)
     {
-        PropertyValue.Parse("due", PropertyType.Date, text)
+        PropertyValue.Parse("due", PropertyType.Date, text).ShouldBeOfType<DateTimeOffset>()
             .ShouldBe(new DateTimeOffset(2026, 12, 13, 10, 0, 0, TimeSpan.Zero));
     }
 
@@ -113,7 +113,10 @@ public sealed class PropertyValueTests
     {
         using JsonDocument document = JsonDocument.Parse(json);
 
-        PropertyValue.FromJson("key", document.RootElement).ShouldBe(expected);
+        object value = PropertyValue.FromJson("key", document.RootElement);
+
+        value.GetType().ShouldBe(expected.GetType());
+        value.ShouldBe(expected);
     }
 
     [Theory]

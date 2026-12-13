@@ -182,7 +182,12 @@ are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counte
   - Depends: Checkpoint B. Size: M.
   - Commit: `refactor(send): carry application properties as typed values`
 
-- [ ] **Task 9: MCP sends numbers and booleans typed (breaking)**
+- [x] **Task 9: MCP sends numbers and booleans typed (breaking)**
+  - Outcome: `ToolArguments.Properties` goes through `PropertyValue.FromJson`. Found and fixed a bug from Task 8: the
+    conditional `TryGetInt64 ? whole : GetDouble()` widened every whole number to `double`; the parser tests now assert
+    the exact CLR type (they passed before because Shouldly compares 42L and 42d as equal). Peek still shows a value
+    with `Convert.ToString`, so a typed `bool` now reads `True` in `peek_messages` (the round-trip test was updated);
+    changing the display format is not part of this feature. 132 MCP integration tests pass.
   - Acceptance:
     - `send_message` sends JSON numbers as `long`/`double` and booleans as `bool`, through `PropertyValue`. Strings stay
       strings.
