@@ -83,8 +83,6 @@ public static class ToolArguments
         return value ?? throw new ToolArgumentException(argument, $"{argument} is required: {hint}");
     }
 
-    // ISO 8601 with Z or an offset; seconds and fractions of a second are optional.
-
     /// <summary>
     /// An optional time in ISO 8601 with Z or an offset, such as <c>2026-12-02T10:30:00Z</c>, as UTC. A time without
     /// either, a date alone and every other notation are refused: they would be guessed at.

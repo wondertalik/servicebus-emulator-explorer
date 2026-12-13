@@ -739,7 +739,7 @@ public sealed class SendPanelTests : ExplorerComponentTest
         await ClickSendAsync(panel);
 
         panel.Find("fluent-message-bar").TextContent
-            .ShouldContain("The application property \"retries\" is listed twice.");
+            .ShouldContain("The property \"retries\" is listed twice.");
         Messages.ReceivedCalls().ShouldBeEmpty();
     }
 

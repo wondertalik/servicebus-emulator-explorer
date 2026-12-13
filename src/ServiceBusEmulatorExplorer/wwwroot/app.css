@@ -586,12 +586,12 @@ body[data-theme="dark"] .receive-mode-choice input {
     outline: none;
 }
 
-/* No text gets selected while the edge is dragged. */
 /* Focused when it opens, but not reachable by Tab: no ring around the whole panel. */
 .side-panel:focus {
     outline: none;
 }
 
+/* No text gets selected while the edge is dragged. */
 .send-panel.resizing {
     user-select: none;
 }

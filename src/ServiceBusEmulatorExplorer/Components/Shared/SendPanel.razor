@@ -181,50 +181,61 @@
 </aside>
 
 @code {
-    private readonly string _titleId = $"panel-{Guid.NewGuid():N}";
-    private static readonly string[] PropertyTypes = Enum.GetNames<PropertyType>();
-    private readonly List<PropertyRow> _properties = [];
     private const string OtherContentType = "Other…";
+    private const string WidthSetting = "sendPanelWidth";
 
     private static readonly string[] ContentTypeChoices =
         ["text/plain", "application/xml", OutgoingMessage.DefaultContentType, OtherContentType];
 
-    private ElementReference _panel;
-    private string? _contentTypeChoice = OutgoingMessage.DefaultContentType;
-    private string? _customContentType;
+    private static readonly string[] PropertyTypes = Enum.GetNames<PropertyType>();
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
-    private string? _fileName;
-    private string? _fileWarning;
-    private int _fileLoads;
-    private bool _setTimeToLive;
-    private bool _setScheduled;
-    private const string WidthSetting = "sendPanelWidth";
+
+    private readonly string _titleId = $"panel-{Guid.NewGuid():N}";
+    private readonly List<PropertyRow> _properties = [];
+
+    // The panel and its width.
+    private ElementReference _panel;
     private ElementReference _resizer;
     private DotNetObjectReference<SendPanel>? _self;
     private double _width = PanelWidth.Default;
     private double? _window;
+
+    // The body, its file and its tools.
+    private string? _contentTypeChoice = OutgoingMessage.DefaultContentType;
+    private string? _customContentType;
     private string? _body;
-    private string? _subject;
-    private string? _messageId;
-    private string? _correlationId;
-    private string? _replyTo;
-    private string? _replyToSessionId;
-    private string? _to;
-    private string? _sessionId;
-    private string? _timeToLive;
-    private DateTime? _scheduled;
-    private bool _sending;
+    private string? _fileName;
+    private string? _fileWarning;
+    private int _fileLoads;
     private bool _fitBody;
     private string? _copyStatus;
     private CancellationTokenSource? _copyStatusReset;
+
+    // Broker properties.
+    private string? _correlationId;
+    private string? _messageId;
+    private string? _replyTo;
+    private string? _replyToSessionId;
+    private string? _subject;
+    private string? _to;
+    private string? _sessionId;
+    private bool _setTimeToLive;
+    private string? _timeToLive;
+    private bool _setScheduled;
+    private DateTime? _scheduled;
+
+    // Repeat send and the run in progress.
     private bool _repeat;
     private string? _repeatCount = "1";
     private string? _repeatInterval = "0";
+    private bool _sending;
     private int _sent;
     private int _total;
     private string? _progress;
     private CancellationTokenSource? _stop;
     private bool _disposed;
+
+    // What the last attempt reported.
     private string? _refusal;
     private EmulatorError? _error;
 
@@ -604,7 +615,7 @@
         string? duplicate = named.GroupBy(row => row.Key!.Trim()).FirstOrDefault(group => group.Count() > 1)?.Key;
         if (duplicate is not null)
         {
-            throw new FormatException($"The application property \"{duplicate}\" is listed twice.");
+            throw new FormatException($"The property \"{duplicate}\" is listed twice.");
         }
 
         return new OutgoingMessage
