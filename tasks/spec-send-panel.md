@@ -125,6 +125,9 @@ Out of scope:
 | Time to live | behind a **Set time to live** checkbox; hh:mm:ss, at most 01:00:00 |
 | Scheduled enqueue time | behind a **Set scheduled enqueue time** checkbox; UTC |
 
+A ticked **Set time to live** or **Set scheduled enqueue time** with no value is refused before anything is sent
+("…, or untick Set time to live"); sending without it would quietly drop what the box asks for.
+
 Empty text fields are not sent, as today.
 
 ### Custom properties

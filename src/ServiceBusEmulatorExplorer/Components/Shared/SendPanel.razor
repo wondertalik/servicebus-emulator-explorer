@@ -531,12 +531,23 @@
 
     private OutgoingMessage Build()
     {
+        // A ticked box with no value is refused: sending without it would quietly drop what the box asks for.
         TimeSpan? timeToLive = null;
-        if (_setTimeToLive && !string.IsNullOrWhiteSpace(_timeToLive))
+        if (_setTimeToLive)
         {
-            timeToLive = TimeSpan.TryParse(_timeToLive, CultureInfo.InvariantCulture, out TimeSpan parsed)
+            timeToLive = TimeSpan.TryParse(_timeToLive?.Trim(), CultureInfo.InvariantCulture, out TimeSpan parsed)
                 ? parsed
-                : throw new FormatException("Write the time to live as hh:mm:ss, for example 00:30:00.");
+                : throw new FormatException(
+                    "Write the time to live as hh:mm:ss, for example 00:30:00, or untick Set time to live.");
+        }
+
+        DateTimeOffset? scheduled = null;
+        if (_setScheduled)
+        {
+            scheduled = _scheduled is { } utc
+                ? new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc))
+                : throw new FormatException(
+                    "Choose the scheduled enqueue time, or untick Set scheduled enqueue time.");
         }
 
         List<PropertyRow> named = _properties.Where(row => !string.IsNullOrWhiteSpace(row.Key)).ToList();
@@ -558,7 +569,7 @@
             To = _to,
             SessionId = _sessionId,
             TimeToLive = timeToLive,
-            ScheduledEnqueueTime = _setScheduled && _scheduled is { } utc ? new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)) : null,
+            ScheduledEnqueueTime = scheduled,
             ApplicationProperties = named.ToDictionary(row => row.Key!.Trim(),
                 row => PropertyValue.Parse(row.Key!.Trim(), Enum.Parse<PropertyType>(row.Type), row.Value ?? ""))
         };

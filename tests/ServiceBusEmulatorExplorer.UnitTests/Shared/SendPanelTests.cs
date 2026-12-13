@@ -1056,6 +1056,38 @@ public sealed class SendPanelTests : ExplorerComponentTest
             .Single(button => button.Find("fluent-button").TextContent.Trim() == "Copy");
     }
 
+    [Fact]
+    public async Task A_ticked_schedule_without_a_time_is_refused_instead_of_sent_at_once()
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await SetBodyAsync(panel, "{}");
+        await panel.Find("input.set-scheduled").ChangeAsync(new ChangeEventArgs { Value = true });
+
+        await ClickSendAsync(panel);
+
+        panel.Find("fluent-message-bar").TextContent
+            .ShouldContain("Choose the scheduled enqueue time, or untick Set scheduled enqueue time.");
+        Messages.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("half an hour")]
+    public async Task A_ticked_time_to_live_that_is_empty_or_unreadable_is_refused(string text)
+    {
+        IRenderedComponent<SendPanel> panel = RenderQueuePanel();
+        await SetBodyAsync(panel, "{}");
+        await panel.Find("input.set-time-to-live").ChangeAsync(new ChangeEventArgs { Value = true });
+        await TypeAsync(panel, "Time to live (hh:mm:ss, at most 01:00:00)", text);
+
+        await ClickSendAsync(panel);
+
+        panel.Find("fluent-message-bar").TextContent
+            .ShouldContain("Write the time to live as hh:mm:ss, for example 00:30:00, or untick Set time to live.");
+        Messages.ReceivedCalls().ShouldBeEmpty();
+    }
+
     private OutgoingMessage[] SentMessages()
     {
         return [.. Messages.ReceivedCalls().Select(call => (OutgoingMessage) call.GetArguments()[1]!)];
