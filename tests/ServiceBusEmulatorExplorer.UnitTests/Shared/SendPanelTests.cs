@@ -70,11 +70,9 @@ public sealed class SendPanelTests : ExplorerComponentTest
         _module.Setup<string?>("read", _ => true).SetResult(null);
         IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
             .Add(component => component.Target, SendTarget.Queue("orders")));
-        IRenderedComponent<FluentTextInput> contentType = panel.FindComponents<FluentTextInput>()
-            .Single(input => input.Instance.Label == "Content type");
 
         panel.FindAll("label[required]").ShouldHaveSingleItem().TextContent.ShouldBe("Message body");
-        await panel.InvokeAsync(() => contentType.Instance.ValueChanged.InvokeAsync("text/plain"));
+        await ChooseContentTypeAsync(panel, "text/plain");
 
         // Any body, an empty one too, is accepted with another content type.
         panel.FindAll("label[required]").ShouldBeEmpty();
@@ -339,6 +337,108 @@ public sealed class SendPanelTests : ExplorerComponentTest
         panel.Find("aside").GetAttribute("style").ShouldBe("--send-panel-width: 90rem");
         _module.Invocations["write"].ShouldContain(call =>
             (string?) call.Arguments[0] == "sendPanelWidth" && (string?) call.Arguments[1] == "90");
+    }
+
+    [Fact]
+    public void Content_type_is_a_list_of_three_types_and_other_with_json_chosen()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+
+        FluentSelect<string, string> select = ContentTypeSelect(panel).Instance;
+        select.Label.ShouldBe("Content type");
+        select.Items.ShouldBe(["text/plain", "application/xml", "application/json", "Other…"]);
+        select.Value.ShouldBe("application/json");
+        panel.FindComponents<FluentTextInput>()
+            .ShouldNotContain(input => input.Instance.Label == "Custom content type");
+    }
+
+    [Theory]
+    [InlineData("text/plain")]
+    [InlineData("application/xml")]
+    public async Task A_chosen_content_type_is_sent(string contentType)
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+        await panel.InvokeAsync(() => panel.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("hello"));
+
+        await ChooseContentTypeAsync(panel, contentType);
+        await ClickSendAsync(panel);
+
+        await Messages.Received(1).SendAsync(SendTarget.Queue("orders"),
+            Arg.Is<OutgoingMessage>(message => message.ContentType == contentType), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Other_shows_a_field_whose_json_type_is_still_checked_as_json()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+        await panel.InvokeAsync(() =>
+            panel.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("{\"id\":"));
+
+        await ChooseContentTypeAsync(panel, "Other…");
+        await panel.InvokeAsync(() => CustomContentType(panel).Instance.ValueChanged
+            .InvokeAsync("application/cloudevents+json"));
+        await ClickSendAsync(panel);
+
+        panel.FindAll("label[required]").Select(label => label.TextContent).ShouldContain("Message body");
+        panel.Markup.ShouldContain("not valid JSON");
+        await Messages.DidNotReceive()
+            .SendAsync(Arg.Any<SendTarget>(), Arg.Any<OutgoingMessage>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task A_typed_custom_content_type_is_sent_as_typed()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+        await panel.InvokeAsync(() => panel.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("a,b"));
+
+        await ChooseContentTypeAsync(panel, "Other…");
+        await panel.InvokeAsync(() => CustomContentType(panel).Instance.ValueChanged.InvokeAsync("text/csv"));
+        await ClickSendAsync(panel);
+
+        await Messages.Received(1).SendAsync(SendTarget.Queue("orders"),
+            Arg.Is<OutgoingMessage>(message => message.ContentType == "text/csv"), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task An_empty_custom_content_type_sends_none()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        IRenderedComponent<SendPanel> panel = Render<SendPanel>(parameters => parameters
+            .Add(component => component.Target, SendTarget.Queue("orders")));
+        await panel.InvokeAsync(() => panel.FindComponent<FluentTextArea>().Instance.ValueChanged.InvokeAsync("hello"));
+
+        await ChooseContentTypeAsync(panel, "Other…");
+        await ClickSendAsync(panel);
+
+        panel.FindAll("label[required]").ShouldBeEmpty();
+        await Messages.Received(1).SendAsync(SendTarget.Queue("orders"),
+            Arg.Is<OutgoingMessage>(message => message.ContentType == null), Arg.Any<CancellationToken>());
+    }
+
+    private static IRenderedComponent<FluentSelect<string, string>> ContentTypeSelect(
+        IRenderedComponent<SendPanel> panel)
+    {
+        return panel.FindComponents<FluentSelect<string, string>>()
+            .Single(select => select.Instance.Label == "Content type");
+    }
+
+    private static IRenderedComponent<FluentTextInput> CustomContentType(IRenderedComponent<SendPanel> panel)
+    {
+        return panel.FindComponents<FluentTextInput>().Single(input => input.Instance.Label == "Custom content type");
+    }
+
+    private static Task ChooseContentTypeAsync(IRenderedComponent<SendPanel> panel, string choice)
+    {
+        return panel.InvokeAsync(() => ContentTypeSelect(panel).Instance.ValueChanged.InvokeAsync(choice));
     }
 
     private static async Task ClickSendAsync(IRenderedComponent<SendPanel> panel)

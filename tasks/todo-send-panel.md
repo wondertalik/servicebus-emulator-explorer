@@ -83,14 +83,16 @@ are written in full. Sizes: S is 1–2 files, M is 3–5 files (tests not counte
 
 ### Checkpoint A: Panel shell
 
-- [ ] `dotnet test tests/ServiceBusEmulatorExplorer.UnitTests`, format check, `scripts/inspect-code.sh`
-- [ ] Browser against the compose stack (own `COMPOSE_PROJECT_NAME`, `--env-file /dev/null`): queue, session queue,
-      subscription, topic page; drag and keyboard resize; light and dark
-- [ ] Maintainer review
+- [x] `dotnet test tests/ServiceBusEmulatorExplorer.UnitTests`, format check, `scripts/inspect-code.sh`
+- [x] Browser against the maintainer's running stack (explorer from source): queue, session queue, subscription, topic
+      page; drag and keyboard resize; light and dark
+- [x] Maintainer review (continued with `/build auto`)
 
 ### Phase 2: Portal fields
 
-- [ ] **Task 4: Content type dropdown with Other…**
+- [x] **Task 4: Content type dropdown with Other…**
+  - Outcome: a `FluentSelect` with the three types and Other…, which shows a "Custom content type" field; an empty one
+    sends no content type. Body required and the JSON check follow the effective type. 7 new tests.
   - Acceptance:
     - A dropdown with `text/plain`, `application/xml`, `application/json` (default) and **Other…**, which shows a text
       field. An empty custom value sends no content type.

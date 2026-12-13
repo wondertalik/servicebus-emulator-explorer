@@ -99,13 +99,13 @@ app working: Task 8 changes the property map's type without changing what goes o
 
 ### Checkpoint A: Panel shell
 
-- [ ] All tests, format check and inspection pass
-- [ ] Browser: queue, session queue, subscription, topic page; drag and keyboard resize; light and dark
-- [ ] Maintainer review
+- [x] All tests, format check and inspection pass
+- [x] Browser: queue, session queue, subscription, topic page; drag and keyboard resize; light and dark
+- [x] Maintainer review (continued with `/build auto`)
 
 ### Phase 2: Portal fields
 
-- [ ] Task 4: Content type dropdown with Other… (S)
+- [x] Task 4: Content type dropdown with Other… (S)
 - [ ] Task 5: Load the body from a file (M)
 - [ ] Task 6: Reply To, To and Reply To Session ID in the model, service and MCP (M)
 - [ ] Task 7: Reply To, To and Reply To Session ID in the panel (S)

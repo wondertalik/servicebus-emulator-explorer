@@ -25,7 +25,13 @@
             <p class="dialog-note">Every subscription of the topic whose rules match receives a copy.</p>
         }
 
-        <FluentTextInput @ref="_contentTypeInput" @bind-Value="_contentType" Label="Content type" Width="100%"/>
+        <FluentSelect TOption="string" TValue="string" @ref="_contentTypeInput" Items="ContentTypeChoices"
+                      @bind-Value="_contentTypeChoice" Label="Content type" Width="100%"/>
+        @if (_contentTypeChoice == OtherContentType)
+        {
+            <FluentTextInput @bind-Value="_customContentType" Label="Custom content type" Width="100%"
+                             Placeholder="for example application/cloudevents+json"/>
+        }
         <FluentTextArea @bind-Value="_body" Label="Message body" Height="16rem" Width="100%" Resize="TextAreaResize.Vertical"
                         Placeholder="Message body, for example {&quot;orderId&quot;: 1}"
                         Spellcheck="false" Class="send-body" Required="@BodyRequired"/>
@@ -103,7 +109,14 @@
 @code {
     private readonly string _titleId = $"panel-{Guid.NewGuid():N}";
     private readonly List<PropertyRow> _properties = [];
-    private FluentTextInput? _contentTypeInput;
+    private const string OtherContentType = "Other…";
+
+    private static readonly string[] ContentTypeChoices =
+        ["text/plain", "application/xml", OutgoingMessage.DefaultContentType, OtherContentType];
+
+    private FluentSelect<string, string>? _contentTypeInput;
+    private string? _contentTypeChoice = OutgoingMessage.DefaultContentType;
+    private string? _customContentType;
     private bool _setTimeToLive;
     private bool _setScheduled;
     private const string WidthSetting = "sendPanelWidth";
@@ -112,7 +125,6 @@
     private double _width = PanelWidth.Default;
     private double? _window;
     private string? _body;
-    private string? _contentType = OutgoingMessage.DefaultContentType;
     private string? _subject;
     private string? _messageId;
     private string? _correlationId;
@@ -142,7 +154,14 @@
     /// <summary>
     /// A JSON content type needs a body: an empty one is not valid JSON and is refused.
     /// </summary>
-    private bool BodyRequired => WriteGuard.IsJson(_contentType);
+    private bool BodyRequired => WriteGuard.IsJson(ContentType);
+
+    /// <summary>
+    /// The chosen type, or the typed one under Other…; none when that is left empty.
+    /// </summary>
+    private string? ContentType => _contentTypeChoice == OtherContentType
+        ? string.IsNullOrWhiteSpace(_customContentType) ? null : _customContentType.Trim()
+        : _contentTypeChoice;
 
     private string BodySize
     {
@@ -284,7 +303,7 @@
         return new OutgoingMessage
         {
             Body = _body ?? "",
-            ContentType = _contentType,
+            ContentType = ContentType,
             Subject = _subject,
             MessageId = _messageId,
             CorrelationId = _correlationId,
