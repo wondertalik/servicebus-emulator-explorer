@@ -161,16 +161,20 @@ h1:focus {
     margin-block: 0.25rem;
 }
 
-.explorer-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1.5rem;
+/* The explorer page fills the content area; what is left under the list goes above the detail panel. */
+.explorer-page {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
 }
 
-@media (min-width: 1100px) {
-    .explorer-layout.with-detail {
-        grid-template-columns: minmax(0, 3fr) minmax(22rem, 2fr);
-    }
+/* The list above, the detail panel below it over the full width. */
+.explorer-layout {
+    display: grid;
+    flex: 1 0 auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 1.5rem;
 }
 
 .explorer-messages {
@@ -197,8 +201,28 @@ h1:focus {
     margin-block-start: 1.5rem;
 }
 
+/* Pinned to the bottom of the window while the list scrolls above it; it follows the list, so it never covers it. */
 .message-detail {
+    position: sticky;
+    bottom: 0;
+    align-self: end;
+    box-sizing: border-box;
     min-width: 0;
+    height: 40vh;
+    min-height: 12rem;
+    overflow: auto;
+    padding-block: 0.75rem;
+    border-block-start: 1px solid var(--colorNeutralStroke1, #d1d1d1);
+    background: var(--colorNeutralBackground1, #fff);
+}
+
+.message-detail-empty {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    margin: 0;
+    font-size: 1.1rem;
+    text-align: center;
 }
 
 .message-detail h2 {

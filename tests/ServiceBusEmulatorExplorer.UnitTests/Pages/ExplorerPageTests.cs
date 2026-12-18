@@ -67,6 +67,16 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
     }
 
     [Fact]
+    public void Explorer_without_an_open_message_shows_the_placeholder_under_the_list()
+    {
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders");
+
+        page.Find(".explorer-messages + .message-detail").TextContent
+            .ShouldContain("Select a message to see its details.");
+        OpenMessage(page).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Changing_the_queue_in_the_route_resets_counts_selection_and_messages()
     {
         EntityAddress invoices = EntityAddress.ForQueue("invoices");
@@ -79,7 +89,7 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         IRenderedComponent<Explorer> page = RenderAt("queues/orders");
         page.WaitForAssertion(() => page.Markup.ShouldContain("Messages (2)"));
         await page.InvokeAsync(() => page.Find("button[title='Show message 7']").Click());
-        page.WaitForAssertion(() => page.FindComponents<MessageDetailPanel>().Count.ShouldBe(1));
+        page.WaitForAssertion(() => OpenMessage(page).ShouldBe(7));
 
         // As the router does: the new queue's address, which has no open message, then its route parameter.
         Services.GetRequiredService<NavigationManager>().NavigateTo("queues/invoices");
@@ -90,7 +100,7 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
             page.Find("h1").TextContent.ShouldBe("invoices");
             page.Markup.ShouldContain("Messages (9)");
             page.Markup.ShouldContain("Dead-letter (4)");
-            page.FindComponents<MessageDetailPanel>().ShouldBeEmpty();
+            OpenMessage(page).ShouldBeNull();
             SequenceNumbers(page.FindComponents<MessageGrid>()[0]).ShouldBe(["40"]);
         });
     }
@@ -288,7 +298,7 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
 
         navigation.Uri.ShouldEndWith("/queues/orders/dead-letter");
         navigation.History.First().Options.ReplaceHistoryEntry.ShouldBeTrue();
-        page.WaitForAssertion(() => page.FindComponents<MessageDetailPanel>().ShouldBeEmpty());
+        page.WaitForAssertion(() => OpenMessage(page).ShouldBeNull());
     }
 
     [Fact]
@@ -327,7 +337,7 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
     {
         IRenderedComponent<Explorer> page = RenderAt($"queues/orders?message={value}");
 
-        page.FindComponents<MessageDetailPanel>().ShouldBeEmpty();
+        OpenMessage(page).ShouldBeNull();
         page.FindComponents<MessageGrid>().Count.ShouldBe(2);
     }
 
@@ -336,12 +346,12 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
     {
         BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
         IRenderedComponent<Explorer> page = RenderAt("queues/orders?message=7");
-        page.FindComponents<MessageDetailPanel>().Count.ShouldBe(1);
+        OpenMessage(page).ShouldBe(7);
 
         await SwitchTabAsync(page, "tab-dead-letter");
 
         navigation.Uri.ShouldEndWith("/queues/orders/dead-letter");
-        page.WaitForAssertion(() => page.FindComponents<MessageDetailPanel>().ShouldBeEmpty());
+        page.WaitForAssertion(() => OpenMessage(page).ShouldBeNull());
     }
 
     [Theory]
@@ -482,6 +492,11 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
     {
         IRenderedComponent<FluentTabs> tabs = page.FindComponent<FluentTabs>();
         return page.InvokeAsync(() => tabs.Instance.ActiveTabIdChanged.InvokeAsync(tab));
+    }
+
+    private static long? OpenMessage(IRenderedComponent<Explorer> page)
+    {
+        return page.FindComponent<MessageDetailPanel>().Instance.SequenceNumber;
     }
 
     private static string[] SequenceNumbers(IRenderedComponent<MessageGrid> grid)

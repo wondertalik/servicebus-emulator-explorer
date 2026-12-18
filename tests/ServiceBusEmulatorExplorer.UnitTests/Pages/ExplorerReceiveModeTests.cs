@@ -166,7 +166,7 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
         IRenderedComponent<MessageDetailPanel> panel = page.FindComponent<MessageDetailPanel>();
         panel.Find("h2").TextContent.ShouldBe("Message 8");
         panel.Find("pre.message-body").TextContent.ShouldBe("{\n  \"id\": 8\n}");
-        page.Find(".explorer-layout").ClassList.ShouldContain("with-detail");
+        page.FindAll(".explorer-messages + .message-detail").Count.ShouldBe(1);
         Navigation.Uri.ShouldBe(address);
         await Messages.DidNotReceive().GetDetailAsync(Arg.Any<EntityAddress>(), Arg.Any<SubQueueKind>(),
             Arg.Any<long>(), Arg.Any<CancellationToken>());
@@ -182,8 +182,8 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
 
         await page.InvokeAsync(() => panel.Instance.OnClose.InvokeAsync());
 
-        page.FindComponents<MessageDetailPanel>().ShouldBeEmpty();
-        page.Find(".explorer-layout").ClassList.ShouldNotContain("with-detail");
+        page.FindComponent<MessageDetailPanel>().Instance.SequenceNumber.ShouldBeNull();
+        page.Find(".message-detail").TextContent.ShouldContain("Select a message to see its details.");
         page.FindAll(".received-status").Count.ShouldBe(2);
         await batch.DidNotReceive().DisposeAsync();
     }

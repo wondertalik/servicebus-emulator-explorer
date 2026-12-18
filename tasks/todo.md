@@ -1,0 +1,160 @@
+# Tasks: Message detail panel at the bottom
+
+Spec: [spec.md](spec.md). Plan: [plan.md](plan.md). Paths are under `src/ServiceBusEmulatorExplorer/` and
+`tests/ServiceBusEmulatorExplorer.UnitTests/` unless they start elsewhere.
+
+Every task ends with format, build and the unit tests (see "Working rules" in the plan).
+
+## Phase 1: Layout
+
+- [x] **Task 1: The detail panel sits under the list** (M) — done 2026-12-18; formatted through the IDE, because `scripts/format-csharp.sh` cannot start its tool on this machine
+  - Does: `MessageDetailPanel` is always rendered below the tabs, over the full width, pinned to the bottom at about
+    40% of the window. Without a message it shows "Select a message to see its details." The two-column rule goes.
+    Rows still open through the sequence-number link, and Close stays until task 3, where unchecking closes.
+  - Acceptance:
+    - No detail panel on the right at any width; the list is never hidden under the panel.
+    - Placeholder without `?message=`; loading, error and "no longer here" states as before.
+    - Works in Peek mode and Receive mode, light and dark.
+  - Verify: `dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --filter "FullyQualifiedName~MessageDetailPanel|FullyQualifiedName~ExplorerPage"`;
+    browser check at 1440x900 and a narrow window, short and long list.
+  - Depends on: none
+  - Files: `Components/Pages/Explorer.razor`, `Components/Shared/MessageDetailPanel.razor`, `wwwroot/app.css`,
+    `Shared/MessageDetailPanelTests.cs`, `Pages/ExplorerPageTests.cs`
+
+### Checkpoint 1
+- [ ] Unit tests pass, `scripts/inspect-code.sh` clean
+- [ ] Reviewed in the browser by the maintainer
+
+## Phase 2: Selection
+
+- [ ] **Task 2: A row click opens the message (Peek mode)** (M)
+  - Does: adds `MessageSelection` with the row-click rule. In `MessageGrid` a click or Enter/Space on a row opens the
+    message, checks that row if it has a checkbox and unchecks all others; the sequence number becomes plain text;
+    checked rows and the shown row are highlighted. Starts with a bUnit test that proves the grid's row-click and
+    row-key callbacks in 5.1.0 (plan, decision 5).
+  - Acceptance:
+    - `Row_click_opens_the_message_and_checks_only_that_row`, `Row_without_checkbox_opens_but_checks_nothing`,
+      `Enter_on_a_row_opens_it`, `Read_only_grid_has_no_checkboxes_and_rows_open` pass.
+    - A click on a checkbox does not count as a row click.
+    - `?message=` follows as before; opening a URL checks nothing.
+  - Verify: `dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --filter "FullyQualifiedName~MessageSelection|FullyQualifiedName~MessageGrid|FullyQualifiedName~Explorer"`
+  - Depends on: 1
+  - Files: `Services/MessageSelection.cs`, `Components/Shared/MessageGrid.razor`, `wwwroot/app.css`,
+    `Services/MessageSelectionTests.cs`, `Shared/MessageGridTests.cs`, `Pages/ExplorerActionTests.cs`,
+    `Pages/ExplorerPageTests.cs` (the last two: click target only)
+
+- [ ] **Task 3: Several checked rows show the count (Peek mode)** (M)
+  - Does: the Close button and `OnClose` go (its tests now close by unchecking). A checkbox click changes only its row. The grid reports checked rows and the row to open in one event; the
+    page shows "Selected {n} messages. Select one message to see its details." for two or more, the one message for
+    exactly one, the placeholder for none, and keeps `?message=` only while one message is shown. An action's reload
+    clears the ticks and closes the message.
+  - Acceptance:
+    - `Checkbox_click_keeps_the_other_rows_checked`, `Two_checked_rows_show_the_selected_count_instead_of_a_message`,
+      `Unchecking_down_to_one_row_shows_that_message`, `Unchecking_the_last_row_shows_the_placeholder` pass.
+    - Rows checked on an earlier page count; the action counts ("Dead-letter selected (3)") are unchanged.
+    - Back, a tab change and a reload of the page never show a message that the checked rows contradict.
+  - Verify: `dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --filter "FullyQualifiedName~MessageSelection|FullyQualifiedName~Explorer"`
+  - Depends on: 2
+  - Files: `Services/MessageSelection.cs`, `Components/Shared/MessageGrid.razor`, `Components/Pages/Explorer.razor`,
+    `Components/Shared/MessageDetailPanel.razor`, `Services/MessageSelectionTests.cs`, `Pages/ExplorerPageTests.cs`
+
+- [ ] **Task 4: Select all (Peek mode)** (S)
+  - Does: a header checkbox "Select all messages" checks or unchecks every row of the page shown that has a checkbox.
+  - Acceptance:
+    - `Select_all_checks_every_checkable_row_of_the_page`, `Select_all_of_several_rows_shows_the_selected_count` pass.
+    - Shown as checked only when all such rows are checked; disabled when the page has none; rows of an earlier page
+      are left alone.
+  - Verify: `dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --filter "FullyQualifiedName~MessageSelection|FullyQualifiedName~MessageGrid"`
+  - Depends on: 3
+  - Files: `Services/MessageSelection.cs`, `Components/Shared/MessageGrid.razor`, `Services/MessageSelectionTests.cs`,
+    `Shared/MessageGridTests.cs`
+
+- [ ] **Task 5: The same in Receive mode** (M)
+  - Does: `ReceivedGrid` and `ReceiveView` use `MessageSelection`: row click, checkbox, select-all (Locked rows
+    only), the count note, no link button. A settled row still opens on a click.
+  - Acceptance:
+    - The grid tests of tasks 2 to 4 have their Receive mode twins and pass.
+    - Complete, Abandon and Dead-letter act on exactly the checked rows; a row that stops being Locked loses its tick.
+  - Verify: `dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --filter "FullyQualifiedName~ReceiveView|FullyQualifiedName~ExplorerReceiveMode"`
+  - Depends on: 4
+  - Files: `Components/Shared/ReceivedGrid.razor`, `Components/Shared/ReceiveView.razor`,
+    `Components/Pages/Explorer.razor`, `Shared/ReceiveViewTests.cs`, `Pages/ExplorerReceiveModeTests.cs`
+
+### Checkpoint 2
+- [ ] Unit tests pass, `scripts/inspect-code.sh` clean
+- [ ] Spec "Rows and checkboxes" checked by hand on a queue and a subscription, both tabs, both modes, and with the
+      keyboard only
+- [ ] Reviewed by the maintainer
+
+## Phase 3: Panel
+
+- [ ] **Task 6: Message Body and Message Properties tabs** (S)
+  - Does: the panel header gets the two tabs; the body moves to the first, the three property groups to the second,
+    side by side on a wide window.
+  - Acceptance:
+    - The chosen tab stays when another message opens; the note and the placeholder show on either tab.
+    - Property content and the time-to-live wording are unchanged.
+  - Verify: `dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --filter "FullyQualifiedName~MessageDetailPanel"`
+  - Depends on: 1
+  - Files: `Components/Shared/MessageDetailPanel.razor`, `wwwroot/app.css`, `Shared/MessageDetailPanelTests.cs`
+
+- [ ] **Task 7: Fit message body** (S)
+  - Does: the switch with its On/Off text on the Body tab. Off: the body box fills the pinned panel and scrolls
+    inside. On: the box is as tall as the body and the panel takes its content's height, so the page scrolls for a
+    big body. Long lines wrap in both states.
+  - Acceptance:
+    - Off every time the page opens; hidden with the note, the placeholder and on the Properties tab.
+    - Nothing scrolls sideways; "Show all" for a body over 64 KB still works in both states.
+  - Verify: panel tests as in task 6; browser check with a 1 KB and a 200 KB body.
+  - Depends on: 6
+  - Files: `Components/Shared/MessageDetailPanel.razor`, `wwwroot/app.css`, `Shared/MessageDetailPanelTests.cs`
+
+- [ ] **Task 8: Collapse and restore** (S)
+  - Does: the chevron collapses the panel to its header and opens it again; the state is stored as
+    `explorer.detail-collapsed` through `UiSettings`.
+  - Acceptance:
+    - `aria-expanded` and the titles "Hide the message" / "Show the message".
+    - Survives a reload; opening a message does not expand a collapsed panel; a damaged stored value means open.
+  - Verify: `dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --filter "FullyQualifiedName~MessageDetailPanel|FullyQualifiedName~UiSettings|FullyQualifiedName~SettingsPanel"`
+  - Depends on: 6
+  - Files: `Services/UiSettings.cs`, `Components/Shared/MessageDetailPanel.razor`, `wwwroot/app.css`,
+    `Shared/MessageDetailPanelTests.cs`, the test file that covers `UiSettings`
+
+- [ ] **Task 9: Copy on the Properties tab** (M)
+  - Does: adds `MessagePropertiesJson`; Copy on the Properties tab puts the indented JSON (`deadLetter` when present,
+    `system`, `application`) on the clipboard. Copy on the Body tab stays as it is.
+  - Acceptance:
+    - Names as the tab shows them, times ISO 8601 in UTC whatever the Time setting, `null` for a missing value.
+    - "Copied" / "Copy is not available on this address" as for the body; no button with the note or the placeholder.
+    - The Trace-level test proves no property value reaches a log line.
+  - Verify: `dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --filter "FullyQualifiedName~MessagePropertiesJson|FullyQualifiedName~MessageDetailPanel"`
+  - Depends on: 6
+  - Files: `Services/MessagePropertiesJson.cs`, `Components/Shared/MessageDetailPanel.razor`,
+    `Services/MessagePropertiesJsonTests.cs`, `Shared/MessageDetailPanelTests.cs`
+
+### Checkpoint 3
+- [ ] `dotnet test ServiceBusEmulatorExplorer.slnx` passes; format check and `scripts/inspect-code.sh` clean
+- [ ] Success criteria 1 to 5 of the spec checked in the browser, light and dark
+- [ ] Reviewed by the maintainer
+
+## Phase 4: Ship
+
+- [ ] **Task 10: Feature pages, README, project page and screenshots** (M)
+  - Does: rewrites "Detail panel" and "Copy" in `docs/features/message-explorer.md` and the row sentence in
+    `docs/features/receive-mode.md`; updates the README text and the alt texts in `README.md` and `site/index.html`;
+    retakes the screenshots that show the old page (`queue-message-detail`, `dead-letter-reason`, `receive-mode`, and
+    `send-panel` if the grid behind it shows), light and dark, 1440x900, invented data.
+  - Acceptance:
+    - No page describes a right-hand panel, a Close button or a sequence-number link.
+    - `explorer.detail-collapsed` is listed with the stored settings.
+  - Verify: `scripts/preview-site.sh`; read the pages against the running app.
+  - Depends on: 9. Sample messages for the screenshots are agreed; invented data only
+  - Files: `docs/features/message-explorer.md`, `docs/features/receive-mode.md`, `README.md`, `site/index.html`,
+    `docs/images/*.png`
+
+- [ ] **Task 11: Archive the board** (XS)
+  - Does: moves `spec.md`, `plan.md` and `todo.md` to `tasks/archive/message-detail-panel/`.
+  - Acceptance: `tasks/` holds only `archive/`; links in the moved files still resolve.
+  - Verify: `ls tasks tasks/archive/message-detail-panel`
+  - Depends on: 10
+  - Files: the three board files

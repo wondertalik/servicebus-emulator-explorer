@@ -7,12 +7,19 @@
 @inject BrowserScript Script
 
 <section class="message-detail" aria-label="Message details">
-    <div class="message-detail-header">
-        <h2>Message @SequenceNumber</h2>
-        <FluentButton Appearance="ButtonAppearance.Subtle" OnClick="OnClose" Title="Close the details">Close</FluentButton>
-    </div>
+    @if (SequenceNumber is not null)
+    {
+        <div class="message-detail-header">
+            <h2>Message @SequenceNumber</h2>
+            <FluentButton Appearance="ButtonAppearance.Subtle" OnClick="OnClose" Title="Close the details">Close</FluentButton>
+        </div>
+    }
 
-    @if (_error is not null)
+    @if (SequenceNumber is null)
+    {
+        <p class="message-detail-empty">Select a message to see its details.</p>
+    }
+    else if (_error is not null)
     {
         <ErrorBar Title="The message could not be read" Error="_error"/>
     }
@@ -92,7 +99,7 @@
     private FormattedBody? _body;
     private bool _loading;
     private EmulatorError? _error;
-    private (EntityAddress, SubQueueKind, long, MessageDetail?)? _loaded;
+    private (EntityAddress, SubQueueKind, long?, MessageDetail?)? _loaded;
     private CancellationTokenSource? _copyStatusReset;
     private string? _copyStatus;
 
@@ -100,7 +107,11 @@
 
     [Parameter] public SubQueueKind SubQueue { get; set; }
 
-    [Parameter] public long SequenceNumber { get; set; }
+    /// <summary>
+    /// The message to show; without one the panel shows its placeholder.
+    /// </summary>
+    [Parameter]
+    public long? SequenceNumber { get; set; }
 
     [Parameter] public EventCallback OnClose { get; set; }
 
@@ -127,7 +138,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        (EntityAddress, SubQueueKind, long, MessageDetail?) key = (Entity, SubQueue, SequenceNumber, Detail);
+        (EntityAddress, SubQueueKind, long?, MessageDetail?) key = (Entity, SubQueue, SequenceNumber, Detail);
         if (_loaded == key)
         {
             return;
@@ -140,6 +151,14 @@
         CancellationToken cancellationToken = _loadCancellation.Token;
 
         _error = null;
+        if (SequenceNumber is not { } sequenceNumber)
+        {
+            _detail = null;
+            _body = null;
+            _loading = false;
+            return;
+        }
+
         if (Detail is not null)
         {
             _detail = Detail;
@@ -151,7 +170,7 @@
         _loading = true;
         try
         {
-            _detail = await Messages.GetDetailAsync(Entity, SubQueue, SequenceNumber, cancellationToken);
+            _detail = await Messages.GetDetailAsync(Entity, SubQueue, sequenceNumber, cancellationToken);
             _body = _detail is null ? null : BodyFormatter.Format(_detail.Body.ToMemory(), false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

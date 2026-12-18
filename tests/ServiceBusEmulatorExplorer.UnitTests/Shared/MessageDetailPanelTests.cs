@@ -135,6 +135,33 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task MessageDetail_without_a_message_shows_the_placeholder_and_reads_nothing()
+    {
+        IRenderedComponent<MessageDetailPanel> panel = Render<MessageDetailPanel>(parameters => parameters
+            .Add(component => component.Entity, Queue));
+
+        panel.Find(".message-detail-empty").TextContent.Trim().ShouldBe("Select a message to see its details.");
+        panel.FindAll("h2").ShouldBeEmpty();
+        panel.FindAll("pre.message-body").ShouldBeEmpty();
+        await Messages.DidNotReceive().GetDetailAsync(Arg.Any<EntityAddress>(), Arg.Any<SubQueueKind>(),
+            Arg.Any<long>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task MessageDetail_whose_message_is_closed_goes_back_to_the_placeholder()
+    {
+        DetailReturns(Detail(BinaryData.FromString("x")));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+        panel.WaitForAssertion(() => panel.Find("pre.message-body"));
+
+        await panel.InvokeAsync(() => panel.Render(parameters => parameters
+            .Add(component => component.SequenceNumber, null)));
+
+        panel.Find(".message-detail-empty");
+        panel.FindAll("pre.message-body").ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Times_follow_the_time_setting_with_the_other_form_as_hover_text()
     {
         BunitJSModuleInterop module = JSInterop.SetupModule(BrowserScript.ModulePath);
