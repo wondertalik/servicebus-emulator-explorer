@@ -397,9 +397,14 @@ th:has(> .select-all-messages) {
     align-items: center;
 }
 
-/* The header cell has 2px of padding where a row cell has 18px. */
-.select-all-messages {
-    margin-inline-start: 16px;
+/* The grid pads header cells and row cells differently, so the checkbox column gets one inset of its own in both. */
+.grid-scroll {
+    --select-column-inset: 18px;
+}
+
+.grid-scroll .fluent-data-grid th:has(> .select-all-messages),
+.grid-scroll .fluent-data-grid td:has(> input[type="checkbox"]) {
+    padding-inline: var(--select-column-inset);
 }
 
 /* The checkbox column is not part of the row's click target for the pointer. */
