@@ -99,7 +99,12 @@ else
     [Parameter]
     public long? Selected { get; set; }
 
-    [Parameter] public EventCallback<MessageSummary> OnSelect { get; set; }
+    /// <summary>
+    /// Raised after every click on a row or a checkbox with the one message to show: the only checked row, a row
+    /// opened without a checkbox, or none when no row or several rows are checked.
+    /// </summary>
+    [Parameter]
+    public EventCallback<long?> OnOpenChanged { get; set; }
 
     /// <summary>
     /// Raised after a peek from the start, so the page can refresh its tab counts.
@@ -135,12 +140,13 @@ else
                                   + "9.5rem minmax(8rem, 2fr) 11.5rem 7.5rem 7.5rem 7.5rem minmax(7rem, 1.5fr)";
 
     /// <summary>
-    /// Clears the selection and peeks from the start again, after an action changed the sub-queue.
+    /// Clears the selection, closes the message and peeks from the start again, after an action changed the
+    /// sub-queue.
     /// </summary>
     public async Task ReloadAsync()
     {
         _selection.Clear();
-        await OnCheckedChanged.InvokeAsync(_selection.Checked.ToArray());
+        await NotifyAsync();
         await LoadAsync(null, true);
     }
 
@@ -187,22 +193,30 @@ else
     private Task ToggleAsync(long sequenceNumber, bool isChecked)
     {
         _selection.Toggle(sequenceNumber, isChecked);
-        return OnCheckedChanged.InvokeAsync(_selection.Checked.ToArray());
+        return NotifyAsync();
     }
 
     /// <summary>
     /// A click on a row opens its message and leaves it as the only checked row.
     /// </summary>
-    private async Task OpenOnlyAsync(MessageSummary? message)
+    private Task OpenOnlyAsync(MessageSummary? message)
     {
         if (message is null)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         _selection.OpenOnly(message.SequenceNumber, HasCheckbox(message));
+        return NotifyAsync();
+    }
+
+    /// <summary>
+    /// The page learns the checked rows first, then which message to show.
+    /// </summary>
+    private async Task NotifyAsync()
+    {
         await OnCheckedChanged.InvokeAsync(_selection.Checked.ToArray());
-        await OnSelect.InvokeAsync(message);
+        await OnOpenChanged.InvokeAsync(_selection.Open);
     }
 
     /// <summary>

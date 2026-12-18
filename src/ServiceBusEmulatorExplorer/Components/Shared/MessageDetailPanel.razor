@@ -17,7 +17,11 @@
 
     @if (SequenceNumber is null)
     {
-        <p class="message-detail-empty">Select a message to see its details.</p>
+        <p class="message-detail-empty">
+            @(CheckedCount > 1
+                ? $"Selected {CheckedCount} messages. Select one message to see its details."
+                : "Select a message to see its details.")
+        </p>
     }
     else if (_error is not null)
     {
@@ -112,6 +116,12 @@
     /// </summary>
     [Parameter]
     public long? SequenceNumber { get; set; }
+
+    /// <summary>
+    /// How many rows are checked; with several and no message to show, the panel says so.
+    /// </summary>
+    [Parameter]
+    public int CheckedCount { get; set; }
 
     [Parameter] public EventCallback OnClose { get; set; }
 

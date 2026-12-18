@@ -10,7 +10,8 @@ Every task ends with format, build and the unit tests (see "Working rules" in th
 - [x] **Task 1: The detail panel sits under the list** (M) — done 2026-12-18; formatted through the IDE, because `scripts/format-csharp.sh` cannot start its tool on this machine
   - Does: `MessageDetailPanel` is always rendered below the tabs, over the full width, pinned to the bottom at about
     40% of the window. Without a message it shows "Select a message to see its details." The two-column rule goes.
-    Rows still open through the sequence-number link, and Close stays until task 3, where unchecking closes.
+    Rows still open through the sequence-number link, and Close stays until task 5, when unchecking closes in
+    both modes.
   - Acceptance:
     - No detail panel on the right at any width; the list is never hidden under the panel.
     - Placeholder without `?message=`; loading, error and "no longer here" states as before.
@@ -43,8 +44,8 @@ Every task ends with format, build and the unit tests (see "Working rules" in th
     `Services/MessageSelectionTests.cs`, `Shared/MessageGridTests.cs`, `Pages/ExplorerActionTests.cs`,
     `Pages/ExplorerPageTests.cs` (the last two: click target only)
 
-- [ ] **Task 3: Several checked rows show the count (Peek mode)** (M)
-  - Does: the Close button and `OnClose` go (its tests now close by unchecking). A checkbox click changes only its row. The grid reports checked rows and the row to open in one event; the
+- [x] **Task 3: Several checked rows show the count (Peek mode)** (M) — done 2026-12-18
+  - Does: a checkbox click changes only its row. The grid reports checked rows and the row to open in one event; the
     page shows "Selected {n} messages. Select one message to see its details." for two or more, the one message for
     exactly one, the placeholder for none, and keeps `?message=` only while one message is shown. An action's reload
     clears the ticks and closes the message.
@@ -70,7 +71,8 @@ Every task ends with format, build and the unit tests (see "Working rules" in th
     `Shared/MessageGridTests.cs`
 
 - [ ] **Task 5: The same in Receive mode** (M)
-  - Does: `ReceivedGrid` and `ReceiveView` use `MessageSelection`: row click, checkbox, select-all (Locked rows
+  - Does: the Close button and `OnClose` go, now that unchecking closes in both modes (their tests close by
+    unchecking). `ReceivedGrid` and `ReceiveView` use `MessageSelection`: row click, checkbox, select-all (Locked rows
     only), the count note, no link button. A settled row still opens on a click.
   - Acceptance:
     - The grid tests of tasks 2 to 4 have their Receive mode twins and pass.

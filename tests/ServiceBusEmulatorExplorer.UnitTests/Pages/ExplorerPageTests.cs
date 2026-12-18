@@ -77,6 +77,82 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Two_checked_rows_show_the_selected_count_instead_of_a_message()
+    {
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        IRenderedComponent<Explorer> page = RenderWithRows(7, 8, 9);
+        await page.InvokeAsync(() => page.Row(7).Click());
+        navigation.Uri.ShouldEndWith("/queues/orders?message=7");
+
+        await CheckAsync(page, 8, true);
+
+        OpenMessage(page).ShouldBeNull();
+        page.Find(".message-detail").TextContent
+            .ShouldContain("Selected 2 messages. Select one message to see its details.");
+        navigation.Uri.ShouldEndWith("/queues/orders");
+        navigation.History.First().Options.ReplaceHistoryEntry.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Unchecking_down_to_one_row_shows_that_message()
+    {
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        IRenderedComponent<Explorer> page = RenderWithRows(7, 8);
+        await CheckAsync(page, 7, true);
+        await CheckAsync(page, 8, true);
+
+        await CheckAsync(page, 7, false);
+
+        page.WaitForAssertion(() => OpenMessage(page).ShouldBe(8));
+        navigation.Uri.ShouldEndWith("/queues/orders?message=8");
+    }
+
+    [Fact]
+    public async Task Unchecking_the_last_row_shows_the_placeholder()
+    {
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        IRenderedComponent<Explorer> page = RenderWithRows(7, 8);
+        await page.InvokeAsync(() => page.Row(7).Click());
+
+        await CheckAsync(page, 7, false);
+
+        OpenMessage(page).ShouldBeNull();
+        page.Find(".message-detail").TextContent.ShouldContain("Select a message to see its details.");
+        navigation.Uri.ShouldEndWith("/queues/orders");
+    }
+
+    [Fact]
+    public async Task A_linked_message_checks_nothing_and_gives_way_to_a_checked_row()
+    {
+        Messages.PeekAsync(Queue, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(7), Summary(8)]);
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders?message=7");
+        page.WaitForAssertion(() => page.Find("input[aria-label='Select message 8']"));
+        page.FindAll("input.select-message").ShouldAllBe(box => !box.HasAttribute("checked"));
+        OpenMessage(page).ShouldBe(7);
+
+        await CheckAsync(page, 8, true);
+
+        page.WaitForAssertion(() => OpenMessage(page).ShouldBe(8));
+    }
+
+    private IRenderedComponent<Explorer> RenderWithRows(params long[] sequenceNumbers)
+    {
+        Messages.PeekAsync(Queue, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>())
+            .Returns(sequenceNumbers.Select(Summary).ToArray());
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders");
+        page.WaitForAssertion(() =>
+            page.Find($"input[aria-label='Select message {sequenceNumbers[^1]}']"));
+        return page;
+    }
+
+    private static Task CheckAsync(IRenderedComponent<Explorer> page, long sequenceNumber, bool isChecked)
+    {
+        return page.InvokeAsync(() =>
+            page.Find($"input[aria-label='Select message {sequenceNumber}']").Change(isChecked));
+    }
+
+    [Fact]
     public async Task Changing_the_queue_in_the_route_resets_counts_selection_and_messages()
     {
         EntityAddress invoices = EntityAddress.ForQueue("invoices");
