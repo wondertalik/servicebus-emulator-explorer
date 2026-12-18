@@ -107,7 +107,7 @@
                 <div class="property-group">
                     <h3>System properties</h3>
                     <dl class="properties">
-                        @foreach ((string name, string? value, string? hover) in SystemProperties(_detail, EntityDefaultTimeToLive))
+                        @foreach ((string name, string? value, string? hover) in MessageSystemProperties.Of(_detail, EntityDefaultTimeToLive).Select(Shown))
                         {
                             <dt>@name</dt>
                             <dd title="@hover">@(value ?? "—")</dd>
@@ -343,59 +343,22 @@
     }
 
     /// <summary>
-    /// Name, shown value and hover text of each system property; times carry their other form as hover text.
+    /// Name, shown value and hover text of a system property: a time carries its other form as hover text, and a
+    /// note stands in for a missing value or follows the value.
     /// </summary>
-    private IEnumerable<(string Name, string? Value, string? Hover)> SystemProperties(MessageDetail detail, TimeSpan? entityDefault)
+    private (string Name, string? Value, string? Hover) Shown(SystemProperty property)
     {
-        yield return ("Message ID", detail.MessageId, null);
-        yield return ("Sequence number", detail.SequenceNumber.ToString(CultureInfo.InvariantCulture), null);
-        yield return ("State", detail.State, null);
-        yield return ("Delivery count", detail.DeliveryCount.ToString(CultureInfo.InvariantCulture), null);
-        var enqueued = FormatTime(detail.EnqueuedTime);
-        yield return ("Enqueued", enqueued.Shown, enqueued.Hover);
-        var scheduled = detail.ScheduledEnqueueTime == default ? null : FormatTime(detail.ScheduledEnqueueTime);
-        yield return ("Scheduled enqueue", scheduled?.Shown, scheduled?.Hover);
-        (string expires, string? expiresHover, string timeToLive) = DescribeExpiry(detail, entityDefault);
-        yield return ("Expires", expires, expiresHover);
-        yield return ("Time to live", timeToLive, null);
-        yield return ("Content type", detail.ContentType, null);
-        yield return ("Correlation ID", detail.CorrelationId, null);
-        yield return ("Session ID", detail.SessionId, null);
-        yield return ("Partition key", detail.PartitionKey, null);
-        yield return ("Subject", detail.Subject, null);
-        yield return ("Reply to", detail.ReplyTo, null);
-        yield return ("To", detail.To, null);
-    }
-
-    /// <summary>
-    /// A message without its own time to live expires by the entity's default; say so instead of "never".
-    /// </summary>
-    private (string Expires, string? Hover, string TimeToLive) DescribeExpiry(MessageDetail detail, TimeSpan? entityDefault)
-    {
-        if (detail.TimeToLive != TimeSpan.MaxValue)
+        var time = property.Value is DateTimeOffset moment ? FormatTime(moment) : null;
+        string? value = property.Value switch
         {
-            var expires = FormatTime(detail.ExpiresAt);
-            return (expires.Shown, expires.Hover, FormatSpan(detail.TimeToLive));
-        }
-
-        if (entityDefault is not { } defaultTimeToLive)
-        {
-            return ("By the entity's default time to live", null, "Not set on the message; the entity's default applies");
-        }
-
-        if (defaultTimeToLive == TimeSpan.MaxValue || DateTimeOffset.MaxValue - detail.EnqueuedTime <= defaultTimeToLive)
-        {
-            return ("Never: neither the message nor the entity has a time to live", null, "Not set on the message or the entity");
-        }
-
-        var byDefault = FormatTime(detail.EnqueuedTime + defaultTimeToLive);
-        return ($"{byDefault.Shown} (entity default)", byDefault.Hover,
-            $"Not set on the message; the entity default {FormatSpan(defaultTimeToLive)} applies");
-    }
-
-    private static string FormatSpan(TimeSpan span)
-    {
-        return span.ToString("c", CultureInfo.InvariantCulture);
+            null => null,
+            DateTimeOffset => time!.Shown,
+            TimeSpan span => MessageSystemProperties.FormatSpan(span),
+            IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
+            _ => property.Value.ToString()
+        };
+        string? shown = value is null ? property.Note : property.Note is null ? value : $"{value} {property.Note}";
+        return (property.Name, shown, time?.Hover);
     }
 
     private TimeText FormatTime(DateTimeOffset time)

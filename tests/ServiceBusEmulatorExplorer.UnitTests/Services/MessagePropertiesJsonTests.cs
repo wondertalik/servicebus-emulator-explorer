@@ -138,6 +138,21 @@ public sealed class MessagePropertiesJsonTests
         document.RootElement.GetProperty("application").GetProperty("note").GetString().ShouldBe("line one\nline two");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_system_object_has_the_names_of_the_shared_property_list_in_its_order(bool ownTimeToLive)
+    {
+        MessageDetail detail = ownTimeToLive
+            ? Detail()
+            : Detail() with { TimeToLive = TimeSpan.MaxValue, ExpiresAt = DateTimeOffset.MaxValue };
+
+        JsonElement system = System(detail, TimeSpan.FromDays(14));
+
+        system.EnumerateObject().Select(property => property.Name)
+            .ShouldBe(MessageSystemProperties.Of(detail, TimeSpan.FromDays(14)).Select(property => property.Name));
+    }
+
     private static JsonElement System(MessageDetail detail, TimeSpan? entityDefault)
     {
         using JsonDocument document = JsonDocument.Parse(MessagePropertiesJson.Format(detail, entityDefault));

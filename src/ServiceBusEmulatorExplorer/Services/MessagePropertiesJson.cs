@@ -37,26 +37,11 @@ public static class MessagePropertiesJson
             }
 
             writer.WriteStartObject("system");
-            writer.WriteString("Message ID", detail.MessageId);
-            writer.WriteNumber("Sequence number", detail.SequenceNumber);
-            writer.WriteString("State", detail.State);
-            writer.WriteNumber("Delivery count", detail.DeliveryCount);
-            writer.WriteString("Enqueued", Time(detail.EnqueuedTime));
-            writer.WriteString("Scheduled enqueue",
-                detail.ScheduledEnqueueTime == default ? null : Time(detail.ScheduledEnqueueTime));
-            writer.WriteString("Expires",
-                Expiry(detail, entityDefaultTimeToLive) is { } expires ? Time(expires) : null);
-            writer.WriteString("Time to live",
-                detail.TimeToLive == TimeSpan.MaxValue
-                    ? null
-                    : detail.TimeToLive.ToString("c", CultureInfo.InvariantCulture));
-            writer.WriteString("Content type", detail.ContentType);
-            writer.WriteString("Correlation ID", detail.CorrelationId);
-            writer.WriteString("Session ID", detail.SessionId);
-            writer.WriteString("Partition key", detail.PartitionKey);
-            writer.WriteString("Subject", detail.Subject);
-            writer.WriteString("Reply to", detail.ReplyTo);
-            writer.WriteString("To", detail.To);
+            foreach (SystemProperty property in MessageSystemProperties.Of(detail, entityDefaultTimeToLive))
+            {
+                WriteValue(writer, property);
+            }
+
             writer.WriteEndObject();
 
             writer.WriteStartObject("application");
@@ -73,21 +58,23 @@ public static class MessagePropertiesJson
         return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int) stream.Length);
     }
 
-    /// <summary>
-    /// When the message expires: by its own time to live, else by the entity's default; null when it never does or
-    /// the default is not known.
-    /// </summary>
-    private static DateTimeOffset? Expiry(MessageDetail detail, TimeSpan? entityDefault)
+    private static void WriteValue(Utf8JsonWriter writer, SystemProperty property)
     {
-        if (detail.TimeToLive != TimeSpan.MaxValue)
+        switch (property.Value)
         {
-            return detail.ExpiresAt;
+            case long number:
+                writer.WriteNumber(property.Name, number);
+                break;
+            case DateTimeOffset time:
+                writer.WriteString(property.Name, Time(time));
+                break;
+            case TimeSpan span:
+                writer.WriteString(property.Name, MessageSystemProperties.FormatSpan(span));
+                break;
+            default:
+                writer.WriteString(property.Name, property.Value as string);
+                break;
         }
-
-        return entityDefault is { } timeToLive && timeToLive != TimeSpan.MaxValue &&
-               DateTimeOffset.MaxValue - detail.EnqueuedTime > timeToLive
-            ? detail.EnqueuedTime + timeToLive
-            : null;
     }
 
     private static string Time(DateTimeOffset time)
