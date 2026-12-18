@@ -8,12 +8,15 @@
 
 <section class="message-detail @(Collapsed ? "collapsed" : FitsBody ? "fit-body" : null)" aria-label="Message details">
     <div class="message-detail-header">
-        <div class="detail-tabs" role="tablist" aria-label="Message details">
+        @* As a tab list works everywhere: Tab reaches the chosen tab, the arrow keys, Home and End choose another. *@
+        <div class="detail-tabs" role="tablist" aria-label="Message details" @onkeydown="ChooseTabByKeyAsync">
             <button type="button" role="tab" id="detail-tab-body" class="detail-tab" aria-controls="detail-tabpanel"
+                    @ref="_bodyTab" tabindex="@(_tab == DetailTab.Body ? "0" : "-1")"
                     aria-selected="@(_tab == DetailTab.Body ? "true" : "false")" @onclick="@(() => ShowTab(DetailTab.Body))">
                 Message Body
             </button>
             <button type="button" role="tab" id="detail-tab-properties" class="detail-tab" aria-controls="detail-tabpanel"
+                    @ref="_propertiesTab" tabindex="@(_tab == DetailTab.Properties ? "0" : "-1")"
                     aria-selected="@(_tab == DetailTab.Properties ? "true" : "false")"
                     @onclick="@(() => ShowTab(DetailTab.Properties))">
                 Message Properties
@@ -148,6 +151,8 @@
 
     private CancellationTokenSource _loadCancellation = new();
     private DetailTab _tab = DetailTab.Body;
+    private ElementReference _bodyTab;
+    private ElementReference _propertiesTab;
     private bool _fitBody;
     private MessageDetail? _detail;
     private FormattedBody? _body;
@@ -296,6 +301,27 @@
         _tab = tab;
         _copyStatusReset?.Cancel();
         _copyStatus = null;
+    }
+
+    /// <summary>
+    /// With two tabs, either arrow key goes to the other one; the focus goes with the choice.
+    /// </summary>
+    private async Task ChooseTabByKeyAsync(KeyboardEventArgs args)
+    {
+        DetailTab? chosen = args.Key switch
+        {
+            "ArrowLeft" or "ArrowRight" => _tab == DetailTab.Body ? DetailTab.Properties : DetailTab.Body,
+            "Home" => DetailTab.Body,
+            "End" => DetailTab.Properties,
+            _ => null
+        };
+        if (chosen is not { } tab)
+        {
+            return;
+        }
+
+        ShowTab(tab);
+        await (tab == DetailTab.Body ? _bodyTab : _propertiesTab).FocusAsync();
     }
 
     /// <summary>

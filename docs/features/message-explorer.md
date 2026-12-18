@@ -70,7 +70,8 @@ received messages of [Receive mode](receive-mode.md).
 - Under the list, over the full width, pinned to the bottom of the window at about 40% of its height. The list
   scrolls above it.
 - Header: the tabs **Message Body** and **Message Properties**; at the right the **Fit message body** switch (Body
-  tab only), **Copy** with its status text, and the chevron.
+  tab only), **Copy** with its status text, and the chevron. Tab reaches the chosen tab; the arrow keys, Home and End
+  choose the other one.
 - The chevron collapses the panel to its header and opens it again ("Hide the message" / "Show the message"). The
   browser remembers it; opening a message does not expand a collapsed panel.
 - The chosen tab stays when another message opens. Body is the tab when the page opens, and Fit is off.

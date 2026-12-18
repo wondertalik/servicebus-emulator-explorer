@@ -195,6 +195,40 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
             .ShouldBe(["System properties", "Application properties"]);
     }
 
+    [Theory]
+    [InlineData("ArrowRight", "Message Properties")]
+    [InlineData("ArrowLeft", "Message Properties")]
+    [InlineData("End", "Message Properties")]
+    [InlineData("Home", "Message Body")]
+    [InlineData("a", "Message Body")]
+    public async Task A_key_on_the_tabs_chooses_a_tab_and_only_the_chosen_tab_is_a_tab_stop(string key, string chosen)
+    {
+        DetailReturns(Detail(BinaryData.FromString("{}")));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+        panel.WaitForAssertion(() => panel.Find("pre.message-body"));
+
+        await panel.InvokeAsync(() => panel.Find("[role=tablist]").KeyDown(key));
+
+        foreach (AngleSharp.Dom.IElement tab in panel.FindAll("[role=tab]"))
+        {
+            bool isChosen = tab.TextContent.Trim() == chosen;
+            tab.GetAttribute("aria-selected").ShouldBe(isChosen ? "true" : "false");
+            tab.GetAttribute("tabindex").ShouldBe(isChosen ? "0" : "-1");
+        }
+    }
+
+    [Fact]
+    public async Task An_arrow_key_on_the_tabs_moves_the_focus_to_the_chosen_tab()
+    {
+        DetailReturns(Detail(BinaryData.FromString("{}")));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+        panel.WaitForAssertion(() => panel.Find("pre.message-body"));
+
+        await panel.InvokeAsync(() => panel.Find("[role=tablist]").KeyDown("ArrowRight"));
+
+        JSInterop.VerifyFocusAsyncInvoke();
+    }
+
     [Fact]
     public async Task The_chosen_tab_stays_when_another_message_opens()
     {
