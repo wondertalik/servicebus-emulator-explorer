@@ -162,6 +162,80 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
     }
 
     [Fact]
+    public void The_panel_opens_on_the_message_body_tab()
+    {
+        DetailReturns(Detail(BinaryData.FromString("x")));
+
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+
+        panel.WaitForAssertion(() => panel.Find("pre.message-body"));
+        Tab(panel, "Message Body").GetAttribute("aria-selected").ShouldBe("true");
+        Tab(panel, "Message Properties").GetAttribute("aria-selected").ShouldBe("false");
+        panel.Find(".detail-body").HasAttribute("hidden").ShouldBeFalse();
+        panel.Find(".detail-properties").HasAttribute("hidden").ShouldBeTrue();
+        panel.Find("[role=tabpanel]").GetAttribute("aria-labelledby").ShouldBe("detail-tab-body");
+    }
+
+    [Fact]
+    public async Task The_message_properties_tab_shows_the_properties_and_hides_the_body_and_its_copy()
+    {
+        CopyModule(true);
+        DetailReturns(Detail(BinaryData.FromString("x")));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+        panel.WaitForAssertion(() => panel.Find(".copy-button"));
+
+        await panel.InvokeAsync(() => Tab(panel, "Message Properties").Click());
+
+        Tab(panel, "Message Properties").GetAttribute("aria-selected").ShouldBe("true");
+        panel.Find(".detail-body").HasAttribute("hidden").ShouldBeTrue();
+        panel.Find(".detail-properties").HasAttribute("hidden").ShouldBeFalse();
+        panel.Find("[role=tabpanel]").GetAttribute("aria-labelledby").ShouldBe("detail-tab-properties");
+        panel.FindAll(".copy-button").ShouldBeEmpty();
+        panel.FindAll(".detail-properties .property-group h3").Select(heading => heading.TextContent)
+            .ShouldBe(["System properties", "Application properties"]);
+    }
+
+    [Fact]
+    public async Task The_chosen_tab_stays_when_another_message_opens()
+    {
+        DetailReturns(Detail(BinaryData.FromString("x")));
+        Messages.GetDetailAsync(Queue, Arg.Any<SubQueueKind>(), 43, Arg.Any<CancellationToken>())
+            .Returns(Detail(BinaryData.FromString("y")) with { SequenceNumber = 43, MessageId = "message-43" });
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+        panel.WaitForAssertion(() => panel.Find("pre.message-body"));
+        await panel.InvokeAsync(() => Tab(panel, "Message Properties").Click());
+
+        await panel.InvokeAsync(() => panel.Render(parameters => parameters
+            .Add(component => component.SequenceNumber, 43L)));
+
+        panel.WaitForAssertion(() => Properties(panel).ShouldContain(("Message ID", "message-43")));
+        Tab(panel, "Message Properties").GetAttribute("aria-selected").ShouldBe("true");
+        panel.Find(".detail-properties").HasAttribute("hidden").ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(0, "Select a message to see its details.")]
+    [InlineData(3, "Selected 3 messages. Select one message to see its details.")]
+    public async Task Without_a_message_the_tabs_stay_and_either_tab_shows_the_note(int checkedCount, string note)
+    {
+        IRenderedComponent<MessageDetailPanel> panel = Render<MessageDetailPanel>(parameters => parameters
+            .Add(component => component.Entity, Queue)
+            .Add(component => component.CheckedCount, checkedCount));
+        panel.Find(".message-detail-empty").TextContent.Trim().ShouldBe(note);
+
+        await panel.InvokeAsync(() => Tab(panel, "Message Properties").Click());
+
+        panel.Find(".message-detail-empty").TextContent.Trim().ShouldBe(note);
+        panel.FindAll("[role=tab]").Count.ShouldBe(2);
+        panel.FindAll(".copy-button").ShouldBeEmpty();
+    }
+
+    private static AngleSharp.Dom.IElement Tab(IRenderedComponent<MessageDetailPanel> panel, string name)
+    {
+        return panel.FindAll("[role=tab]").Single(tab => tab.TextContent.Trim() == name);
+    }
+
+    [Fact]
     public async Task Times_follow_the_time_setting_with_the_other_form_as_hover_text()
     {
         BunitJSModuleInterop module = JSInterop.SetupModule(BrowserScript.ModulePath);

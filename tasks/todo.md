@@ -90,7 +90,7 @@ Every task ends with format, build and the unit tests (see "Working rules" in th
 
 ## Phase 3: Panel
 
-- [ ] **Task 6: Message Body and Message Properties tabs** (S)
+- [x] **Task 6: Message Body and Message Properties tabs** (S) — done 2026-12-18
   - Does: the panel header gets the two tabs; the body moves to the first, the three property groups to the second,
     side by side on a wide window.
   - Acceptance:

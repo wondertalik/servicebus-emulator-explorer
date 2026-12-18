@@ -7,97 +7,126 @@
 @inject BrowserScript Script
 
 <section class="message-detail" aria-label="Message details">
-    @if (SequenceNumber is not null)
-    {
-        <div class="message-detail-header">
-            <h2>Message @SequenceNumber</h2>
+    <div class="message-detail-header">
+        <div class="detail-tabs" role="tablist" aria-label="Message details">
+            <button type="button" role="tab" id="detail-tab-body" class="detail-tab" aria-controls="detail-tabpanel"
+                    aria-selected="@(_tab == DetailTab.Body ? "true" : "false")" @onclick="@(() => _tab = DetailTab.Body)">
+                Message Body
+            </button>
+            <button type="button" role="tab" id="detail-tab-properties" class="detail-tab" aria-controls="detail-tabpanel"
+                    aria-selected="@(_tab == DetailTab.Properties ? "true" : "false")"
+                    @onclick="@(() => _tab = DetailTab.Properties)">
+                Message Properties
+            </button>
         </div>
-    }
-
-    @if (SequenceNumber is null)
-    {
-        <p class="message-detail-empty">
-            @(CheckedCount > 1
-                ? $"Selected {CheckedCount} messages. Select one message to see its details."
-                : "Select a message to see its details.")
-        </p>
-    }
-    else if (_error is not null)
-    {
-        <ErrorBar Title="The message could not be read" Error="_error"/>
-    }
-    else if (_loading)
-    {
-        <FluentSpinner AriaLabel="Loading the message"/>
-    }
-    else if (_detail is null)
-    {
-        <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
-            Message @SequenceNumber is no longer here. It may have been received, moved or expired.
-        </FluentMessageBar>
-    }
-    else
-    {
-        @if (_detail.DeadLetterReason is not null || _detail.DeadLetterErrorDescription is not null)
-        {
-            <h3>Dead-letter</h3>
-            <dl class="properties">
-                <dt>Reason</dt>
-                <dd>@_detail.DeadLetterReason</dd>
-                <dt>Description</dt>
-                <dd>@_detail.DeadLetterErrorDescription</dd>
-                <dt>Source</dt>
-                <dd>@(_detail.DeadLetterSource ?? "This entity")</dd>
-            </dl>
-        }
-
-        <h3>Body</h3>
-        <div class="body-bar">
-            <p class="body-meta">@BodyDescription</p>
-            @if (_body!.Kind != BodyKind.Empty)
+        <div class="detail-tools">
+            @if (ShowsMessage && _tab == DetailTab.Body && _body!.Kind != BodyKind.Empty)
             {
+                <span class="copy-status" role="status">@_copyStatus</span>
                 <FluentButton Class="copy-button" Appearance="ButtonAppearance.Subtle" OnClick="CopyAsync">
                     @(_body.Kind == BodyKind.Binary ? "Copy as base64" : "Copy")
                 </FluentButton>
-                <span class="copy-status" role="status">@_copyStatus</span>
             }
         </div>
-        @* Rendered as a text node only: the body is never interpreted as markup. *@
-        <pre class="message-body" data-kind="@_body!.Kind">@_body.Text</pre>
-        @if (_body.Truncated)
+    </div>
+
+    <div class="message-detail-content" role="tabpanel" id="detail-tabpanel"
+         aria-labelledby="@(_tab == DetailTab.Body ? "detail-tab-body" : "detail-tab-properties")">
+        @if (SequenceNumber is null)
         {
-            <FluentButton OnClick="ShowAll">Show all @FormatSize(_detail.Body.ToMemory().Length)</FluentButton>
+            <p class="message-detail-empty">
+                @(CheckedCount > 1
+                    ? $"Selected {CheckedCount} messages. Select one message to see its details."
+                    : "Select a message to see its details.")
+            </p>
         }
-
-        <h3>System properties</h3>
-        <dl class="properties">
-            @foreach ((string name, string? value, string? hover) in SystemProperties(_detail, EntityDefaultTimeToLive))
-            {
-                <dt>@name</dt>
-                <dd title="@hover">@(value ?? "—")</dd>
-            }
-        </dl>
-
-        <h3>Application properties</h3>
-        @if (_detail.ApplicationProperties.Count == 0)
+        else if (_error is not null)
         {
-            <p>None.</p>
+            <ErrorBar Title="The message could not be read" Error="_error"/>
+        }
+        else if (_loading)
+        {
+            <FluentSpinner AriaLabel="Loading the message"/>
+        }
+        else if (_detail is null)
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+                Message @SequenceNumber is no longer here. It may have been received, moved or expired.
+            </FluentMessageBar>
         }
         else
         {
-            <dl class="properties">
-                @foreach ((string name, string value) in _detail.ApplicationProperties.OrderBy(property => property.Key, StringComparer.Ordinal))
+            @* Both tabs are rendered and one is hidden, so a switch shows at once and keeps what "Show all" loaded. *@
+            <div class="detail-body" hidden="@(_tab != DetailTab.Body)">
+                <p class="body-meta">@BodyDescription</p>
+                @* Rendered as a text node only: the body is never interpreted as markup. *@
+                <pre class="message-body" data-kind="@_body!.Kind">@_body.Text</pre>
+                @if (_body.Truncated)
                 {
-                    <dt>@name</dt>
-                    <dd>@value</dd>
+                    <FluentButton Class="show-all" OnClick="ShowAll">Show all @FormatSize(_detail.Body.ToMemory().Length)</FluentButton>
                 }
-            </dl>
+            </div>
+
+            <div class="detail-properties" hidden="@(_tab != DetailTab.Properties)">
+                @if (_detail.DeadLetterReason is not null || _detail.DeadLetterErrorDescription is not null)
+                {
+                    <div class="property-group">
+                        <h3>Dead-letter</h3>
+                        <dl class="properties">
+                            <dt>Reason</dt>
+                            <dd>@_detail.DeadLetterReason</dd>
+                            <dt>Description</dt>
+                            <dd>@_detail.DeadLetterErrorDescription</dd>
+                            <dt>Source</dt>
+                            <dd>@(_detail.DeadLetterSource ?? "This entity")</dd>
+                        </dl>
+                    </div>
+                }
+
+                <div class="property-group">
+                    <h3>System properties</h3>
+                    <dl class="properties">
+                        @foreach ((string name, string? value, string? hover) in SystemProperties(_detail, EntityDefaultTimeToLive))
+                        {
+                            <dt>@name</dt>
+                            <dd title="@hover">@(value ?? "—")</dd>
+                        }
+                    </dl>
+                </div>
+
+                <div class="property-group">
+                    <h3>Application properties</h3>
+                    @if (_detail.ApplicationProperties.Count == 0)
+                    {
+                        <p>None.</p>
+                    }
+                    else
+                    {
+                        <dl class="properties">
+                            @foreach ((string name, string value) in _detail.ApplicationProperties.OrderBy(property => property.Key, StringComparer.Ordinal))
+                            {
+                                <dt>@name</dt>
+                                <dd>@value</dd>
+                            }
+                        </dl>
+                    }
+                </div>
+            </div>
         }
-    }
+    </div>
 </section>
 
 @code {
+
+    private enum DetailTab
+    {
+        Body,
+
+        Properties
+    }
+
     private CancellationTokenSource _loadCancellation = new();
+    private DetailTab _tab = DetailTab.Body;
     private MessageDetail? _detail;
     private FormattedBody? _body;
     private bool _loading;
@@ -134,6 +163,8 @@
     /// </summary>
     [Parameter]
     public TimeSpan? EntityDefaultTimeToLive { get; set; }
+
+    private bool ShowsMessage => SequenceNumber is not null && _error is null && !_loading && _detail is not null;
 
     private string BodyDescription => _body!.Kind switch
     {

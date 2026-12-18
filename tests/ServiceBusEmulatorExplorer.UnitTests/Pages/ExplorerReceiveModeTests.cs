@@ -164,7 +164,7 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
         await page.InvokeAsync(() => page.Row(8).Click());
 
         IRenderedComponent<MessageDetailPanel> panel = page.FindComponent<MessageDetailPanel>();
-        panel.Find("h2").TextContent.ShouldBe("Message 8");
+        panel.Instance.SequenceNumber.ShouldBe(8);
         panel.Find("pre.message-body").TextContent.ShouldBe("{\n  \"id\": 8\n}");
         page.FindAll(".explorer-messages + .message-detail").Count.ShouldBe(1);
         Navigation.Uri.ShouldBe(address);

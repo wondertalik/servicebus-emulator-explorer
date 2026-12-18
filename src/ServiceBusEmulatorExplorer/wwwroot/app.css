@@ -186,8 +186,8 @@ h1:focus {
 }
 
 /* Fluent's reboot styles load after this file and zero heading top margins, so a section heading in the content
-   needs the scoped rule; the detail panel and the dialogs keep their own heading spacing. */
-.fluent-layout-item[area="content"] h2:not(.message-detail h2, .dialog h2, .side-panel h2) {
+   needs the scoped rule; the dialogs and the side panels keep their own heading spacing. */
+.fluent-layout-item[area="content"] h2:not(.dialog h2, .side-panel h2) {
     margin-block-start: 1.5rem;
 }
 
@@ -196,14 +196,22 @@ h1:focus {
     position: sticky;
     bottom: 0;
     align-self: end;
+    display: flex;
+    flex-direction: column;
     box-sizing: border-box;
     min-width: 0;
     height: 40vh;
     min-height: 12rem;
-    overflow: auto;
-    padding-block: 0.75rem;
     border-block-start: 1px solid var(--colorNeutralStroke1, #d1d1d1);
     background: var(--colorNeutralBackground1, #fff);
+}
+
+/* The header keeps its place; what the chosen tab shows scrolls under it. */
+.message-detail-content {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding-block: 0.5rem;
 }
 
 .message-detail-empty {
@@ -215,25 +223,80 @@ h1:focus {
     text-align: center;
 }
 
-.message-detail h2 {
-    font-size: 1.25rem;
-    margin: 0;
-}
-
 .message-detail h3 {
     font-size: 1rem;
-    margin-block: 1.25rem 0.5rem;
+    margin-block: 0 0.5rem;
 }
 
 .message-detail-header {
     display: flex;
+    flex: none;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
+    min-height: 2.75rem;
+}
+
+.detail-tabs {
+    display: flex;
+    gap: 1.25rem;
+}
+
+.detail-tab {
+    padding: 0.5rem 0.25rem;
+    border: 0;
+    border-block-end: 2px solid transparent;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.detail-tab[aria-selected="true"] {
+    border-block-end-color: var(--colorCompoundBrandStroke, #0f6cbd);
+    font-weight: 600;
+}
+
+.detail-tab:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2, #000);
+    outline-offset: -2px;
+}
+
+.detail-tools {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+/* The body tab: the line that says what the body is, then the body in the height that is left. */
+.detail-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    height: 100%;
+}
+
+.detail-body .show-all {
+    align-self: start;
+}
+
+/* The properties tab: its groups side by side while there is room. */
+.detail-properties {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+    gap: 1.25rem 2rem;
+    align-items: start;
+}
+
+.detail-body[hidden],
+.detail-properties[hidden] {
+    display: none;
 }
 
 .message-body {
-    max-height: 32rem;
+    flex: 1;
+    min-height: 0;
+    margin: 0;
     overflow: auto;
     padding: 0.75rem;
     border: 1px solid var(--colorNeutralStroke1, #d1d1d1);
@@ -248,7 +311,7 @@ h1:focus {
 }
 
 .body-meta {
-    margin-block: 0 0.5rem;
+    margin-block: 0;
     color: var(--colorNeutralForeground3, #616161);
 }
 
