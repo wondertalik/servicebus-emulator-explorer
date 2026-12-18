@@ -257,9 +257,100 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
     {
         await ViewWithAsync(Received(7), Received(8));
 
-        await View.InvokeAsync(() => View.Find("button[title='Show message 8']").Click());
+        await View.InvokeAsync(() => View.Row(8).Click());
 
-        _opened.ShouldNotBeNull().SequenceNumber.ShouldBe(8);
+        _selected.ShouldNotBeNull().Open.ShouldNotBeNull().SequenceNumber.ShouldBe(8);
+    }
+
+    [Fact]
+    public async Task Row_click_opens_the_message_and_checks_only_that_row()
+    {
+        await ViewWithAsync(Received(7), Received(8), Received(9));
+        await CheckAsync(7, 8);
+
+        await View.InvokeAsync(() => View.Row(9).Click());
+
+        _selected.ShouldNotBeNull().Open.ShouldNotBeNull().SequenceNumber.ShouldBe(9);
+        _selected.CheckedCount.ShouldBe(1);
+        View.FindAll("input.select-received").Select(box => box.HasAttribute("checked"))
+            .ShouldBe([false, false, true]);
+        View.Row(9).ClassList.ShouldContain("selected-row");
+        View.Row(7).ClassList.ShouldNotContain("selected-row");
+    }
+
+    [Fact]
+    public async Task Checkbox_click_keeps_the_other_rows_checked_and_two_checked_rows_show_no_message()
+    {
+        await ViewWithAsync(Received(7), Received(8));
+
+        await CheckAsync(7);
+        _selected.ShouldNotBeNull().Open.ShouldNotBeNull().SequenceNumber.ShouldBe(7);
+        await CheckAsync(8);
+
+        _selected.Open.ShouldBeNull();
+        _selected.CheckedCount.ShouldBe(2);
+        Buttons(View, "Complete (2)").ShouldHaveSingleItem();
+        string[] attributes = View.Find("input[aria-label='Select message 8']").Attributes
+            .Select(attribute => attribute.Name).ToArray();
+        attributes.ShouldContain("blazor:onclick:stoppropagation");
+        attributes.ShouldContain("blazor:onkeydown:stoppropagation");
+    }
+
+    [Fact]
+    public async Task Unchecking_down_to_one_row_shows_that_message_and_unchecking_the_last_shows_none()
+    {
+        await ViewWithAsync(Received(7), Received(8));
+        await CheckAsync(7, 8);
+
+        await View.InvokeAsync(() => View.Find("input[aria-label='Select message 7']").Change(false));
+        _selected.ShouldNotBeNull().Open.ShouldNotBeNull().SequenceNumber.ShouldBe(8);
+
+        await View.InvokeAsync(() => View.Find("input[aria-label='Select message 8']").Change(false));
+        _selected.Open.ShouldBeNull();
+        _selected.CheckedCount.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Select_all_checks_every_locked_row()
+    {
+        await ViewWithAsync(Received(7), Received(8));
+        AngleSharp.Dom.IElement all = View.Find("input.select-all-messages");
+        all.GetAttribute("aria-label").ShouldBe("Select all messages");
+
+        await View.InvokeAsync(() => all.Change(true));
+
+        _selected.ShouldNotBeNull().CheckedCount.ShouldBe(2);
+        _selected.Open.ShouldBeNull();
+        View.Find("input.select-all-messages").HasAttribute("checked").ShouldBeTrue();
+
+        await View.InvokeAsync(() => View.Find("input.select-all-messages").Change(false));
+
+        _selected.CheckedCount.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Select_all_is_disabled_without_a_locked_row()
+    {
+        RenderView();
+
+        View.Find("input.select-all-messages").HasAttribute("disabled").ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("Enter")]
+    [InlineData(" ")]
+    public async Task Enter_on_a_row_opens_it(string key)
+    {
+        await ViewWithAsync(Received(7), Received(8));
+        FluentDataGrid<ReceivedMessage> fluent = View.FindComponent<FluentDataGrid<ReceivedMessage>>().Instance;
+        FluentDataGridRow<ReceivedMessage> row = View.FindComponents<FluentDataGridRow<ReceivedMessage>>()
+            .Single(candidate => candidate.Instance.Item?.SequenceNumber == 8).Instance;
+        await View.InvokeAsync(() => fluent.OnRowFocus.InvokeAsync(row));
+
+        await View.InvokeAsync(() => View.Find(".grid-scroll").KeyDown(key));
+
+        _selected.ShouldNotBeNull().Open.ShouldNotBeNull().SequenceNumber.ShouldBe(8);
+        _selected.CheckedCount.ShouldBe(1);
     }
 
     [Fact]
@@ -397,8 +488,10 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
         view.FindAll(".received-status").Select(status => status.TextContent).ShouldBe(["Removed", "Removed"]);
         view.FindAll("input.select-received").ShouldBeEmpty();
         view.FindAll(".locked-until").ShouldBeEmpty();
-        await view.InvokeAsync(() => view.Find("button[title='Show message 7']").Click());
-        _opened.ShouldNotBeNull().SequenceNumber.ShouldBe(7);
+        // A row without a checkbox still opens, and checks nothing.
+        await view.InvokeAsync(() => view.Row(7).Click());
+        _selected.ShouldNotBeNull().Open.ShouldNotBeNull().SequenceNumber.ShouldBe(7);
+        _selected.CheckedCount.ShouldBe(0);
     }
 
     [Fact]
@@ -607,7 +700,7 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
 
     private IRenderedComponent<ReceiveView>? _view;
 
-    private ReceivedMessage? _opened;
+    private ReceivedSelection? _selected;
 
     private IRenderedComponent<ReceiveView> View => _view ?? throw new InvalidOperationException("Not rendered");
 
@@ -620,7 +713,7 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
             .Add(view => view.LockDuration, TimeSpan.FromMinutes(1))
             .Add(view => view.MaxDeliveryCount, 3)
             .Add(view => view.ForwardDeadLetteredMessagesTo, "orders-failed")
-            .Add(view => view.OnSelect, message => _opened = message)
+            .Add(view => view.OnSelectionChanged, selection => _selected = selection)
             .Add(view => view.OnChanged, () => _changed++));
         return _view;
     }

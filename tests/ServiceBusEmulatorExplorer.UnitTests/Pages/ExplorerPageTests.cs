@@ -383,10 +383,14 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
     public async Task Closing_the_message_removes_the_parameter_without_a_history_entry()
     {
         BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        Messages.PeekAsync(Queue, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(7)]);
         IRenderedComponent<Explorer> page = RenderAt("queues/orders/dead-letter?message=7");
-        IRenderedComponent<MessageDetailPanel> panel = page.FindComponent<MessageDetailPanel>();
+        page.WaitForAssertion(() => page.Find("input[aria-label='Select message 7']"));
+        await CheckAsync(page, 7, true);
 
-        await page.InvokeAsync(() => panel.Instance.OnClose.InvokeAsync());
+        // There is no Close button: unchecking the row closes its message.
+        await CheckAsync(page, 7, false);
 
         navigation.Uri.ShouldEndWith("/queues/orders/dead-letter");
         navigation.History.First().Options.ReplaceHistoryEntry.ShouldBeTrue();
@@ -524,12 +528,14 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         Messages.PeekAsync(Queue, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()).Returns([Summary(7)]);
         IRenderedComponent<Explorer> page = RenderAt("queues/orders?message=3");
         page.WaitForAssertion(() => page.Row(7));
-        EventCallback close = page.FindComponent<MessageDetailPanel>().Instance.OnClose;
+        page.WaitForAssertion(() => page.Find("input[aria-label='Select message 7']"));
+        AngleSharp.Dom.IElement box = page.Find("input[aria-label='Select message 7']");
+        Func<Task> close = () => box.ChangeAsync(new ChangeEventArgs { Value = false });
         Func<Task> open = () => page.Row(7).ClickAsync(new MouseEventArgs());
         navigation.NavigateTo("topics");
 
         await page.InvokeAsync(open);
-        await page.InvokeAsync(() => close.InvokeAsync());
+        await page.InvokeAsync(close);
 
         navigation.History.Count.ShouldBe(2);
         navigation.ToBaseRelativePath(navigation.Uri).ShouldBe("topics");

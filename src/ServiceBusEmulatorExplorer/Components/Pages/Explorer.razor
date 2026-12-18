@@ -114,10 +114,10 @@
 
         @* Always there, under the list: a received message is shown as the page holds it, a peeked one is read. *@
         <MessageDetailPanel Entity="Entity" SubQueue="@(DeadLetterTab ? SubQueueKind.DeadLetter : SubQueueKind.Main)"
-                            SequenceNumber="@(_receiveMode ? _receivedOpen?.SequenceNumber : ShownPeeked)"
-                            CheckedCount="@(_receiveMode ? 0 : CheckedOnTab.Count)"
-                            Detail="@(_receiveMode ? _receivedOpen?.Detail : null)"
-                            EntityDefaultTimeToLive="_properties?.DefaultMessageTimeToLive" OnClose="CloseOpenMessage"/>
+                            SequenceNumber="@(_receiveMode ? _received?.Open?.SequenceNumber : ShownPeeked)"
+                            CheckedCount="@(_receiveMode ? _received?.CheckedCount ?? 0 : CheckedOnTab.Count)"
+                            Detail="@(_receiveMode ? _received?.Open?.Detail : null)"
+                            EntityDefaultTimeToLive="_properties?.DefaultMessageTimeToLive"/>
     </div>
 </div>
 
@@ -254,7 +254,7 @@
     private IReadOnlyList<ResendOutcome>? _resendOutcomes;
     private IReadOnlyList<DeadLetterOutcome>? _deadLetterOutcomes;
     private bool _receiveMode;
-    private ReceivedMessage? _receivedOpen;
+    private ReceivedSelection? _received;
 
     [Parameter] public string? QueueName { get; set; }
 
@@ -341,7 +341,7 @@
         _confirmDeadLetter = false;
         _busy = false;
         _receiveMode = false;
-        _receivedOpen = null;
+        _received = null;
         ClearActionResult();
         await LoadPropertiesAsync(Entity, _entityWork.Token);
     }
@@ -387,8 +387,7 @@
         return @<ReceiveView @key="@($"{Entity}-{subQueue}-receive")" Entity="Entity" SubQueue="subQueue"
                              LockDuration="_properties?.LockDuration" MaxDeliveryCount="_properties?.MaxDeliveryCount"
                              ForwardDeadLetteredMessagesTo="@_properties?.ForwardDeadLetteredMessagesTo"
-                             Selected="_receivedOpen?.SequenceNumber"
-                             OnSelect="@(message => _receivedOpen = message)" OnChanged="CountAsync"/>;
+                             OnSelectionChanged="@(selection => _received = selection)" OnChanged="CountAsync"/>;
     }
 
     private void ChangeMode(string? mode)
@@ -400,7 +399,7 @@
         }
 
         _receiveMode = receive;
-        _receivedOpen = null;
+        _received = null;
         // The peeked lists go away in Receive mode and come back without ticks.
         _checked = [];
         _checkedMain = [];
@@ -735,7 +734,7 @@
             deadLetter != DeadLetterTab)
         {
             DeadLetterTab = deadLetter;
-            _receivedOpen = null;
+            _received = null;
             InvokeAsync(StateHasChanged);
         }
     }
@@ -753,7 +752,7 @@
         }
 
         DeadLetterTab = deadLetter;
-        _receivedOpen = null;
+        _received = null;
         Navigation.NavigateTo(Hrefs.Explorer(Entity, deadLetter));
     }
 
@@ -831,18 +830,6 @@
         if (subQueue == SubQueueKind.DeadLetter == DeadLetterTab && open != Selected?.SequenceNumber && CanNavigate())
         {
             Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("message", open), replace: true);
-        }
-    }
-
-    private void CloseOpenMessage()
-    {
-        if (_receiveMode)
-        {
-            _receivedOpen = null;
-        }
-        else
-        {
-            CloseDetail();
         }
     }
 

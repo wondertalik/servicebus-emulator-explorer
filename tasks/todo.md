@@ -70,7 +70,7 @@ Every task ends with format, build and the unit tests (see "Working rules" in th
   - Files: `Services/MessageSelection.cs`, `Components/Shared/MessageGrid.razor`, `Services/MessageSelectionTests.cs`,
     `Shared/MessageGridTests.cs`
 
-- [ ] **Task 5: The same in Receive mode** (M)
+- [x] **Task 5: The same in Receive mode** (M) — done 2026-12-18; not tried in a browser, because a receive changes delivery counts in the emulator that was running
   - Does: the Close button and `OnClose` go, now that unchecking closes in both modes (their tests close by
     unchecking). `ReceivedGrid` and `ReceiveView` use `MessageSelection`: row click, checkbox, select-all (Locked rows
     only), the count note, no link button. A settled row still opens on a click.

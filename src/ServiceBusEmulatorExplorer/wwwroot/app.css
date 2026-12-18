@@ -185,16 +185,6 @@ h1:focus {
     overflow-x: auto;
 }
 
-.link-button {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--colorBrandForegroundLink, #115ea3);
-    font: inherit;
-    text-decoration: underline;
-    cursor: pointer;
-}
-
 /* Fluent's reboot styles load after this file and zero heading top margins, so a section heading in the content
    needs the scoped rule; the detail panel and the dialogs keep their own heading spacing. */
 .fluent-layout-item[area="content"] h2:not(.message-detail h2, .dialog h2, .side-panel h2) {
@@ -276,11 +266,6 @@ h1:focus {
 .properties dd {
     margin: 0;
     overflow-wrap: anywhere;
-}
-
-.selected-message {
-    font-weight: 700;
-    text-decoration: underline;
 }
 
 /* A message row opens on a click; checked rows and the row of the message shown stand out. */

@@ -161,7 +161,7 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
         await ReceiveAsync(page, Received(7), Received(8));
         string address = Navigation.Uri;
 
-        await page.InvokeAsync(() => page.Find("button[title='Show message 8']").Click());
+        await page.InvokeAsync(() => page.Row(8).Click());
 
         IRenderedComponent<MessageDetailPanel> panel = page.FindComponent<MessageDetailPanel>();
         panel.Find("h2").TextContent.ShouldBe("Message 8");
@@ -173,14 +173,29 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Two_checked_received_rows_show_the_selected_count_instead_of_a_message()
+    {
+        IRenderedComponent<Explorer> page = RenderOrders();
+        await ReceiveAsync(page, Received(7), Received(8));
+        await page.InvokeAsync(() => page.Row(7).Click());
+
+        await page.InvokeAsync(() => page.Find("input[aria-label='Select message 8']").Change(true));
+
+        page.FindComponent<MessageDetailPanel>().Instance.SequenceNumber.ShouldBeNull();
+        page.Find(".message-detail").TextContent
+            .ShouldContain("Selected 2 messages. Select one message to see its details.");
+    }
+
+    [Fact]
     public async Task Closing_a_received_message_takes_the_detail_panel_away_and_keeps_the_rows()
     {
         IRenderedComponent<Explorer> page = RenderOrders();
         IReceivedBatch batch = await ReceiveAsync(page, Received(7), Received(8));
-        await page.InvokeAsync(() => page.Find("button[title='Show message 8']").Click());
-        IRenderedComponent<MessageDetailPanel> panel = page.FindComponent<MessageDetailPanel>();
+        await page.InvokeAsync(() => page.Row(8).Click());
+        page.FindComponent<MessageDetailPanel>().Instance.SequenceNumber.ShouldBe(8);
 
-        await page.InvokeAsync(() => panel.Instance.OnClose.InvokeAsync());
+        // There is no Close button: unchecking the row closes its message.
+        await page.InvokeAsync(() => page.Find("input[aria-label='Select message 8']").Change(false));
 
         page.FindComponent<MessageDetailPanel>().Instance.SequenceNumber.ShouldBeNull();
         page.Find(".message-detail").TextContent.ShouldContain("Select a message to see its details.");

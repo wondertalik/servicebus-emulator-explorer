@@ -1,24 +1,32 @@
 @implements IDisposable
 @inject UiSettings Settings
 
-<div class="grid-scroll">
-    <FluentDataGrid Items="Rows.AsQueryable()" TGridItem="ReceivedMessage" ShowHover="true"
+@* A key pressed on a focused cell arrives here; the grid itself reports only which row has the focus. *@
+<div class="grid-scroll" @onkeydown="OpenFocusedRowAsync">
+    <FluentDataGrid Items="Rows.AsQueryable()" TGridItem="ReceivedMessage" ShowHover="true" RowClass="RowClass"
+                    OnRowClick="@(row => OpenAsync(row.Item))" OnRowFocus="@(row => _focused = row.Item)"
                     GridTemplateColumns="4.5rem 9.5rem minmax(8rem, 2fr) 11.5rem 7.5rem 8.5rem 11.5rem 7.5rem minmax(7rem, 1.5fr)">
         <EmptyContent>Receive messages to see them here.</EmptyContent>
         <ChildContent>
             <TemplateColumn TGridItem="ReceivedMessage" Title="Select">
-                @if (context.Status == ReceivedStatus.Locked)
-                {
-                    <input type="checkbox" class="select-received" checked="@Checked.Contains(context.SequenceNumber)"
-                           aria-label="@($"Select message {context.SequenceNumber}")"
-                           @onchange="@(args => OnToggle.InvokeAsync((context.SequenceNumber, args.Value is true)))"/>
-                }
+                <HeaderCellItemTemplate Context="_">
+                    <input type="checkbox" class="select-all-messages" aria-label="Select all messages"
+                           checked="@Selection.AllChecked(Locked)" disabled="@(!Locked.Any())"
+                           @onchange="@(args => OnToggleAll.InvokeAsync(args.Value is true))"/>
+                </HeaderCellItemTemplate>
+                <ChildContent>
+                    @if (context.Status == ReceivedStatus.Locked)
+                    {
+                        @* A click or a key on the checkbox is not a click on its row. *@
+                        <input type="checkbox" class="select-received" checked="@Selection.IsChecked(context.SequenceNumber)"
+                               aria-label="@($"Select message {context.SequenceNumber}")"
+                               @onclick:stopPropagation="true" @onkeydown:stopPropagation="true"
+                               @onchange="@(args => OnToggle.InvokeAsync((context.SequenceNumber, args.Value is true)))"/>
+                    }
+                </ChildContent>
             </TemplateColumn>
             <TemplateColumn Title="Sequence number" Align="DataGridCellAlignment.End">
-                <button type="button" class="link-button @(context.SequenceNumber == Selected ? "selected-message" : null)"
-                        title="@($"Show message {context.SequenceNumber}")" @onclick="@(() => OnSelect.InvokeAsync(context))">
-                    @context.SequenceNumber
-                </button>
+                <span class="sequence-number">@context.SequenceNumber</span>
             </TemplateColumn>
             <TemplateColumn Title="Message ID">@context.Detail.MessageId</TemplateColumn>
             <TemplateColumn Title="Enqueued">
@@ -46,22 +54,31 @@
 
     [Parameter] [EditorRequired] public required IReadOnlyList<ReceivedMessage> Rows { get; set; }
 
+    private ReceivedMessage? _focused;
+
     /// <summary>
-    /// Sequence numbers of the checked rows; only locked rows have a checkbox.
+    /// The checked rows and the message shown, kept by the view; only locked rows have a checkbox.
     /// </summary>
     [Parameter]
     [EditorRequired]
-    public required IReadOnlySet<long> Checked { get; set; }
+    public required MessageSelection Selection { get; set; }
 
     /// <summary>
-    /// Sequence number of the message shown in the detail panel, if it is in this grid.
+    /// Raised by a click, Enter or Space on a row.
     /// </summary>
     [Parameter]
-    public long? Selected { get; set; }
-
-    [Parameter] public EventCallback<ReceivedMessage> OnSelect { get; set; }
+    public EventCallback<ReceivedMessage> OnOpen { get; set; }
 
     [Parameter] public EventCallback<(long SequenceNumber, bool IsChecked)> OnToggle { get; set; }
+
+    /// <summary>
+    /// Raised by the select-all checkbox, which covers the locked rows.
+    /// </summary>
+    [Parameter]
+    public EventCallback<bool> OnToggleAll { get; set; }
+
+    private IEnumerable<long> Locked =>
+        Rows.Where(row => row.Status == ReceivedStatus.Locked).Select(row => row.SequenceNumber);
 
     public static string StatusText(ReceivedStatus status)
     {
@@ -71,6 +88,30 @@
             ReceivedStatus.LockExpired => "Lock expired",
             _ => status.ToString()
         };
+    }
+
+    /// <summary>
+    /// Every row can be clicked; the checked rows and the row of the message shown stand out.
+    /// </summary>
+    private string RowClass(ReceivedMessage message)
+    {
+        bool selected = Selection.IsChecked(message.SequenceNumber) || Selection.Open == message.SequenceNumber;
+        return selected ? "message-row selected-row" : "message-row";
+    }
+
+    private Task OpenAsync(ReceivedMessage? message)
+    {
+        return message is null ? Task.CompletedTask : OnOpen.InvokeAsync(message);
+    }
+
+    /// <summary>
+    /// Enter or Space on a focused row does what a click on it does.
+    /// </summary>
+    private Task OpenFocusedRowAsync(KeyboardEventArgs args)
+    {
+        return args.Key is "Enter" or " " && _focused is { } focused && Rows.Contains(focused)
+            ? OpenAsync(focused)
+            : Task.CompletedTask;
     }
 
     protected override void OnInitialized()

@@ -11,7 +11,6 @@
     {
         <div class="message-detail-header">
             <h2>Message @SequenceNumber</h2>
-            <FluentButton Appearance="ButtonAppearance.Subtle" OnClick="OnClose" Title="Close the details">Close</FluentButton>
         </div>
     }
 
@@ -122,8 +121,6 @@
     /// </summary>
     [Parameter]
     public int CheckedCount { get; set; }
-
-    [Parameter] public EventCallback OnClose { get; set; }
 
     /// <summary>
     /// A message the page already has, such as a received one: shown as it is, without a peek. A received message
