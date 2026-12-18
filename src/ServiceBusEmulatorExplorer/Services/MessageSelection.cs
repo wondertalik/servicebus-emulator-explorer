@@ -101,11 +101,16 @@ public sealed class MessageSelection
     }
 
     /// <summary>
-    /// Unchecks the rows that no longer have a checkbox, such as a received message that is no longer locked.
+    /// After the rows changed: unchecks the rows that no longer have a checkbox, such as a received message that is
+    /// no longer locked, and forgets a row opened without a checkbox that is no longer among the rows.
     /// </summary>
-    public void Retain(IEnumerable<long> withCheckbox)
+    public void Retain(IEnumerable<long> rows, IEnumerable<long> withCheckbox)
     {
         _checked.IntersectWith(withCheckbox);
+        if (_openedWithoutCheckbox is { } opened && !rows.Contains(opened))
+        {
+            _openedWithoutCheckbox = null;
+        }
     }
 
     public void Clear()

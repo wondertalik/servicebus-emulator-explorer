@@ -157,4 +157,39 @@ public sealed class MessageSelectionTests
         selection.Checked.ShouldBeEmpty();
         selection.Open.ShouldBeNull();
     }
+
+    [Fact]
+    public void Retain_unchecks_the_rows_that_lost_their_checkbox()
+    {
+        MessageSelection selection = new();
+        selection.Toggle(7, true);
+        selection.Toggle(8, true);
+
+        selection.Retain([7, 8], [8]);
+
+        selection.Checked.ShouldBe([8]);
+        selection.Open.ShouldBe(8);
+    }
+
+    [Fact]
+    public void Retain_keeps_a_row_opened_without_a_checkbox_while_it_is_among_the_rows()
+    {
+        MessageSelection selection = new();
+        selection.OpenOnly(7, false);
+
+        selection.Retain([7, 8], [8]);
+
+        selection.Open.ShouldBe(7);
+    }
+
+    [Fact]
+    public void Retain_forgets_a_row_opened_without_a_checkbox_that_is_gone()
+    {
+        MessageSelection selection = new();
+        selection.OpenOnly(7, false);
+
+        selection.Retain([8], [8]);
+
+        selection.Open.ShouldBeNull();
+    }
 }

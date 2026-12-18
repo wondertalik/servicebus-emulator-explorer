@@ -318,7 +318,7 @@
     private void TakeRows()
     {
         _rows = _batch?.Messages ?? [];
-        _selection.Retain(Locked);
+        _selection.Retain(_rows.Select(row => row.SequenceNumber), Locked);
         if (_confirmDeadLetter && _selection.Checked.Count == 0)
         {
             // Every ticked message lost its lock while the dialog was open: there is nothing left to confirm.
