@@ -61,8 +61,9 @@ received messages of [Receive mode](receive-mode.md).
 - Checked rows and the row of the message shown are highlighted.
 - Checked rows survive Peek next and count in "Selected {n} messages". The reload after an action unchecks them and
   closes the open message, so the panel never says "no longer here" about a message just moved.
-- Keyboard: Enter or Space on a focused row does what a click does; the checkboxes are reached by Tab. After the row
-  opens, the focus does not always stay on it (the grid draws its rows again).
+- Keyboard: Enter or Space on a focused row does what a click does; the checkboxes are reached by Tab. Enter is the
+  grid's own; Space is turned into a click by the script module. After the row opens, the focus does not always stay
+  on it (the grid draws its rows again).
 
 ## Message panel
 
@@ -124,5 +125,5 @@ Rules:
   elements, the prerendered page is hidden behind a placeholder (grey bars with a shimmer, still under reduced motion,
   hidden from screen readers, shown only after 150 ms); the page shows after three seconds at the latest.
 - JavaScript is one small module (`wwwroot/explorer.js`): local storage, theme before first paint, time zone,
-  clipboard. No framework, no build step. A JavaScript dependency or a server-side setting needs the maintainer's
+  clipboard, and Space on a focused message row (a click on it, instead of a scroll of the page). No framework, no build step. A JavaScript dependency or a server-side setting needs the maintainer's
   approval.

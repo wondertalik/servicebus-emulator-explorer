@@ -93,6 +93,24 @@ public sealed class BrowserScriptTests : IDisposable
     }
 
     [Fact]
+    public async Task Space_on_message_rows_is_set_up_in_the_browser()
+    {
+        _module.Setup<bool>("openRowsWithSpace", _ => true).SetResult(true);
+
+        (await Script().OpenRowsWithSpaceAsync()).ShouldBeTrue();
+
+        _module.VerifyInvoke("openRowsWithSpace");
+    }
+
+    [Fact]
+    public async Task Space_on_message_rows_falls_back_when_the_script_throws()
+    {
+        _module.Setup<bool>("openRowsWithSpace", _ => true).SetException(new JSException("blocked"));
+
+        (await Script().OpenRowsWithSpaceAsync()).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Viewport_width_is_what_the_browser_answers()
     {
         _module.Setup<double?>("viewportRem").SetResult(90);

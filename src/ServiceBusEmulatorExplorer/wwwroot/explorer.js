@@ -75,6 +75,30 @@ export function closeDropdownsOnResize() {
     }
 }
 
+// The grid opens a focused message row on Enter by itself. Space does the same here, as a click on the focused cell,
+// and does not scroll the page. A checkbox in the row keeps its own Space.
+function keepSpaceOnMessageRows(event) {
+    const target = event.target;
+    if (event.key === " " && target instanceof HTMLElement && target.tagName !== "INPUT" && target.closest(".message-row")) {
+        event.preventDefault();
+        target.click();
+    }
+}
+
+let keepingSpaceOnRows = false;
+
+export function openRowsWithSpace() {
+    try {
+        if (!keepingSpaceOnRows) {
+            document.addEventListener("keydown", keepSpaceOnMessageRows);
+            keepingSpaceOnRows = true;
+        }
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 // Dragging the handle moves the left edge of its panel, which sits on the right of the window. The stylesheet keeps
 // the width inside its limits while dragging; the final width, in rem, goes to the component's ResizedAsync.
 export function trackResize(handle, component) {

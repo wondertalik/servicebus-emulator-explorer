@@ -1,16 +1,16 @@
 @implements IDisposable
 @inject UiSettings Settings
 
-@* A key pressed on a focused cell arrives here; the grid itself reports only which row has the focus. *@
-<div class="grid-scroll" @onkeydown="OpenFocusedRowAsync">
+<div class="grid-scroll">
     <FluentDataGrid Items="Rows.AsQueryable()" TGridItem="ReceivedMessage" ShowHover="true" RowClass="RowClass"
-                    OnRowClick="@(row => OpenAsync(row.Item))" OnRowFocus="@(row => _focused = row.Item)"
+                    OnRowClick="@(row => OpenAsync(row.Item))"
                     GridTemplateColumns="4.5rem 9.5rem minmax(8rem, 2fr) 11.5rem 7.5rem 8.5rem 11.5rem 7.5rem minmax(7rem, 1.5fr)">
         <EmptyContent>Receive messages to see them here.</EmptyContent>
         <ChildContent>
             <TemplateColumn TGridItem="ReceivedMessage" Title="Select">
                 <HeaderCellItemTemplate Context="_">
                     <input type="checkbox" class="select-all-messages" aria-label="Select all messages"
+                           @onkeydown:stopPropagation="true"
                            checked="@Selection.AllChecked(Locked)" disabled="@(!Locked.Any())"
                            @onchange="@(args => OnToggleAll.InvokeAsync(args.Value is true))"/>
                 </HeaderCellItemTemplate>
@@ -53,8 +53,6 @@
 @code {
 
     [Parameter] [EditorRequired] public required IReadOnlyList<ReceivedMessage> Rows { get; set; }
-
-    private ReceivedMessage? _focused;
 
     /// <summary>
     /// The checked rows and the message shown, kept by the view; only locked rows have a checkbox.
@@ -102,16 +100,6 @@
     private Task OpenAsync(ReceivedMessage? message)
     {
         return message is null ? Task.CompletedTask : OnOpen.InvokeAsync(message);
-    }
-
-    /// <summary>
-    /// Enter or Space on a focused row does what a click on it does.
-    /// </summary>
-    private Task OpenFocusedRowAsync(KeyboardEventArgs args)
-    {
-        return args.Key is "Enter" or " " && _focused is { } focused && Rows.Contains(focused)
-            ? OpenAsync(focused)
-            : Task.CompletedTask;
     }
 
     protected override void OnInitialized()

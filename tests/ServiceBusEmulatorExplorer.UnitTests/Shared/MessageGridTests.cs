@@ -152,39 +152,6 @@ public sealed class MessageGridTests : ExplorerComponentTest
         attributes.ShouldContain("blazor:onkeydown:stoppropagation");
     }
 
-    [Theory]
-    [InlineData("Enter")]
-    [InlineData(" ")]
-    public async Task Enter_on_a_row_opens_it(string key)
-    {
-        PeekReturns(Summary(7), Summary(8));
-        (IRenderedComponent<MessageGrid> grid, List<long?> opened, List<long[]> checkedRows) = RenderSelectable();
-        FluentDataGrid<MessageSummary> fluent = grid.FindComponent<FluentDataGrid<MessageSummary>>().Instance;
-        FluentDataGridRow<MessageSummary> row = grid.FindComponents<FluentDataGridRow<MessageSummary>>()
-            .Single(candidate => candidate.Instance.Item?.SequenceNumber == 8).Instance;
-        await grid.InvokeAsync(() => fluent.OnRowFocus.InvokeAsync(row));
-
-        await grid.InvokeAsync(() => grid.Find(".grid-scroll").KeyDown(key));
-
-        opened.ShouldBe([8]);
-        checkedRows[^1].ShouldBe([8]);
-    }
-
-    [Fact]
-    public async Task A_key_that_is_not_enter_or_space_opens_nothing()
-    {
-        PeekReturns(Summary(7));
-        (IRenderedComponent<MessageGrid> grid, List<long?> opened, _) = RenderSelectable();
-        FluentDataGrid<MessageSummary> fluent = grid.FindComponent<FluentDataGrid<MessageSummary>>().Instance;
-        FluentDataGridRow<MessageSummary> row = grid.FindComponents<FluentDataGridRow<MessageSummary>>()
-            .Single(candidate => candidate.Instance.Item?.SequenceNumber == 7).Instance;
-        await grid.InvokeAsync(() => fluent.OnRowFocus.InvokeAsync(row));
-
-        await grid.InvokeAsync(() => grid.Find(".grid-scroll").KeyDown("ArrowDown"));
-
-        opened.ShouldBeEmpty();
-    }
-
     [Fact]
     public async Task Unchecking_down_to_one_row_opens_that_row_and_unchecking_the_last_opens_none()
     {
@@ -246,6 +213,17 @@ public sealed class MessageGridTests : ExplorerComponentTest
 
         await grid.InvokeAsync(() => Checkbox(grid, 8).Change(true));
         grid.Find("input.select-all-messages").HasAttribute("checked").ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_key_on_the_select_all_checkbox_is_not_a_key_on_a_row()
+    {
+        PeekReturns(Summary(7), Summary(8));
+        (IRenderedComponent<MessageGrid> grid, _, _) = RenderSelectable();
+        grid.WaitForAssertion(() => grid.Find("input[aria-label='Select message 8']"));
+
+        grid.Find("input.select-all-messages").Attributes.Select(attribute => attribute.Name)
+            .ShouldContain("blazor:onkeydown:stoppropagation");
     }
 
     [Fact]

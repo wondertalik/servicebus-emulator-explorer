@@ -53,6 +53,15 @@ public sealed class BrowserScript(IJSRuntime js, ILogger<BrowserScript> logger) 
     }
 
     /// <summary>
+    /// Makes Space on a focused message row open it, as Enter does, instead of scrolling the page. False when the
+    /// browser could not set it up.
+    /// </summary>
+    public Task<bool> OpenRowsWithSpaceAsync()
+    {
+        return CallAsync("openRowsWithSpace", false);
+    }
+
+    /// <summary>
     /// The window's width in rem; null when the browser could not tell it.
     /// </summary>
     public Task<double?> ViewportRemAsync()

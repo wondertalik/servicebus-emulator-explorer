@@ -334,23 +334,9 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
         RenderView();
 
         View.Find("input.select-all-messages").HasAttribute("disabled").ShouldBeTrue();
-    }
-
-    [Theory]
-    [InlineData("Enter")]
-    [InlineData(" ")]
-    public async Task Enter_on_a_row_opens_it(string key)
-    {
-        await ViewWithAsync(Received(7), Received(8));
-        FluentDataGrid<ReceivedMessage> fluent = View.FindComponent<FluentDataGrid<ReceivedMessage>>().Instance;
-        FluentDataGridRow<ReceivedMessage> row = View.FindComponents<FluentDataGridRow<ReceivedMessage>>()
-            .Single(candidate => candidate.Instance.Item?.SequenceNumber == 8).Instance;
-        await View.InvokeAsync(() => fluent.OnRowFocus.InvokeAsync(row));
-
-        await View.InvokeAsync(() => View.Find(".grid-scroll").KeyDown(key));
-
-        _selected.ShouldNotBeNull().Open.ShouldNotBeNull().SequenceNumber.ShouldBe(8);
-        _selected.CheckedCount.ShouldBe(1);
+        // A key on it is not a key on a row.
+        View.Find("input.select-all-messages").Attributes.Select(attribute => attribute.Name)
+            .ShouldContain("blazor:onkeydown:stoppropagation");
     }
 
     [Fact]

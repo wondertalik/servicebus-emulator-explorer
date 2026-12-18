@@ -37,12 +37,10 @@ else
         <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">@_info</FluentMessageBar>
     }
 
-    @* A key pressed on a focused cell arrives here; the grid itself reports only which row has the focus. *@
-    <div class="grid-scroll" @onkeydown="OpenFocusedRowAsync">
+    <div class="grid-scroll">
         @* The grid appends columns added after its first render, so rebuild it when the select column appears. *@
         <FluentDataGrid @key="Selectable" Items="_messages.AsQueryable()" TGridItem="MessageSummary" ShowHover="true"
-                        GridTemplateColumns="@GridColumns" RowClass="RowClass" OnRowClick="@(row => OpenOnlyAsync(row.Item))"
-                        OnRowFocus="@(row => _focused = row.Item)">
+                        GridTemplateColumns="@GridColumns" RowClass="RowClass" OnRowClick="@(row => OpenOnlyAsync(row.Item))">
             <EmptyContent>@(_peeked ? "No messages." : "")</EmptyContent>
             <ChildContent>
                 @if (Selectable)
@@ -50,6 +48,7 @@ else
                     <TemplateColumn TGridItem="MessageSummary" Title="Select">
                         <HeaderCellItemTemplate Context="_">
                             <input type="checkbox" class="select-all-messages" aria-label="Select all messages"
+                                   @onkeydown:stopPropagation="true"
                                    checked="@_selection.AllChecked(CheckableOnPage)" disabled="@(!CheckableOnPage.Any())"
                                    @onchange="@(args => ToggleAllAsync(args.Value is true))"/>
                         </HeaderCellItemTemplate>
@@ -85,7 +84,6 @@ else
 @code {
     private static readonly IReadOnlyList<int> PageSizes = [10, 25, 50, 100];
     private readonly MessageSelection _selection = new();
-    private MessageSummary? _focused;
     private readonly CancellationTokenSource _disposed = new();
     private IReadOnlyList<MessageSummary> _messages = [];
     private int _pageSize = 25;
@@ -236,16 +234,6 @@ else
     {
         await OnCheckedChanged.InvokeAsync(_selection.Checked.ToArray());
         await OnOpenChanged.InvokeAsync(_selection.Open);
-    }
-
-    /// <summary>
-    /// Enter or Space on a focused row does what a click on it does.
-    /// </summary>
-    private Task OpenFocusedRowAsync(KeyboardEventArgs args)
-    {
-        return args.Key is "Enter" or " " && _focused is { } focused && _messages.Contains(focused)
-            ? OpenOnlyAsync(focused)
-            : Task.CompletedTask;
     }
 
     private Task PeekFromStartAsync()
