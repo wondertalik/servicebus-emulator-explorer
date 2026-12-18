@@ -73,7 +73,8 @@ received messages of [Receive mode](receive-mode.md).
   tab only), **Copy** with its status text, and the chevron. Tab reaches the chosen tab; the arrow keys, Home and End
   choose the other one.
 - The chevron collapses the panel to its header and opens it again ("Hide the message" / "Show the message"). The
-  browser remembers it; opening a message does not expand a collapsed panel.
+  browser remembers it; opening a message does not expand a collapsed panel. A panel stored as collapsed is drawn
+  collapsed from the first paint, as the theme is.
 - The chosen tab stays when another message opens. Body is the tab when the page opens, and Fit is off.
 - With the note or the placeholder the tabs stay; Fit and Copy are hidden.
 - **Message Body**: a line that says what the body is ("JSON, 1.0 KB"), then the body: pretty-printed when valid JSON,

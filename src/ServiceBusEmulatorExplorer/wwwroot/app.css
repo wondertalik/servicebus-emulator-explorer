@@ -235,9 +235,15 @@ h1:focus {
 }
 
 /* Collapsed: only the header stays at the bottom of the window. */
-.message-detail.collapsed {
+.message-detail.collapsed,
+html[data-explorer-detail-collapsed] .message-detail:not(.settings-loaded) {
     height: auto;
     min-height: 0;
+}
+
+/* Before the stored settings are read, a panel stored as collapsed already shows only its header. */
+html[data-explorer-detail-collapsed] .message-detail:not(.settings-loaded) > .message-detail-content {
+    display: none;
 }
 
 .detail-collapse {

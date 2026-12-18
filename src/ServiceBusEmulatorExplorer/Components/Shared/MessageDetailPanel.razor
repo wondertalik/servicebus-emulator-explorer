@@ -6,7 +6,7 @@
 @inject IOptions<EmulatorOptions> EmulatorSettings
 @inject BrowserScript Script
 
-<section class="message-detail @(Collapsed ? "collapsed" : FitsBody ? "fit-body" : null)" aria-label="Message details">
+<section class="message-detail @StateClass" aria-label="Message details">
     <div class="message-detail-header">
         @* As a tab list works everywhere: Tab reaches the chosen tab, the arrow keys, Home and End choose another. *@
         <div class="detail-tabs" role="tablist" aria-label="Message details" @onkeydown="ChooseTabByKeyAsync">
@@ -192,6 +192,13 @@
     public TimeSpan? EntityDefaultTimeToLive { get; set; }
 
     private bool Collapsed => Settings.DetailCollapsed;
+
+    /// <summary>
+    /// Until the stored settings are read, the stylesheet draws the panel as the browser stored it; after that
+    /// the panel says itself whether it is collapsed.
+    /// </summary>
+    private string StateClass => (Settings.Loaded ? "settings-loaded" : "")
+                                 + (Collapsed ? " collapsed" : FitsBody ? " fit-body" : "");
 
     private Icon CollapseIcon => Collapsed ? new Icons.Regular.Size20.ChevronUp() : new Icons.Regular.Size20.ChevronDown();
 

@@ -27,6 +27,7 @@ public sealed class UiSettingsTests
 
         settings.Theme.ShouldBe(ThemeChoice.System);
         settings.DetailCollapsed.ShouldBeFalse();
+        settings.Loaded.ShouldBeTrue();
     }
 
     [Theory]

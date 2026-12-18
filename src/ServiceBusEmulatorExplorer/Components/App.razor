@@ -100,6 +100,10 @@
             if (theme === "dark" || theme === "light") {
                 document.documentElement.dataset.explorerTheme = theme;
             }
+            // A message panel stored as collapsed is drawn collapsed from the first paint.
+            if (localStorage.getItem("explorer.detail-collapsed") === "true") {
+                document.documentElement.dataset.explorerDetailCollapsed = "";
+            }
         } catch {
         }
 

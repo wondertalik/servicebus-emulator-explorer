@@ -388,6 +388,21 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
     }
 
     [Fact]
+    public void The_panel_says_when_the_stored_settings_are_read_so_the_first_paint_rule_ends()
+    {
+        StorageModule("true");
+        DetailReturns(Detail(BinaryData.FromString("{}")));
+
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+
+        panel.WaitForAssertion(() =>
+        {
+            panel.Find("section.message-detail").ClassList.ShouldContain("settings-loaded");
+            panel.Find("section.message-detail").ClassList.ShouldContain("collapsed");
+        });
+    }
+
+    [Fact]
     public async Task A_collapsed_panel_is_not_as_tall_as_the_body()
     {
         StorageModule(null);
