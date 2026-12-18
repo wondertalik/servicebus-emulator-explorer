@@ -277,6 +277,17 @@ h1:focus {
     background: var(--colorNeutralBackground1Selected, #ebebeb);
 }
 
+/* The select-all checkbox sits in its header cell where the row checkboxes sit in theirs. */
+th:has(> .select-all-messages) {
+    display: flex;
+    align-items: center;
+}
+
+/* The header cell has 2px of padding where a row cell has 18px. */
+.select-all-messages {
+    margin-inline-start: 16px;
+}
+
 /* The checkbox column is not part of the row's click target for the pointer. */
 .message-row input[type="checkbox"] {
     cursor: default;
