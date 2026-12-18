@@ -154,7 +154,7 @@ Every task ends with format, build and the unit tests (see "Working rules" in th
   - Files: `docs/features/message-explorer.md`, `docs/features/receive-mode.md`, `README.md`, `site/index.html`,
     `docs/images/*.png`
 
-- [ ] **Task 11: Archive the board** (XS)
+- [x] **Task 11: Archive the board** (XS) — done 2026-12-18
   - Does: moves `spec.md`, `plan.md` and `todo.md` to `tasks/archive/message-detail-panel/`.
   - Acceptance: `tasks/` holds only `archive/`; links in the moved files still resolve.
   - Verify: `ls tasks tasks/archive/message-detail-panel`

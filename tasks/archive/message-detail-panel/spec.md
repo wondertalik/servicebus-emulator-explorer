@@ -1,7 +1,7 @@
 # Spec: Message detail panel at the bottom
 
-Status: approved 2026-12-18. Changes the [message explorer](../docs/features/message-explorer.md)
-and the grid of [Receive mode](../docs/features/receive-mode.md); their pages are updated when this ships.
+Status: approved 2026-12-18. Changes the [message explorer](../../../docs/features/message-explorer.md)
+and the grid of [Receive mode](../../../docs/features/receive-mode.md); their pages are updated when this ships.
 
 ## Assumptions
 
