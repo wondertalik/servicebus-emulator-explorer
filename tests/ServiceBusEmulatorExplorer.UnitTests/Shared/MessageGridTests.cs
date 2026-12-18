@@ -258,10 +258,12 @@ public sealed class MessageGridTests : ExplorerComponentTest
     {
         PeekReturns(Summary(7), Summary(8));
         List<long?> opened = [];
+        MessageSelection selection = new();
         IRenderedComponent<MessageGrid> grid = Render<MessageGrid>(parameters => parameters
             .Add(component => component.Entity, Queue)
             .Add(component => component.SubQueue, SubQueueKind.Main)
-            .Add(component => component.OnOpenChanged, open => opened.Add(open)));
+            .Add(component => component.Selection, selection)
+            .Add(component => component.OnSelectionChanged, () => opened.Add(selection.Open)));
         grid.WaitForAssertion(() => grid.SequenceNumbers().ShouldBe(["7", "8"]));
 
         await grid.InvokeAsync(() => grid.Row(8).Click());
@@ -297,14 +299,19 @@ public sealed class MessageGridTests : ExplorerComponentTest
     {
         List<long?> opened = [];
         List<long[]> checkedRows = [];
+        MessageSelection selection = new();
         IRenderedComponent<MessageGrid> grid = Render<MessageGrid>(parameters => parameters
             .Add(component => component.Entity, Queue)
             .Add(component => component.SubQueue, SubQueueKind.Main)
             .Add(component => component.Selectable, true)
             .Add(component => component.CanCheck, canCheck)
             .Add(component => component.Selected, selected)
-            .Add(component => component.OnOpenChanged, open => opened.Add(open))
-            .Add(component => component.OnCheckedChanged, rows => checkedRows.Add([.. rows])));
+            .Add(component => component.Selection, selection)
+            .Add(component => component.OnSelectionChanged, () =>
+            {
+                checkedRows.Add([.. selection.Checked]);
+                opened.Add(selection.Open);
+            }));
         grid.WaitForAssertion(() => grid.FindAll("tr.message-row").ShouldNotBeEmpty());
         return (grid, opened, checkedRows);
     }
@@ -336,6 +343,7 @@ public sealed class MessageGridTests : ExplorerComponentTest
     {
         return Render<MessageGrid>(parameters => parameters
             .Add(grid => grid.Entity, Queue)
+            .Add(grid => grid.Selection, new MessageSelection())
             .Add(grid => grid.SubQueue, SubQueueKind.Main));
     }
 

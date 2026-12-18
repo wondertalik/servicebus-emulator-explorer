@@ -88,10 +88,9 @@
                     {
                         <MessageGrid @key="@($"{Entity}-main")" @ref="_mainGrid" Entity="Entity" SubQueue="SubQueueKind.Main"
                                      Selected="@SelectedIn(SubQueueKind.Main)"
-                                     OnOpenChanged="@(open => OpenChanged(SubQueueKind.Main, open))"
+                                     Selection="_mainSelection" OnSelectionChanged="@(() => SelectionChanged(SubQueueKind.Main))"
                                      OnPeekedFromStart="CountAsync" Actions="@Actions(SubQueueKind.Main)"
-                                     Selectable="@CanReceive" CanCheck="@(message => message.State == "Active")"
-                                     OnCheckedChanged="@(selection => _checkedMain = selection)"/>
+                                     Selectable="@CanReceive" CanCheck="@(message => message.State == "Active")"/>
                     }
                 </FluentTab>
                 <FluentTab Id="tab-dead-letter" Header="@($"Dead-letter ({Display(_counts?.DeadLetter)})")">
@@ -104,9 +103,10 @@
                         <MessageGrid @key="@($"{Entity}-dead-letter")" @ref="_deadLetterGrid" Entity="Entity"
                                      SubQueue="SubQueueKind.DeadLetter"
                                      Selected="@SelectedIn(SubQueueKind.DeadLetter)"
-                                     OnOpenChanged="@(open => OpenChanged(SubQueueKind.DeadLetter, open))"
+                                     Selection="_deadLetterSelection"
+                                     OnSelectionChanged="@(() => SelectionChanged(SubQueueKind.DeadLetter))"
                                      OnPeekedFromStart="CountAsync" Actions="@Actions(SubQueueKind.DeadLetter)"
-                                     Selectable="@CanReceive" OnCheckedChanged="@(selection => _checked = selection)"/>
+                                     Selectable="@CanReceive"/>
                     }
                 </FluentTab>
             </FluentTabs>
@@ -142,7 +142,7 @@
 
 @if (_confirmDeadLetter)
 {
-    <ConfirmDialog Title="@($"Dead-letter {Plural(_checkedMain.Count)}?")" ConfirmText="Dead-letter" Busy="_busy"
+    <ConfirmDialog Title="@($"Dead-letter {Plural(_mainSelection.Checked.Count)}?")" ConfirmText="Dead-letter" Busy="_busy"
                    ConfirmDisabled="@(DeadLetterTextError is not null)" OnConfirm="DeadLetterAsync"
                    OnCancel="@(() => _confirmDeadLetter = false)">
         <p>
@@ -183,7 +183,7 @@
 
 @if (_confirmResend)
 {
-    <ConfirmDialog Title="@($"Re-send {_checked.Count} dead-lettered {(_checked.Count == 1 ? "message" : "messages")}?")"
+    <ConfirmDialog Title="@($"Re-send {_deadLetterSelection.Checked.Count} dead-lettered {(_deadLetterSelection.Checked.Count == 1 ? "message" : "messages")}?")"
                    ConfirmText="Re-send" Busy="_busy" OnConfirm="ResendAsync" OnCancel="@(() => _confirmResend = false)">
         @if (TopicName is not null)
         {
@@ -236,8 +236,8 @@
     private bool _tornDown;
     private MessageGrid? _mainGrid;
     private MessageGrid? _deadLetterGrid;
-    private IReadOnlyCollection<long> _checked = [];
-    private IReadOnlyCollection<long> _checkedMain = [];
+    private readonly MessageSelection _mainSelection = new();
+    private readonly MessageSelection _deadLetterSelection = new();
     private bool? _requiresSession;
     private EntityProperties? _properties;
     private EmulatorError? _propertiesError;
@@ -280,7 +280,7 @@
             ? (DeadLetterTab ? SubQueueKind.DeadLetter : SubQueueKind.Main, sequenceNumber)
             : null;
 
-    private IReadOnlyCollection<long> CheckedOnTab => DeadLetterTab ? _checked : _checkedMain;
+    private IReadOnlyCollection<long> CheckedOnTab => SelectionOf(DeadLetterTab).Checked;
 
     /// <summary>
     /// The peeked message the panel shows: none while several rows are checked, the one checked row, or else the
@@ -331,8 +331,7 @@
         _counts = null;
         _countError = null;
         _counting = false;
-        _checked = [];
-        _checkedMain = [];
+        ClearSelections();
         _requiresSession = null;
         _properties = null;
         _propertiesError = null;
@@ -401,8 +400,7 @@
         _receiveMode = receive;
         _received = null;
         // The peeked lists go away in Receive mode and come back without ticks.
-        _checked = [];
-        _checkedMain = [];
+        ClearSelections();
         ClearActionResult();
         if (receive && Message is not null)
         {
@@ -430,18 +428,18 @@
                    @if (subQueue == SubQueueKind.Main)
                    {
                        <span title="@(sessionReason ?? "Move the selected messages to the dead-letter queue")">
-                           <FluentButton Disabled="@(!CanReceive || _busy || _checkedMain.Count == 0)"
+                           <FluentButton Disabled="@(!CanReceive || _busy || _mainSelection.Checked.Count == 0)"
                                          OnClick="OpenDeadLetterConfirmation">
-                               Dead-letter selected (@_checkedMain.Count)
+                               Dead-letter selected (@_mainSelection.Checked.Count)
                            </FluentButton>
                        </span>
                    }
                    @if (subQueue == SubQueueKind.DeadLetter)
                    {
                        <span title="@(sessionReason ?? "Send copies of the selected messages back and remove them here")">
-                           <FluentButton Disabled="@(!CanReceive || _busy || _checked.Count == 0)"
+                           <FluentButton Disabled="@(!CanReceive || _busy || _deadLetterSelection.Checked.Count == 0)"
                                          OnClick="OpenResendConfirmationAsync">
-                               Re-send selected (@_checked.Count)
+                               Re-send selected (@_deadLetterSelection.Checked.Count)
                            </FluentButton>
                        </span>
                    }
@@ -519,7 +517,7 @@
             return;
         }
 
-        long[] selected = [.. _checked];
+        long[] selected = [.. _deadLetterSelection.Checked];
         await RunActionAsync(async cancellationToken =>
         {
             ResendResult result = await Messages.ResendDeadLettersAsync(Entity, selected, cancellationToken);
@@ -561,7 +559,7 @@
             return;
         }
 
-        long[] selected = [.. _checkedMain];
+        long[] selected = [.. _mainSelection.Checked];
         string reason = _deadLetterReason;
         string? description = string.IsNullOrWhiteSpace(_deadLetterDescription) ? null : _deadLetterDescription;
         await RunActionAsync(async cancellationToken =>
@@ -648,8 +646,7 @@
 
     private async Task ReloadAsync()
     {
-        _checked = [];
-        _checkedMain = [];
+        ClearSelections();
         if (_mainGrid is not null)
         {
             await _mainGrid.ReloadAsync();
@@ -754,7 +751,7 @@
         DeadLetterTab = deadLetter;
         _received = null;
         // A tab left with one checked row shows that message again, so the address names it again.
-        IReadOnlyCollection<long> checkedThere = deadLetter ? _checked : _checkedMain;
+        IReadOnlyCollection<long> checkedThere = SelectionOf(deadLetter).Checked;
         string tab = Hrefs.Explorer(Entity, deadLetter);
         Navigation.NavigateTo(checkedThere.Count == 1 && !_receiveMode
             ? $"{tab}?message={checkedThere.Single().ToString(CultureInfo.InvariantCulture)}"
@@ -826,11 +823,23 @@
         }
     }
 
-    /// <summary>
-    /// A grid says which message to show after a click; the address follows, and names none when it is null.
-    /// </summary>
-    private void OpenChanged(SubQueueKind subQueue, long? open)
+    private MessageSelection SelectionOf(bool deadLetter)
     {
+        return deadLetter ? _deadLetterSelection : _mainSelection;
+    }
+
+    private void ClearSelections()
+    {
+        _mainSelection.Clear();
+        _deadLetterSelection.Clear();
+    }
+
+    /// <summary>
+    /// After a click in a grid the address follows the one message to show, and names none when there is none.
+    /// </summary>
+    private void SelectionChanged(SubQueueKind subQueue)
+    {
+        long? open = SelectionOf(subQueue == SubQueueKind.DeadLetter).Open;
         // The grids of both tabs are rendered, but only the shown tab's grid can be clicked.
         if (subQueue == SubQueueKind.DeadLetter == DeadLetterTab && open != Selected?.SequenceNumber && CanNavigate())
         {

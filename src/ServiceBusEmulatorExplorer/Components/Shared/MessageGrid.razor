@@ -49,14 +49,14 @@ else
                         <HeaderCellItemTemplate Context="_">
                             <input type="checkbox" class="select-all-messages" aria-label="Select all messages"
                                    @onkeydown:stopPropagation="true"
-                                   checked="@_selection.AllChecked(CheckableOnPage)" disabled="@(!CheckableOnPage.Any())"
+                                   checked="@Selection.AllChecked(CheckableOnPage)" disabled="@(!CheckableOnPage.Any())"
                                    @onchange="@(args => ToggleAllAsync(args.Value is true))"/>
                         </HeaderCellItemTemplate>
                         <ChildContent>
                             @if (HasCheckbox(context))
                             {
                                 @* A click or a key on the checkbox is not a click on its row. *@
-                                <input type="checkbox" class="select-message" checked="@_selection.IsChecked(context.SequenceNumber)"
+                                <input type="checkbox" class="select-message" checked="@Selection.IsChecked(context.SequenceNumber)"
                                        aria-label="@($"Select message {context.SequenceNumber}")"
                                        @onclick:stopPropagation="true" @onkeydown:stopPropagation="true"
                                        @onchange="@(args => ToggleAsync(context.SequenceNumber, args.Value is true))"/>
@@ -83,7 +83,6 @@ else
 
 @code {
     private static readonly IReadOnlyList<int> PageSizes = [10, 25, 50, 100];
-    private readonly MessageSelection _selection = new();
     private readonly CancellationTokenSource _disposed = new();
     private IReadOnlyList<MessageSummary> _messages = [];
     private int _pageSize = 25;
@@ -105,11 +104,18 @@ else
     public long? Selected { get; set; }
 
     /// <summary>
-    /// Raised after every click on a row or a checkbox with the one message to show: the only checked row, a row
-    /// opened without a checkbox, or none when no row or several rows are checked.
+    /// The checked rows and the row opened without a checkbox. The page owns it, since its actions work on the
+    /// checked rows; the grid changes it on a click.
     /// </summary>
     [Parameter]
-    public EventCallback<long?> OnOpenChanged { get; set; }
+    [EditorRequired]
+    public required MessageSelection Selection { get; set; }
+
+    /// <summary>
+    /// Raised after every click on a row or a checkbox, and after a reload cleared the selection.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnSelectionChanged { get; set; }
 
     /// <summary>
     /// Raised after a peek from the start, so the page can refresh its tab counts.
@@ -130,12 +136,6 @@ else
     public Func<MessageSummary, bool>? CanCheck { get; set; }
 
     /// <summary>
-    /// Raised with the sequence numbers checked so far; the selection survives paging.
-    /// </summary>
-    [Parameter]
-    public EventCallback<IReadOnlyCollection<long>> OnCheckedChanged { get; set; }
-
-    /// <summary>
     /// Action buttons shown at the end of the toolbar.
     /// </summary>
     [Parameter]
@@ -150,7 +150,7 @@ else
     /// </summary>
     public async Task ReloadAsync()
     {
-        _selection.Clear();
+        Selection.Clear();
         await NotifyAsync();
         await LoadAsync(null, true);
     }
@@ -197,19 +197,19 @@ else
     /// </summary>
     private string RowClass(MessageSummary message)
     {
-        bool selected = message.SequenceNumber == Selected || _selection.IsChecked(message.SequenceNumber);
+        bool selected = message.SequenceNumber == Selected || Selection.IsChecked(message.SequenceNumber);
         return selected ? "message-row selected-row" : "message-row";
     }
 
     private Task ToggleAsync(long sequenceNumber, bool isChecked)
     {
-        _selection.Toggle(sequenceNumber, isChecked);
+        Selection.Toggle(sequenceNumber, isChecked);
         return NotifyAsync();
     }
 
     private Task ToggleAllAsync(bool isChecked)
     {
-        _selection.SetAll(CheckableOnPage, isChecked);
+        Selection.SetAll(CheckableOnPage, isChecked);
         return NotifyAsync();
     }
 
@@ -223,17 +223,13 @@ else
             return Task.CompletedTask;
         }
 
-        _selection.OpenOnly(message.SequenceNumber, HasCheckbox(message));
+        Selection.OpenOnly(message.SequenceNumber, HasCheckbox(message));
         return NotifyAsync();
     }
 
-    /// <summary>
-    /// The page learns the checked rows first, then which message to show.
-    /// </summary>
-    private async Task NotifyAsync()
+    private Task NotifyAsync()
     {
-        await OnCheckedChanged.InvokeAsync(_selection.Checked.ToArray());
-        await OnOpenChanged.InvokeAsync(_selection.Open);
+        return OnSelectionChanged.InvokeAsync();
     }
 
     private Task PeekFromStartAsync()
