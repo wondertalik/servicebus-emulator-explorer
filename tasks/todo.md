@@ -23,7 +23,7 @@ Every task ends with format, build and the unit tests (see "Working rules" in th
     `Shared/MessageDetailPanelTests.cs`, `Pages/ExplorerPageTests.cs`
 
 ### Checkpoint 1
-- [ ] Unit tests pass, `scripts/inspect-code.sh` clean
+- [x] Unit tests pass, `scripts/inspect-code.sh` clean
 - [ ] Reviewed in the browser by the maintainer
 
 ## Phase 2: Selection
@@ -83,7 +83,7 @@ Every task ends with format, build and the unit tests (see "Working rules" in th
     `Components/Pages/Explorer.razor`, `Shared/ReceiveViewTests.cs`, `Pages/ExplorerReceiveModeTests.cs`
 
 ### Checkpoint 2
-- [ ] Unit tests pass, `scripts/inspect-code.sh` clean
+- [x] Unit tests pass, `scripts/inspect-code.sh` clean
 - [ ] Spec "Rows and checkboxes" checked by hand on a queue and a subscription, both tabs, both modes, and with the
       keyboard only
 - [ ] Reviewed by the maintainer
@@ -135,13 +135,13 @@ Every task ends with format, build and the unit tests (see "Working rules" in th
     `Services/MessagePropertiesJsonTests.cs`, `Shared/MessageDetailPanelTests.cs`
 
 ### Checkpoint 3
-- [ ] `dotnet test ServiceBusEmulatorExplorer.slnx` passes; format check and `scripts/inspect-code.sh` clean
-- [ ] Success criteria 1 to 5 of the spec checked in the browser, light and dark
+- [x] `dotnet test ServiceBusEmulatorExplorer.slnx` passes (1139 tests, 2026-12-18); format check and `scripts/inspect-code.sh` clean
+- [x] Success criteria 1 to 5 of the spec checked in the browser, light and dark — on the sample `orders` queue; a subscription and a narrow window were not opened after task 1
 - [ ] Reviewed by the maintainer
 
 ## Phase 4: Ship
 
-- [ ] **Task 10: Feature pages, README, project page and screenshots** (M)
+- [x] **Task 10: Feature pages, README, project page and screenshots** (M) — done 2026-12-18; screenshots from a throwaway emulator stack with invented orders; `dead-letter-dialog` retaken too, because the grid shows behind it
   - Does: rewrites "Detail panel" and "Copy" in `docs/features/message-explorer.md` and the row sentence in
     `docs/features/receive-mode.md`; updates the README text and the alt texts in `README.md` and `site/index.html`;
     retakes the screenshots that show the old page (`queue-message-detail`, `dead-letter-reason`, `receive-mode`, and

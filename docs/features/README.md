@@ -10,7 +10,7 @@ change must keep, and why.
 | Page | Covers |
 |---|---|
 | [Entity lists](entity-lists.md) | Navigation bar, Queues and Topics lists, topic page, message counts, entity properties |
-| [Message explorer](message-explorer.md) | Peek, the message grid and detail panel, URLs, settings, copy |
+| [Message explorer](message-explorer.md) | Peek, the message grid, rows and checkboxes, the message panel, URLs, settings, copy |
 | [Write guard and read-only mode](write-guard.md) | The one guard every write passes, refusals, `EXPLORER_READONLY`, session entities |
 | [Send](send.md) | The send panel, repeat send and `send_message` |
 | [Re-send from dead-letter](resend.md) | The re-send pass, the message ID rule, outcomes |

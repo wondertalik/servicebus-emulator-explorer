@@ -36,8 +36,12 @@ under a lock or by removing them, and settle the locked ones by hand. UI only. R
 
 - Columns as in Peek mode, plus **Status** and, for PeekLock, **Locked until** (in the time setting). Status: Locked,
   Completed, Abandoned, Dead-lettered, Lock expired, Removed, Failed.
-- A row opens the detail panel with the received message itself, so it works after removal; Copy works.
-- Locked rows have a checkbox. Actions: **Complete**, **Abandon**, **Dead-letter** (the dialog of the
+- A click on a row shows the received message itself in the message panel under the list, so it works after removal;
+  Copy works. Rows and checkboxes follow the rules of the
+  [message explorer](message-explorer.md#rows-and-checkboxes): a row click checks only that row, two or more checked
+  rows show "Selected {n} messages", and an action closes the open message. Nothing of this is in the URL.
+- Locked rows have a checkbox, and select all covers the locked rows; a row that is no longer locked loses its check
+  mark and still opens on a click. Actions: **Complete**, **Abandon**, **Dead-letter** (the dialog of the
   [dead-letter action](dead-letter.md) without the front-of-queue line; not offered on the Dead-letter tab).
 - One outcome per message; the counts are read again. A lost lock turns the row to Lock expired and says the message
   is back on the entity. The emulator reports a lost lock for Complete and Dead-letter but accepts an Abandon after the

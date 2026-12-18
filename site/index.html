@@ -14,7 +14,7 @@
   <meta property="og:image" content="https://wondertalik.github.io/servicebus-emulator-explorer/images/queue-message-detail.png">
   <meta property="og:image:width" content="1440">
   <meta property="og:image:height" content="900">
-  <meta property="og:image:alt" content="Explorer page for the orders queue: a grid of messages and the detail panel open on a JSON order message">
+  <meta property="og:image:alt" content="Explorer page for the orders queue: a grid of messages and, under it, the message panel with a JSON order message">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="style.css">
@@ -43,7 +43,7 @@
           <a class="shot" href="images/queue-message-detail.png" data-light="images/queue-message-detail.png" data-dark="images/queue-message-detail-dark.png">
             <picture>
               <source media="(prefers-color-scheme: dark)" srcset="images/queue-message-detail-dark.png">
-              <img src="images/queue-message-detail.png" width="1440" height="900" alt="Explorer page for the orders queue, Messages tab: active and scheduled order messages in a grid, the first two ticked for Dead-letter selected, with the detail panel open on a JSON order message showing its pretty-printed body, a Copy button and its system properties">
+              <img src="images/queue-message-detail.png" width="1440" height="900" alt="Explorer page for the orders queue, Messages tab: order messages in a grid with a select-all checkbox, one row clicked and ticked for Dead-letter selected, and under the list the message panel on its Message Body tab with the pretty-printed JSON body, the Fit message body switch, Copy and the chevron that hides the panel">
             </picture>
           </a>
         </figure>
@@ -87,7 +87,7 @@
             <a class="shot" href="images/dead-letter-reason.png" data-light="images/dead-letter-reason.png" data-dark="images/dead-letter-reason-dark.png">
               <picture>
                 <source media="(prefers-color-scheme: dark)" srcset="images/dead-letter-reason-dark.png">
-                <img src="images/dead-letter-reason.png" width="1440" height="900" loading="lazy" alt="Dead-letter tab of the orders queue: three dead letters ticked for Re-send selected, and the detail panel showing the dead-letter reason payment-declined and its description">
+                <img src="images/dead-letter-reason.png" width="1440" height="900" loading="lazy" alt="Dead-letter tab of the orders queue: one dead letter clicked and ticked for Re-send selected, and under the list the Message Properties tab with the dead-letter reason payment-declined and its description, the system properties and the application properties side by side">
               </picture>
             </a>
             <figcaption>Dead letters with their reason, ready to re-send</figcaption>
@@ -96,7 +96,7 @@
             <a class="shot" href="images/receive-mode.png" data-light="images/receive-mode.png" data-dark="images/receive-mode-dark.png">
               <picture>
                 <source media="(prefers-color-scheme: dark)" srcset="images/receive-mode-dark.png">
-                <img src="images/receive-mode.png" width="1440" height="900" loading="lazy" alt="Receive mode on the orders queue: the Mode select set to Receive mode, three received order messages with one completed and two locked until a time, the Complete, Abandon and Dead-letter actions, and the Receive messages side panel with PeekLock and ReceiveAndDelete, the number of messages and the max wait">
+                <img src="images/receive-mode.png" width="1440" height="900" loading="lazy" alt="Receive mode on the orders queue: the Mode select set to Receive mode, three received order messages with one completed and two locked until a time, the Complete, Abandon and Dead-letter actions counting the one ticked row, and under the list the message panel with the body of that received message">
               </picture>
             </a>
             <figcaption>Receive mode: messages held under a lock</figcaption>
