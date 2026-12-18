@@ -55,7 +55,7 @@
                 <ul class="resend-outcomes dead-letter-outcomes">
                     @foreach (DeadLetterOutcome outcome in _deadLetterOutcomes)
                     {
-                        <li>Message @outcome.SequenceNumber: @Describe(outcome)</li>
+                        <li>Message @outcome.SequenceNumber: @ActionText.Describe(outcome)</li>
                     }
                 </ul>
             }
@@ -64,7 +64,7 @@
                 <ul class="resend-outcomes">
                     @foreach (ResendOutcome outcome in _resendOutcomes)
                     {
-                        <li>Message @outcome.SequenceNumber: @Describe(outcome)</li>
+                        <li>Message @outcome.SequenceNumber: @ActionText.Describe(outcome)</li>
                     }
                 </ul>
             }
@@ -142,7 +142,7 @@
 
 @if (_confirmDeadLetter)
 {
-    <ConfirmDialog Title="@($"Dead-letter {Plural(_mainSelection.Checked.Count)}?")" ConfirmText="Dead-letter" Busy="_busy"
+    <ConfirmDialog Title="@($"Dead-letter {ActionText.Plural(_mainSelection.Checked.Count)}?")" ConfirmText="Dead-letter" Busy="_busy"
                    ConfirmDisabled="@(DeadLetterTextError is not null)" OnConfirm="DeadLetterAsync"
                    OnCancel="@(() => _confirmDeadLetter = false)">
         <p>
@@ -454,11 +454,11 @@
             _actionInfo = result switch
             {
                 { Error: { } error } =>
-                    $"Purge stopped on an error after removing {Plural(result.Removed)} from {PurgeTargetName(subQueue)} ({error}). Purge again to remove the rest.",
+                    $"Purge stopped on an error after removing {ActionText.Plural(result.Removed)} from {PurgeTargetName(subQueue)} ({error}). Purge again to remove the rest.",
                 { Cancelled: true } =>
-                    $"Purge stopped after removing {Plural(result.Removed)} from {PurgeTargetName(subQueue)}. Messages it had received but not yet removed come back once their lock is released or expires.",
-                { Incomplete: true } => $"Removed {Plural(result.Removed)} from {PurgeTargetName(subQueue)}, but the emulator stopped handing out the rest. Purge again.",
-                _ => $"Removed {Plural(result.Removed)} from {PurgeTargetName(subQueue)}."
+                    $"Purge stopped after removing {ActionText.Plural(result.Removed)} from {PurgeTargetName(subQueue)}. Messages it had received but not yet removed come back once their lock is released or expires.",
+                { Incomplete: true } => $"Removed {ActionText.Plural(result.Removed)} from {PurgeTargetName(subQueue)}, but the emulator stopped handing out the rest. Purge again.",
+                _ => $"Removed {ActionText.Plural(result.Removed)} from {PurgeTargetName(subQueue)}."
             };
             _actionWarning = result.Cancelled || result.Incomplete || result.Error is not null;
         });
@@ -525,10 +525,10 @@
             _actionInfo = result switch
             {
                 { Error: { } error } =>
-                    $"Re-send stopped on an error: {result.Resent} of {Plural(result.Outcomes.Count)} re-sent to {SendTargetForEntity} ({error}).",
+                    $"Re-send stopped on an error: {result.Resent} of {ActionText.Plural(result.Outcomes.Count)} re-sent to {SendTargetForEntity} ({error}).",
                 { Cancelled: true } =>
-                    $"Re-send stopped: {result.Resent} of {Plural(result.Outcomes.Count)} re-sent to {SendTargetForEntity}.",
-                _ => $"Re-sent {result.Resent} of {Plural(result.Outcomes.Count)} to {SendTargetForEntity}."
+                    $"Re-send stopped: {result.Resent} of {ActionText.Plural(result.Outcomes.Count)} re-sent to {SendTargetForEntity}.",
+                _ => $"Re-sent {result.Resent} of {ActionText.Plural(result.Outcomes.Count)} to {SendTargetForEntity}."
             };
             _actionWarning = result.Cancelled || !result.AllResent;
         });
@@ -570,10 +570,10 @@
             string summary = result switch
             {
                 { Error: { } error } =>
-                    $"Dead-lettering stopped on an error: {result.DeadLettered} of {Plural(result.Outcomes.Count)} dead-lettered on {Entity} ({error}).",
+                    $"Dead-lettering stopped on an error: {result.DeadLettered} of {ActionText.Plural(result.Outcomes.Count)} dead-lettered on {Entity} ({error}).",
                 { Cancelled: true } =>
-                    $"Dead-lettering stopped: {result.DeadLettered} of {Plural(result.Outcomes.Count)} dead-lettered on {Entity}.",
-                _ => $"Dead-lettered {result.DeadLettered} of {Plural(result.Outcomes.Count)} on {Entity}."
+                    $"Dead-lettering stopped: {result.DeadLettered} of {ActionText.Plural(result.Outcomes.Count)} dead-lettered on {Entity}.",
+                _ => $"Dead-lettered {result.DeadLettered} of {ActionText.Plural(result.Outcomes.Count)} on {Entity}."
             };
             if (result.ForwardedTo is { } target && result.DeadLettered > 0)
             {
@@ -583,7 +583,7 @@
             if (result.Released.Count > 0)
             {
                 summary +=
-                    $" The queue changed in that moment: {Plural(result.Released.Count)} not selected ({string.Join(", ", result.Released)}) came out of the receive and went back at once, which raises the delivery count by one.";
+                    $" The queue changed in that moment: {ActionText.Plural(result.Released.Count)} not selected ({string.Join(", ", result.Released)}) came out of the receive and went back at once, which raises the delivery count by one.";
             }
 
             _actionInfo = summary;
@@ -676,49 +676,13 @@
         {
             null => "all messages",
             { Capped: true } => $"at least {count.Value} messages",
-            _ => Plural(count.Value)
+            _ => ActionText.Plural(count.Value)
         };
     }
 
     private string PurgeTargetName(SubQueueKind subQueue)
     {
         return subQueue == SubQueueKind.Main ? Entity.ToString() : $"the dead-letter queue of {Entity}";
-    }
-
-    private static string Plural(long count)
-    {
-        return count == 1 ? "1 message" : $"{count} messages";
-    }
-
-    private static string Describe(ResendOutcome outcome)
-    {
-        return outcome.Status switch
-        {
-            ResendStatus.Resent => ResentText(outcome),
-            ResendStatus.ResentOriginalKept =>
-                $"{ResentText(outcome)}, but the dead-lettered original could not be removed; it is now on the entity and still in the dead-letter queue ({outcome.Error})",
-            ResendStatus.NotFound => "not found in the dead-letter queue; nothing changed",
-            ResendStatus.NotProcessed when outcome.Error is { } reason => $"not processed: {reason}",
-            ResendStatus.NotProcessed => "not processed: the re-send was stopped first; it stays dead-lettered",
-            _ => $"failed, it stays dead-lettered ({outcome.Error})"
-        };
-    }
-
-    private static string Describe(DeadLetterOutcome outcome)
-    {
-        return outcome.Status switch
-        {
-            DeadLetterStatus.DeadLettered => "dead-lettered",
-            DeadLetterStatus.NotFound => "not found in the queue; nothing changed",
-            DeadLetterStatus.NotProcessed when outcome.Error is { } reason => $"not processed: {reason}",
-            DeadLetterStatus.NotProcessed => "not processed: the action was stopped first; it stays active",
-            _ => $"failed: {outcome.Error}"
-        };
-    }
-
-    private static string ResentText(ResendOutcome outcome)
-    {
-        return outcome.NewMessageId is { } newId ? $"re-sent as {newId}" : "re-sent";
     }
 
     /// <summary>

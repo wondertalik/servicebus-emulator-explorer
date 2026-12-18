@@ -58,7 +58,7 @@
 
 @if (_confirmDeadLetter)
 {
-    <ConfirmDialog Title="@($"Dead-letter {Plural(_selection.Checked.Count)}?")" ConfirmText="Dead-letter" Busy="_busy"
+    <ConfirmDialog Title="@($"Dead-letter {ActionText.Plural(_selection.Checked.Count)}?")" ConfirmText="Dead-letter" Busy="_busy"
                    ConfirmDisabled="@(DeadLetterTextError is not null)" OnConfirm="DeadLetterAsync"
                    OnCancel="@(() => _confirmDeadLetter = false)">
         <p>
@@ -186,8 +186,8 @@
             _info = received == 0
                 ? $"No messages received within {options.MaxWait.TotalSeconds:0} s."
                 : options.Mode == ReceiveKind.ReceiveAndDelete
-                    ? $"Received and removed {Plural(received)}. They exist only on this page now."
-                    : $"Received {Plural(received)}.";
+                    ? $"Received and removed {ActionText.Plural(received)}. They exist only on this page now."
+                    : $"Received {ActionText.Plural(received)}.";
         });
     }
 
@@ -222,7 +222,7 @@
         string? description = string.IsNullOrWhiteSpace(_deadLetterDescription) ? null : _deadLetterDescription;
         // The dialog has done its part; the toolbar shows the progress, as for the other actions.
         _confirmDeadLetter = false;
-        await RunAsync($"Dead-lettering {Plural(selected.Length)}", async cancellationToken =>
+        await RunAsync($"Dead-lettering {ActionText.Plural(selected.Length)}", async cancellationToken =>
         {
             HeldDeadLetterResult result =
                 await batch.DeadLetterAsync(selected, reason, description, cancellationToken);
@@ -243,7 +243,7 @@
         }
 
         long[] selected = [.. _selection.Checked.Order()];
-        return RunAsync($"{working} {Plural(selected.Length)}", async cancellationToken =>
+        return RunAsync($"{working} {ActionText.Plural(selected.Length)}", async cancellationToken =>
         {
             IReadOnlyList<SettleOutcome> outcomes = await settle(batch, selected, cancellationToken);
             Report(done, expected, selected.Length, outcomes);
@@ -256,8 +256,8 @@
         _problems = [.. outcomes.Where(outcome => outcome.Status != expected)];
         _warning = succeeded != selected;
         _info = succeeded == selected
-            ? $"{done} {Plural(succeeded)}."
-            : $"{done} {succeeded} of {Plural(selected)}.";
+            ? $"{done} {ActionText.Plural(succeeded)}."
+            : $"{done} {succeeded} of {ActionText.Plural(selected)}.";
     }
 
     /// <summary>
@@ -414,11 +414,6 @@
             ? _rows.FirstOrDefault(row => row.SequenceNumber == sequenceNumber)
             : null;
         return OnSelectionChanged.InvokeAsync(new ReceivedSelection(open, _selection.Checked.Count));
-    }
-
-    private static string Plural(int count)
-    {
-        return count == 1 ? "1 message" : $"{count} messages";
     }
 
     /// <summary>
