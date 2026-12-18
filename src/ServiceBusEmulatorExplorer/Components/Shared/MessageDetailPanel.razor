@@ -32,6 +32,14 @@
                     @(_body.Kind == BodyKind.Binary ? "Copy as base64" : "Copy")
                 </FluentButton>
             }
+            @if (!Collapsed && ShowsMessage && _tab == DetailTab.Properties)
+            {
+                <span class="copy-status" role="status">@_copyStatus</span>
+                <FluentButton Class="copy-button" Appearance="ButtonAppearance.Subtle" OnClick="CopyPropertiesAsync"
+                              Title="Copy all properties as JSON">
+                    Copy
+                </FluentButton>
+            }
             <button type="button" class="detail-collapse" aria-controls="detail-tabpanel"
                     aria-expanded="@(Collapsed ? "false" : "true")"
                     title="@(Collapsed ? "Show the message" : "Hide the message")"
@@ -287,6 +295,16 @@
 
         bool copied = await Script.CopyTextAsync(text);
         Logger.LogTrace("Copy of message {SequenceNumber}: {Copied}", SequenceNumber, copied);
+        await ShowCopyStatusAsync(copied ? "Copied" : "Copy is not available on this address");
+    }
+
+    /// <summary>
+    /// Copies every property of the message as one JSON document.
+    /// </summary>
+    private async Task CopyPropertiesAsync()
+    {
+        bool copied = await Script.CopyTextAsync(MessagePropertiesJson.Format(_detail!, EntityDefaultTimeToLive));
+        Logger.LogTrace("Copy of the properties of message {SequenceNumber}: {Copied}", SequenceNumber, copied);
         await ShowCopyStatusAsync(copied ? "Copied" : "Copy is not available on this address");
     }
 

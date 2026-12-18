@@ -177,7 +177,7 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
     }
 
     [Fact]
-    public async Task The_message_properties_tab_shows_the_properties_and_hides_the_body_and_its_copy()
+    public async Task The_message_properties_tab_shows_the_properties_and_hides_the_body_and_its_switch()
     {
         CopyModule(true);
         DetailReturns(Detail(BinaryData.FromString("x")));
@@ -190,7 +190,7 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
         panel.Find(".detail-body").HasAttribute("hidden").ShouldBeTrue();
         panel.Find(".detail-properties").HasAttribute("hidden").ShouldBeFalse();
         panel.Find("[role=tabpanel]").GetAttribute("aria-labelledby").ShouldBe("detail-tab-properties");
-        panel.FindAll(".copy-button").ShouldBeEmpty();
+        panel.FindComponents<FluentSwitch>().ShouldBeEmpty();
         panel.FindAll(".detail-properties .property-group h3").Select(heading => heading.TextContent)
             .ShouldBe(["System properties", "Application properties"]);
     }
@@ -541,6 +541,89 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
         panel.WaitForAssertion(() => panel.Find(".copy-status").TextContent.ShouldBe("Copied"));
         panel.WaitForAssertion(() => panel.Find(".copy-status").TextContent.ShouldBeEmpty(),
             TimeSpan.FromSeconds(4));
+    }
+
+    [Fact]
+    public async Task Copy_on_the_properties_tab_copies_all_properties_as_json()
+    {
+        BunitJSModuleInterop module = CopyModule(true);
+        MessageDetail detail = Detail(BinaryData.FromString("body text")) with
+        {
+            DeadLetterReason = "Rejected",
+            ApplicationProperties = new Dictionary<string, string> { ["tenant"] = "north" }
+        };
+        DetailReturns(detail);
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel(SubQueueKind.DeadLetter, TimeSpan.FromDays(14));
+        panel.WaitForAssertion(() => panel.Find("pre.message-body"));
+        await panel.InvokeAsync(() => Tab(panel, "Message Properties").Click());
+
+        await ClickCopyAsync(panel, "Copy");
+
+        string copied = CopiedText(module);
+        copied.ShouldBe(MessagePropertiesJson.Format(detail, TimeSpan.FromDays(14)));
+        copied.ShouldContain("\"deadLetter\"");
+        copied.ShouldContain("\"tenant\": \"north\"");
+        copied.ShouldNotContain("body text");
+        panel.WaitForAssertion(() => panel.Find(".copy-status").TextContent.ShouldBe("Copied"));
+    }
+
+    [Fact]
+    public async Task Copy_on_the_properties_tab_says_so_when_the_browser_refuses()
+    {
+        CopyModule(false);
+        DetailReturns(Detail(BinaryData.FromString("x")));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+        panel.WaitForAssertion(() => panel.Find("pre.message-body"));
+        await panel.InvokeAsync(() => Tab(panel, "Message Properties").Click());
+
+        await ClickCopyAsync(panel, "Copy");
+
+        panel.WaitForAssertion(() =>
+            panel.Find(".copy-status").TextContent.ShouldBe("Copy is not available on this address"));
+    }
+
+    [Fact]
+    public async Task An_empty_body_has_no_copy_on_the_body_tab_and_one_on_the_properties_tab()
+    {
+        CopyModule(true);
+        DetailReturns(Detail(BinaryData.FromBytes([])));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+        panel.WaitForAssertion(() => panel.Find("pre.message-body"));
+        panel.FindAll(".copy-button").ShouldBeEmpty();
+
+        await panel.InvokeAsync(() => Tab(panel, "Message Properties").Click());
+
+        panel.FindAll(".copy-button").Count.ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Copy_of_the_properties_writes_no_property_value_into_any_log_line_at_trace_level(bool accepted)
+    {
+        CaptureLoggerProvider capture = new();
+        Services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Trace).AddProvider(capture));
+        BunitJSModuleInterop module = CopyModule(accepted);
+        if (!accepted)
+        {
+            module.Setup<bool>("copyText", _ => true).SetException(new JSException("value-marker-91c2"));
+        }
+
+        DetailReturns(Detail(BinaryData.FromString("x")) with
+        {
+            Subject = "value-marker-91c2",
+            DeadLetterErrorDescription = "value-marker-91c2",
+            ApplicationProperties = new Dictionary<string, string> { ["tenant"] = "value-marker-91c2" }
+        });
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+        panel.WaitForAssertion(() => panel.Find("pre.message-body"));
+        await panel.InvokeAsync(() => Tab(panel, "Message Properties").Click());
+
+        await ClickCopyAsync(panel, "Copy");
+
+        panel.WaitForAssertion(() => panel.Find(".copy-status").TextContent.ShouldNotBeEmpty());
+        capture.Entries.ShouldNotBeEmpty();
+        capture.Entries.ShouldAllBe(entry => !entry.Contains("value-marker-91c2"));
     }
 
     [Theory]

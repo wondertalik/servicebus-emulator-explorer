@@ -122,7 +122,7 @@ Every task ends with format, build and the unit tests (see "Working rules" in th
   - Files: `Services/UiSettings.cs`, `Components/Shared/MessageDetailPanel.razor`, `wwwroot/app.css`,
     `Shared/MessageDetailPanelTests.cs`, the test file that covers `UiSettings`
 
-- [ ] **Task 9: Copy on the Properties tab** (M)
+- [x] **Task 9: Copy on the Properties tab** (M) — done 2026-12-18; `Sequence number` and `Delivery count` are JSON numbers, a dead-letter without a source has `Source: null`, `Expires` is the time the tab shows (also by the entity default) or `null`
   - Does: adds `MessagePropertiesJson`; Copy on the Properties tab puts the indented JSON (`deadLetter` when present,
     `system`, `application`) on the clipboard. Copy on the Body tab stays as it is.
   - Acceptance:
