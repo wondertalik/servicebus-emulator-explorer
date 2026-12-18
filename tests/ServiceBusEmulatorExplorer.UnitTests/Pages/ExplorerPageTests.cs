@@ -450,6 +450,37 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         page.WaitForAssertion(() => OpenMessage(page).ShouldBeNull());
     }
 
+    [Fact]
+    public async Task Switching_back_to_a_tab_with_one_checked_row_names_its_message_in_the_address()
+    {
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        IRenderedComponent<Explorer> page = RenderWithRows(7, 8);
+        await page.InvokeAsync(() => page.Row(7).Click());
+        await SwitchTabAsync(page, "tab-dead-letter");
+        navigation.Uri.ShouldEndWith("/queues/orders/dead-letter");
+
+        await SwitchTabAsync(page, "tab-messages");
+
+        navigation.Uri.ShouldEndWith("/queues/orders?message=7");
+        page.WaitForAssertion(() => OpenMessage(page).ShouldBe(7));
+    }
+
+    [Fact]
+    public async Task Switching_back_to_a_tab_with_two_checked_rows_names_no_message()
+    {
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        IRenderedComponent<Explorer> page = RenderWithRows(7, 8);
+        await CheckAsync(page, 7, true);
+        await CheckAsync(page, 8, true);
+        await SwitchTabAsync(page, "tab-dead-letter");
+
+        await SwitchTabAsync(page, "tab-messages");
+
+        navigation.Uri.ShouldEndWith("/queues/orders");
+        OpenMessage(page).ShouldBeNull();
+        page.Find(".message-detail").TextContent.ShouldContain("Selected 2 messages.");
+    }
+
     [Theory]
     [InlineData("queues/orders")]
     [InlineData("queues/orders/dead-letter")]

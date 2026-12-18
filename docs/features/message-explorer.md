@@ -17,7 +17,8 @@ actions on this page have their own pages:
 | `/topics/{topic}/subscriptions/{subscription}/dead-letter` | Dead-letter tab |
 
 - `?message={sequenceNumber}` is the open message, on the tab the path names. It is in the URL only while the panel
-  shows one message.
+  shows one message. Each tab keeps its checked rows, so a switch to a tab with one checked row names that message
+  again.
 - The URL follows the user: a tab change adds a history entry (Back returns to the previous tab); opening or closing a
   message replaces the current entry. Nothing reloads.
 - Opening a URL restores tab and message. A message no longer in that sub-queue shows the tab with the note "Message

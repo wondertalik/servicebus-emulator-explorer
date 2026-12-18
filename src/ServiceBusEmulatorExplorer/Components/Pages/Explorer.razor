@@ -753,7 +753,12 @@
 
         DeadLetterTab = deadLetter;
         _received = null;
-        Navigation.NavigateTo(Hrefs.Explorer(Entity, deadLetter));
+        // A tab left with one checked row shows that message again, so the address names it again.
+        IReadOnlyCollection<long> checkedThere = deadLetter ? _checked : _checkedMain;
+        string tab = Hrefs.Explorer(Entity, deadLetter);
+        Navigation.NavigateTo(checkedThere.Count == 1 && !_receiveMode
+            ? $"{tab}?message={checkedThere.Single().ToString(CultureInfo.InvariantCulture)}"
+            : tab);
     }
 
     /// <summary>
