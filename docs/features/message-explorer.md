@@ -2,7 +2,7 @@
 
 The page of one queue or subscription: peeking, the message grid, the message panel, the URLs, the settings and copy.
 Released in 1.0.0; URLs, settings and copy came in 1.1.0. The message panel under the list, opening a message by a
-click on its row, select all and the copy of the properties replaced the panel on the right after 2.0.0. The write
+click on its row, select all and the copy of the properties replaced the panel on the right in 2.1.0. The write
 actions on this page have their own pages:
 [send](send.md), [re-send](resend.md), [purge](purge.md), [dead-letter](dead-letter.md) and
 [Receive mode](receive-mode.md).
