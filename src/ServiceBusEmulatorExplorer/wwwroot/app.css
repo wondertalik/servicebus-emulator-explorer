@@ -234,6 +234,31 @@ h1:focus {
     flex: none;
 }
 
+/* Collapsed: only the header stays at the bottom of the window. */
+.message-detail.collapsed {
+    height: auto;
+    min-height: 0;
+}
+
+.detail-collapse {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+
+.detail-collapse:hover {
+    background: var(--colorNeutralBackground1Hover, #f5f5f5);
+}
+
+.detail-collapse:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2, #000);
+}
+
 .message-detail-empty {
     display: grid;
     place-items: center;

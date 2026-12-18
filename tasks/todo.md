@@ -111,7 +111,7 @@ Every task ends with format, build and the unit tests (see "Working rules" in th
   - Depends on: 6
   - Files: `Components/Shared/MessageDetailPanel.razor`, `wwwroot/app.css`, `Shared/MessageDetailPanelTests.cs`
 
-- [ ] **Task 8: Collapse and restore** (S)
+- [x] **Task 8: Collapse and restore** (S) — done 2026-12-18
   - Does: the chevron collapses the panel to its header and opens it again; the state is stored as
     `explorer.detail-collapsed` through `UiSettings`.
   - Acceptance:

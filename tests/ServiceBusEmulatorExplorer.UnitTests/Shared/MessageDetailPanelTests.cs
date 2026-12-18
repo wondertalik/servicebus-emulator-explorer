@@ -301,6 +301,86 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
         panel.Find(".message-detail").ClassList.ShouldContain("fit-body");
     }
 
+    [Fact]
+    public async Task The_chevron_collapses_the_panel_to_its_header_and_opens_it_again()
+    {
+        BunitJSModuleInterop module = StorageModule(null);
+        DetailReturns(Detail(BinaryData.FromString("x")));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+        panel.WaitForAssertion(() => panel.Find("pre.message-body"));
+        AngleSharp.Dom.IElement chevron = panel.Find("button.detail-collapse");
+        chevron.GetAttribute("aria-expanded").ShouldBe("true");
+        chevron.GetAttribute("title").ShouldBe("Hide the message");
+        chevron.GetAttribute("aria-controls").ShouldBe("detail-tabpanel");
+
+        await panel.InvokeAsync(() => panel.Find("button.detail-collapse").Click());
+
+        panel.WaitForAssertion(() => panel.Find(".message-detail").ClassList.ShouldContain("collapsed"));
+        chevron = panel.Find("button.detail-collapse");
+        chevron.GetAttribute("aria-expanded").ShouldBe("false");
+        chevron.GetAttribute("title").ShouldBe("Show the message");
+        chevron.GetAttribute("aria-label").ShouldBe("Show the message");
+        panel.Find("#detail-tabpanel").HasAttribute("hidden").ShouldBeTrue();
+        panel.FindAll("[role=tab]").Count.ShouldBe(2);
+        panel.FindComponents<FluentSwitch>().ShouldBeEmpty();
+        panel.FindAll(".copy-button").ShouldBeEmpty();
+        module.VerifyInvoke("write").Arguments.ShouldBe(["detail-collapsed", "true"]);
+
+        await panel.InvokeAsync(() => panel.Find("button.detail-collapse").Click());
+
+        panel.WaitForAssertion(() => panel.Find(".message-detail").ClassList.ShouldNotContain("collapsed"));
+        panel.Find("#detail-tabpanel").HasAttribute("hidden").ShouldBeFalse();
+        panel.Find("pre.message-body").TextContent.ShouldBe("x");
+        module.Invocations["write"].Last().Arguments.ShouldBe(["detail-collapsed", "false"]);
+    }
+
+    [Fact]
+    public async Task A_panel_stored_as_collapsed_stays_collapsed_when_a_message_opens()
+    {
+        StorageModule("true");
+        Messages.GetDetailAsync(Queue, Arg.Any<SubQueueKind>(), 43, Arg.Any<CancellationToken>())
+            .Returns(Detail(BinaryData.FromString("y")) with { SequenceNumber = 43 });
+        IRenderedComponent<MessageDetailPanel> panel = Render<MessageDetailPanel>(parameters => parameters
+            .Add(component => component.Entity, Queue));
+        panel.WaitForAssertion(() => panel.Find(".message-detail").ClassList.ShouldContain("collapsed"));
+
+        await panel.InvokeAsync(() => panel.Render(parameters => parameters
+            .Add(component => component.SequenceNumber, 43L)));
+
+        panel.WaitForAssertion(() => panel.Find("pre.message-body").TextContent.ShouldBe("y"));
+        panel.Find(".message-detail").ClassList.ShouldContain("collapsed");
+        panel.Find("#detail-tabpanel").HasAttribute("hidden").ShouldBeTrue();
+        panel.Find("button.detail-collapse").GetAttribute("aria-expanded").ShouldBe("false");
+    }
+
+    [Fact]
+    public async Task A_collapsed_panel_is_not_as_tall_as_the_body()
+    {
+        StorageModule(null);
+        DetailReturns(Detail(BinaryData.FromString("x")));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+        panel.WaitForAssertion(() => panel.Find("pre.message-body"));
+        await panel.InvokeAsync(() => FitSwitch(panel).Instance.ValueChanged.InvokeAsync(true));
+
+        await panel.InvokeAsync(() => panel.Find("button.detail-collapse").Click());
+
+        panel.WaitForAssertion(() => panel.Find(".message-detail").ClassList.ShouldContain("collapsed"));
+        panel.Find(".message-detail").ClassList.ShouldNotContain("fit-body");
+    }
+
+    /// <summary>
+    /// Browser storage that holds this value as the collapsed state and nothing else.
+    /// </summary>
+    private BunitJSModuleInterop StorageModule(string? collapsed)
+    {
+        BunitJSModuleInterop module = JSInterop.SetupModule(BrowserScript.ModulePath);
+        module.Setup<string?>("read", call => (string?) call.Arguments[0] == "detail-collapsed").SetResult(collapsed);
+        module.Setup<string?>("read", call => (string?) call.Arguments[0] != "detail-collapsed").SetResult(null);
+        module.Setup<bool>("write", _ => true).SetResult(true);
+        module.Setup<BrowserTimeZone?>("timeZone").SetResult(null);
+        return module;
+    }
+
     private static IRenderedComponent<FluentSwitch> FitSwitch(IRenderedComponent<MessageDetailPanel> panel)
     {
         return panel.FindComponents<FluentSwitch>().Single(toggle => toggle.Instance.Label == "Fit message body");

@@ -6,7 +6,7 @@
 @inject IOptions<EmulatorOptions> EmulatorSettings
 @inject BrowserScript Script
 
-<section class="message-detail @(FitsBody ? "fit-body" : null)" aria-label="Message details">
+<section class="message-detail @(Collapsed ? "collapsed" : FitsBody ? "fit-body" : null)" aria-label="Message details">
     <div class="message-detail-header">
         <div class="detail-tabs" role="tablist" aria-label="Message details">
             <button type="button" role="tab" id="detail-tab-body" class="detail-tab" aria-controls="detail-tabpanel"
@@ -20,22 +20,30 @@
             </button>
         </div>
         <div class="detail-tools">
-            @if (ShowsMessage && _tab == DetailTab.Body)
+            @if (!Collapsed && ShowsMessage && _tab == DetailTab.Body)
             {
                 <FluentSwitch @bind-Value="_fitBody" Label="Fit message body"/>
                 <span class="fit-state" aria-hidden="true">@(_fitBody ? "On" : "Off")</span>
             }
-            @if (ShowsMessage && _tab == DetailTab.Body && _body!.Kind != BodyKind.Empty)
+            @if (!Collapsed && ShowsMessage && _tab == DetailTab.Body && _body!.Kind != BodyKind.Empty)
             {
                 <span class="copy-status" role="status">@_copyStatus</span>
                 <FluentButton Class="copy-button" Appearance="ButtonAppearance.Subtle" OnClick="CopyAsync">
                     @(_body.Kind == BodyKind.Binary ? "Copy as base64" : "Copy")
                 </FluentButton>
             }
+            <button type="button" class="detail-collapse" aria-controls="detail-tabpanel"
+                    aria-expanded="@(Collapsed ? "false" : "true")"
+                    title="@(Collapsed ? "Show the message" : "Hide the message")"
+                    aria-label="@(Collapsed ? "Show the message" : "Hide the message")"
+                    @onclick="@(() => Settings.SetDetailCollapsedAsync(!Collapsed))">
+                <FluentIcon Value="@CollapseIcon"/>
+            </button>
         </div>
     </div>
 
-    <div class="message-detail-content" role="tabpanel" id="detail-tabpanel"
+    @* Hidden and not removed while collapsed, so the message is there at once when the panel opens again. *@
+    <div class="message-detail-content" role="tabpanel" id="detail-tabpanel" hidden="@Collapsed"
          aria-labelledby="@(_tab == DetailTab.Body ? "detail-tab-body" : "detail-tab-properties")">
         @if (SequenceNumber is null)
         {
@@ -169,6 +177,10 @@
     /// </summary>
     [Parameter]
     public TimeSpan? EntityDefaultTimeToLive { get; set; }
+
+    private bool Collapsed => Settings.DetailCollapsed;
+
+    private Icon CollapseIcon => Collapsed ? new Icons.Regular.Size20.ChevronUp() : new Icons.Regular.Size20.ChevronDown();
 
     private bool ShowsMessage => SequenceNumber is not null && _error is null && !_loading && _detail is not null;
 
