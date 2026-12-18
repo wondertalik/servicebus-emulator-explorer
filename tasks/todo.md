@@ -27,7 +27,7 @@ Every task ends with format, build and the unit tests (see "Working rules" in th
 
 ## Phase 2: Selection
 
-- [ ] **Task 2: A row click opens the message (Peek mode)** (M)
+- [x] **Task 2: A row click opens the message (Peek mode)** (M) — done 2026-12-18. Known limit: the grid builds its rows again on every render (also before this change), so after Enter the keyboard focus leaves the row
   - Does: adds `MessageSelection` with the row-click rule. In `MessageGrid` a click or Enter/Space on a row opens the
     message, checks that row if it has a checkbox and unchecks all others; the sequence number becomes plain text;
     checked rows and the shown row are highlighted. Starts with a bUnit test that proves the grid's row-click and

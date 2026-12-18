@@ -85,7 +85,7 @@ public sealed class MessageGridTests : ExplorerComponentTest
 
         await Messages.Received(1).PeekAsync(Queue, SubQueueKind.Main, null, 10, Arg.Any<CancellationToken>());
         grid.WaitForAssertion(() =>
-            grid.FindAll("button.link-button").Select(button => button.TextContent.Trim()).ShouldBe(["3"]));
+            grid.SequenceNumbers().ShouldBe(["3"]));
         grid.FindComponent<FluentSelect<int, int>>().Instance.Value.ShouldBe(10);
     }
 
@@ -101,6 +101,153 @@ public sealed class MessageGridTests : ExplorerComponentTest
         running.SetResult([]);
 
         grid.WaitForAssertion(() => grid.FindComponent<FluentSelect<int, int>>().Instance.Disabled.ShouldBe(false));
+    }
+
+    [Fact]
+    public async Task Row_click_opens_the_message_and_checks_only_that_row()
+    {
+        PeekReturns(Summary(7), Summary(8), Summary(9));
+        (IRenderedComponent<MessageGrid> grid, List<long> opened, List<long[]> checkedRows) = RenderSelectable();
+        await grid.InvokeAsync(() => Checkbox(grid, 7).Change(true));
+        await grid.InvokeAsync(() => Checkbox(grid, 8).Change(true));
+
+        await grid.InvokeAsync(() => grid.Row(9).Click());
+
+        opened.ShouldBe([9]);
+        checkedRows[^1].ShouldBe([9]);
+        grid.FindAll("input.select-message").Select(box => box.HasAttribute("checked")).ShouldBe([false, false, true]);
+        grid.FindAll("span.sequence-number").ShouldAllBe(number => number.ParentElement!.LocalName != "button");
+    }
+
+    [Fact]
+    public async Task Row_without_checkbox_opens_but_checks_nothing()
+    {
+        PeekReturns(Summary(7), Summary(8) with { State = "Scheduled" });
+        (IRenderedComponent<MessageGrid> grid, List<long> opened, List<long[]> checkedRows) =
+            RenderSelectable(message => message.State == "Active");
+        await grid.InvokeAsync(() => Checkbox(grid, 7).Change(true));
+
+        await grid.InvokeAsync(() => grid.Row(8).Click());
+
+        opened.ShouldBe([8]);
+        checkedRows[^1].ShouldBeEmpty();
+        grid.Row(8).QuerySelectorAll("input").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_click_on_a_checkbox_is_not_a_click_on_its_row()
+    {
+        PeekReturns(Summary(7), Summary(8));
+        (IRenderedComponent<MessageGrid> grid, List<long> opened, List<long[]> checkedRows) = RenderSelectable();
+        await grid.InvokeAsync(() => Checkbox(grid, 7).Change(true));
+
+        await grid.InvokeAsync(() => Checkbox(grid, 8).Change(true));
+
+        opened.ShouldBeEmpty();
+        checkedRows[^1].Order().ShouldBe([7, 8]);
+        // The click and the key stop at the checkbox, so the row's own click never sees them.
+        string[] attributes = Checkbox(grid, 8).Attributes.Select(attribute => attribute.Name).ToArray();
+        attributes.ShouldContain("blazor:onclick:stoppropagation");
+        attributes.ShouldContain("blazor:onkeydown:stoppropagation");
+    }
+
+    [Theory]
+    [InlineData("Enter")]
+    [InlineData(" ")]
+    public async Task Enter_on_a_row_opens_it(string key)
+    {
+        PeekReturns(Summary(7), Summary(8));
+        (IRenderedComponent<MessageGrid> grid, List<long> opened, List<long[]> checkedRows) = RenderSelectable();
+        FluentDataGrid<MessageSummary> fluent = grid.FindComponent<FluentDataGrid<MessageSummary>>().Instance;
+        FluentDataGridRow<MessageSummary> row = grid.FindComponents<FluentDataGridRow<MessageSummary>>()
+            .Single(candidate => candidate.Instance.Item?.SequenceNumber == 8).Instance;
+        await grid.InvokeAsync(() => fluent.OnRowFocus.InvokeAsync(row));
+
+        await grid.InvokeAsync(() => grid.Find(".grid-scroll").KeyDown(key));
+
+        opened.ShouldBe([8]);
+        checkedRows[^1].ShouldBe([8]);
+    }
+
+    [Fact]
+    public async Task A_key_that_is_not_enter_or_space_opens_nothing()
+    {
+        PeekReturns(Summary(7));
+        (IRenderedComponent<MessageGrid> grid, List<long> opened, _) = RenderSelectable();
+        FluentDataGrid<MessageSummary> fluent = grid.FindComponent<FluentDataGrid<MessageSummary>>().Instance;
+        FluentDataGridRow<MessageSummary> row = grid.FindComponents<FluentDataGridRow<MessageSummary>>()
+            .Single(candidate => candidate.Instance.Item?.SequenceNumber == 7).Instance;
+        await grid.InvokeAsync(() => fluent.OnRowFocus.InvokeAsync(row));
+
+        await grid.InvokeAsync(() => grid.Find(".grid-scroll").KeyDown("ArrowDown"));
+
+        opened.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Read_only_grid_has_no_checkboxes_and_rows_open()
+    {
+        PeekReturns(Summary(7), Summary(8));
+        List<long> opened = [];
+        IRenderedComponent<MessageGrid> grid = Render<MessageGrid>(parameters => parameters
+            .Add(component => component.Entity, Queue)
+            .Add(component => component.SubQueue, SubQueueKind.Main)
+            .Add(component => component.OnSelect, message => opened.Add(message.SequenceNumber)));
+        grid.WaitForAssertion(() => grid.SequenceNumbers().ShouldBe(["7", "8"]));
+
+        await grid.InvokeAsync(() => grid.Row(8).Click());
+
+        opened.ShouldBe([8]);
+        grid.FindAll("input[type=checkbox]").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Checked_rows_and_the_row_of_the_message_shown_stand_out()
+    {
+        PeekReturns(Summary(7), Summary(8), Summary(9));
+        (IRenderedComponent<MessageGrid> grid, _, _) = RenderSelectable(selected: 9);
+
+        grid.InvokeAsync(() => Checkbox(grid, 7).Change(true));
+
+        grid.WaitForAssertion(() =>
+        {
+            grid.Row(7).ClassList.ShouldContain("selected-row");
+            grid.Row(8).ClassList.ShouldNotContain("selected-row");
+            grid.Row(9).ClassList.ShouldContain("selected-row");
+        });
+    }
+
+    private void PeekReturns(params MessageSummary[] messages)
+    {
+        Messages.PeekAsync(Queue, SubQueueKind.Main, null, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(messages);
+    }
+
+    private (IRenderedComponent<MessageGrid> Grid, List<long> Opened, List<long[]> Checked) RenderSelectable(
+        Func<MessageSummary, bool>? canCheck = null, long? selected = null)
+    {
+        List<long> opened = [];
+        List<long[]> checkedRows = [];
+        IRenderedComponent<MessageGrid> grid = Render<MessageGrid>(parameters => parameters
+            .Add(component => component.Entity, Queue)
+            .Add(component => component.SubQueue, SubQueueKind.Main)
+            .Add(component => component.Selectable, true)
+            .Add(component => component.CanCheck, canCheck)
+            .Add(component => component.Selected, selected)
+            .Add(component => component.OnSelect, message => opened.Add(message.SequenceNumber))
+            .Add(component => component.OnCheckedChanged, rows => checkedRows.Add([.. rows])));
+        grid.WaitForAssertion(() => grid.FindAll("tr.message-row").ShouldNotBeEmpty());
+        return (grid, opened, checkedRows);
+    }
+
+    private static AngleSharp.Dom.IElement Checkbox(IRenderedComponent<MessageGrid> grid, long sequenceNumber)
+    {
+        return grid.Find($"input[aria-label='Select message {sequenceNumber}']");
+    }
+
+    private static MessageSummary Summary(long sequenceNumber)
+    {
+        return new MessageSummary(sequenceNumber, $"message-{sequenceNumber}", Enqueued, 0, "Active", 12, "subject");
     }
 
     private static Task ChoosePageSizeAsync(IRenderedComponent<MessageGrid> grid, int size)

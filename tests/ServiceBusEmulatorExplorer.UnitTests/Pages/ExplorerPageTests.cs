@@ -55,7 +55,7 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         IRenderedComponent<Explorer> page = RenderAt("queues/orders");
         page.WaitForAssertion(() => SequenceNumbers(page.FindComponents<MessageGrid>()[0]).ShouldBe(["7"]));
 
-        await page.InvokeAsync(() => page.Find("button[title='Show message 7']").Click());
+        await page.InvokeAsync(() => page.Row(7).Click());
 
         page.WaitForAssertion(() =>
         {
@@ -88,7 +88,7 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         Messages.PeekAsync(invoices, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()).Returns([Summary(40)]);
         IRenderedComponent<Explorer> page = RenderAt("queues/orders");
         page.WaitForAssertion(() => page.Markup.ShouldContain("Messages (2)"));
-        await page.InvokeAsync(() => page.Find("button[title='Show message 7']").Click());
+        await page.InvokeAsync(() => page.Row(7).Click());
         page.WaitForAssertion(() => OpenMessage(page).ShouldBe(7));
 
         // As the router does: the new queue's address, which has no open message, then its route parameter.
@@ -147,8 +147,8 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         IRenderedComponent<Explorer> page = RenderAt("queues/orders");
         page.WaitForAssertion(() => SequenceNumbers(page.FindComponents<MessageGrid>()[0]).ShouldBe(["7", "8"]));
 
-        await page.InvokeAsync(() => page.Find("button[title='Show message 7']").Click());
-        await page.InvokeAsync(() => page.Find("button[title='Show message 8']").Click());
+        await page.InvokeAsync(() => page.Row(7).Click());
+        await page.InvokeAsync(() => page.Row(8).Click());
 
         page.WaitForAssertion(() =>
             page.FindComponent<MessageDetailPanel>().Instance.EntityDefaultTimeToLive.ShouldBe(TimeSpan.FromHours(1)));
@@ -258,9 +258,9 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         Messages.PeekAsync(Queue, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
             .Returns([Summary(3)]);
         IRenderedComponent<Explorer> page = RenderAt("queues/orders/dead-letter");
-        page.WaitForAssertion(() => page.Find("button[title='Show message 3']"));
+        page.WaitForAssertion(() => page.Row(3));
 
-        await page.InvokeAsync(() => page.Find("button[title='Show message 3']").Click());
+        await page.InvokeAsync(() => page.Row(3).Click());
 
         page.WaitForAssertion(() =>
         {
@@ -278,9 +278,9 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
         Messages.PeekAsync(Queue, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()).Returns([Summary(7)]);
         IRenderedComponent<Explorer> page = RenderAt("queues/orders");
-        page.WaitForAssertion(() => page.Find("button[title='Show message 7']"));
+        page.WaitForAssertion(() => page.Row(7));
 
-        await page.InvokeAsync(() => page.Find("button[title='Show message 7']").Click());
+        await page.InvokeAsync(() => page.Row(7).Click());
 
         navigation.Uri.ShouldEndWith("/queues/orders?message=7");
         navigation.History.First().Options.ReplaceHistoryEntry.ShouldBeTrue();
@@ -431,9 +431,9 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
         Messages.PeekAsync(Queue, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()).Returns([Summary(7)]);
         IRenderedComponent<Explorer> page = RenderAt("queues/orders?message=3");
-        page.WaitForAssertion(() => page.Find("button[title='Show message 7']"));
+        page.WaitForAssertion(() => page.Row(7));
         EventCallback close = page.FindComponent<MessageDetailPanel>().Instance.OnClose;
-        Func<Task> open = () => page.Find("button[title='Show message 7']").ClickAsync(new MouseEventArgs());
+        Func<Task> open = () => page.Row(7).ClickAsync(new MouseEventArgs());
         navigation.NavigateTo("topics");
 
         await page.InvokeAsync(open);
@@ -501,7 +501,7 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
 
     private static string[] SequenceNumbers(IRenderedComponent<MessageGrid> grid)
     {
-        return grid.FindAll("button.link-button").Select(button => button.TextContent.Trim()).ToArray();
+        return grid.SequenceNumbers();
     }
 
     private static MessageSummary Summary(long sequenceNumber)

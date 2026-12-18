@@ -31,7 +31,7 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
         IRenderedComponent<Topic> topic =
             Render<Topic>(parameters => parameters.Add(component => component.TopicName, "events"));
 
-        page.WaitForAssertion(() => page.FindAll("button.link-button").Count.ShouldBe(2));
+        page.WaitForAssertion(() => page.FindAll("tr.message-row").Count.ShouldBe(2));
         ButtonTexts(page).ShouldNotContain(text =>
             text.StartsWith("Send") || text == "Purge" || text.StartsWith("Re-send") || text.StartsWith("Dead-letter"));
         page.FindAll("input.select-message").ShouldBeEmpty();

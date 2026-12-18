@@ -283,6 +283,20 @@ h1:focus {
     text-decoration: underline;
 }
 
+/* A message row opens on a click; checked rows and the row of the message shown stand out. */
+.message-row {
+    cursor: pointer;
+}
+
+.message-row.selected-row > td {
+    background: var(--colorNeutralBackground1Selected, #ebebeb);
+}
+
+/* The checkbox column is not part of the row's click target for the pointer. */
+.message-row input[type="checkbox"] {
+    cursor: default;
+}
+
 .dialog-backdrop {
     position: fixed;
     inset: 0;

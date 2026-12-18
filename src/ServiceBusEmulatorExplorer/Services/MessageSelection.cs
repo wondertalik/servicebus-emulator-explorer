@@ -1,0 +1,72 @@
+namespace ServiceBusEmulatorExplorer.Services;
+
+/// <summary>
+/// The checked rows of one message grid and the row opened without a checkbox. The checked rows are what the
+/// actions work on, and they decide which message the detail panel shows.
+/// </summary>
+public sealed class MessageSelection
+{
+    private readonly HashSet<long> _checked = [];
+
+    private long? _openedWithoutCheckbox;
+
+    /// <summary>
+    /// Sequence numbers of the checked rows, on the page shown and on earlier pages.
+    /// </summary>
+    public IReadOnlyCollection<long> Checked => _checked;
+
+    /// <summary>
+    /// The one message to show: the only checked row, or a row opened without a checkbox while none is checked.
+    /// Null when nothing is selected and when several rows are checked.
+    /// </summary>
+    public long? Open => _checked.Count switch
+    {
+        0 => _openedWithoutCheckbox,
+        1 => _checked.Single(),
+        _ => null
+    };
+
+    public bool IsChecked(long sequenceNumber)
+    {
+        return _checked.Contains(sequenceNumber);
+    }
+
+    /// <summary>
+    /// A click on a row: its message opens and it is the only checked row, if it has a checkbox at all.
+    /// </summary>
+    public void OpenOnly(long sequenceNumber, bool hasCheckbox)
+    {
+        _checked.Clear();
+        _openedWithoutCheckbox = null;
+        if (hasCheckbox)
+        {
+            _checked.Add(sequenceNumber);
+        }
+        else
+        {
+            _openedWithoutCheckbox = sequenceNumber;
+        }
+    }
+
+    /// <summary>
+    /// A click on a checkbox: only that row changes.
+    /// </summary>
+    public void Toggle(long sequenceNumber, bool isChecked)
+    {
+        _openedWithoutCheckbox = null;
+        if (isChecked)
+        {
+            _checked.Add(sequenceNumber);
+        }
+        else
+        {
+            _checked.Remove(sequenceNumber);
+        }
+    }
+
+    public void Clear()
+    {
+        _checked.Clear();
+        _openedWithoutCheckbox = null;
+    }
+}

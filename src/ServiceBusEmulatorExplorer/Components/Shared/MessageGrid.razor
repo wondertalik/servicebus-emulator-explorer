@@ -37,28 +37,29 @@ else
         <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">@_info</FluentMessageBar>
     }
 
-    <div class="grid-scroll">
+    @* A key pressed on a focused cell arrives here; the grid itself reports only which row has the focus. *@
+    <div class="grid-scroll" @onkeydown="OpenFocusedRowAsync">
         @* The grid appends columns added after its first render, so rebuild it when the select column appears. *@
         <FluentDataGrid @key="Selectable" Items="_messages.AsQueryable()" TGridItem="MessageSummary" ShowHover="true"
-                        GridTemplateColumns="@GridColumns">
+                        GridTemplateColumns="@GridColumns" RowClass="RowClass" OnRowClick="@(row => OpenOnlyAsync(row.Item))"
+                        OnRowFocus="@(row => _focused = row.Item)">
             <EmptyContent>@(_peeked ? "No messages." : "")</EmptyContent>
             <ChildContent>
                 @if (Selectable)
                 {
                     <TemplateColumn TGridItem="MessageSummary" Title="Select">
-                        @if (CanCheck?.Invoke(context) ?? true)
+                        @if (HasCheckbox(context))
                         {
-                            <input type="checkbox" class="select-message" checked="@_checked.Contains(context.SequenceNumber)"
+                            @* A click or a key on the checkbox is not a click on its row. *@
+                            <input type="checkbox" class="select-message" checked="@_selection.IsChecked(context.SequenceNumber)"
                                    aria-label="@($"Select message {context.SequenceNumber}")"
+                                   @onclick:stopPropagation="true" @onkeydown:stopPropagation="true"
                                    @onchange="@(args => ToggleAsync(context.SequenceNumber, args.Value is true))"/>
                         }
                     </TemplateColumn>
                 }
                 <TemplateColumn Title="Sequence number" Align="DataGridCellAlignment.End">
-                    <button type="button" class="link-button @(context.SequenceNumber == Selected ? "selected-message" : null)"
-                            title="@($"Show message {context.SequenceNumber}")" @onclick="@(() => SelectAsync(context))">
-                        @context.SequenceNumber
-                    </button>
+                    <span class="sequence-number">@context.SequenceNumber</span>
                 </TemplateColumn>
                 <PropertyColumn Title="Message ID" Property="@(message => message.MessageId)"/>
                 <TemplateColumn Title="Enqueued">
@@ -76,7 +77,8 @@ else
 
 @code {
     private static readonly IReadOnlyList<int> PageSizes = [10, 25, 50, 100];
-    private readonly HashSet<long> _checked = [];
+    private readonly MessageSelection _selection = new();
+    private MessageSummary? _focused;
     private readonly CancellationTokenSource _disposed = new();
     private IReadOnlyList<MessageSummary> _messages = [];
     private int _pageSize = 25;
@@ -137,8 +139,8 @@ else
     /// </summary>
     public async Task ReloadAsync()
     {
-        _checked.Clear();
-        await OnCheckedChanged.InvokeAsync(_checked.ToArray());
+        _selection.Clear();
+        await OnCheckedChanged.InvokeAsync(_selection.Checked.ToArray());
         await LoadAsync(null, true);
     }
 
@@ -168,18 +170,49 @@ else
         _disposed.Dispose();
     }
 
+    private bool HasCheckbox(MessageSummary message)
+    {
+        return Selectable && (CanCheck?.Invoke(message) ?? true);
+    }
+
+    /// <summary>
+    /// Every message row can be clicked; the checked rows and the row of the message shown stand out.
+    /// </summary>
+    private string RowClass(MessageSummary message)
+    {
+        bool selected = message.SequenceNumber == Selected || _selection.IsChecked(message.SequenceNumber);
+        return selected ? "message-row selected-row" : "message-row";
+    }
+
     private Task ToggleAsync(long sequenceNumber, bool isChecked)
     {
-        if (isChecked)
+        _selection.Toggle(sequenceNumber, isChecked);
+        return OnCheckedChanged.InvokeAsync(_selection.Checked.ToArray());
+    }
+
+    /// <summary>
+    /// A click on a row opens its message and leaves it as the only checked row.
+    /// </summary>
+    private async Task OpenOnlyAsync(MessageSummary? message)
+    {
+        if (message is null)
         {
-            _checked.Add(sequenceNumber);
-        }
-        else
-        {
-            _checked.Remove(sequenceNumber);
+            return;
         }
 
-        return OnCheckedChanged.InvokeAsync(_checked.ToArray());
+        _selection.OpenOnly(message.SequenceNumber, HasCheckbox(message));
+        await OnCheckedChanged.InvokeAsync(_selection.Checked.ToArray());
+        await OnSelect.InvokeAsync(message);
+    }
+
+    /// <summary>
+    /// Enter or Space on a focused row does what a click on it does.
+    /// </summary>
+    private Task OpenFocusedRowAsync(KeyboardEventArgs args)
+    {
+        return args.Key is "Enter" or " " && _focused is { } focused && _messages.Contains(focused)
+            ? OpenOnlyAsync(focused)
+            : Task.CompletedTask;
     }
 
     private Task PeekFromStartAsync()
@@ -257,11 +290,6 @@ else
                 StateHasChanged();
             }
         }
-    }
-
-    private Task SelectAsync(MessageSummary message)
-    {
-        return OnSelect.InvokeAsync(message);
     }
 
     private bool TryParseSequence(out long sequence)
