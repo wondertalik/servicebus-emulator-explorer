@@ -64,6 +64,42 @@ public sealed class MessageSelection
         }
     }
 
+    /// <summary>
+    /// The select-all checkbox: checks or unchecks the given rows of the page shown and leaves rows of earlier
+    /// pages as they are.
+    /// </summary>
+    public void SetAll(IEnumerable<long> sequenceNumbers, bool isChecked)
+    {
+        _openedWithoutCheckbox = null;
+        if (isChecked)
+        {
+            _checked.UnionWith(sequenceNumbers);
+        }
+        else
+        {
+            _checked.ExceptWith(sequenceNumbers);
+        }
+    }
+
+    /// <summary>
+    /// Whether every one of the given rows is checked; false when there is none.
+    /// </summary>
+    public bool AllChecked(IEnumerable<long> sequenceNumbers)
+    {
+        bool any = false;
+        foreach (long sequenceNumber in sequenceNumbers)
+        {
+            if (!_checked.Contains(sequenceNumber))
+            {
+                return false;
+            }
+
+            any = true;
+        }
+
+        return any;
+    }
+
     public void Clear()
     {
         _checked.Clear();

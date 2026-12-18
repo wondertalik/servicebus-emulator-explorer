@@ -122,6 +122,22 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Select_all_of_several_rows_shows_the_selected_count()
+    {
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        IRenderedComponent<Explorer> page = RenderWithRows(7, 8, 9);
+        await page.InvokeAsync(() => page.Row(7).Click());
+
+        await page.InvokeAsync(() => page.Find("input.select-all-messages").Change(true));
+
+        OpenMessage(page).ShouldBeNull();
+        page.Find(".message-detail").TextContent
+            .ShouldContain("Selected 3 messages. Select one message to see its details.");
+        navigation.Uri.ShouldEndWith("/queues/orders");
+        page.Markup.ShouldContain("Dead-letter selected (3)");
+    }
+
+    [Fact]
     public async Task A_linked_message_checks_nothing_and_gives_way_to_a_checked_row()
     {
         Messages.PeekAsync(Queue, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>())

@@ -99,6 +99,53 @@ public sealed class MessageSelectionTests
     }
 
     [Fact]
+    public void Select_all_checks_every_given_row_and_leaves_rows_of_an_earlier_page()
+    {
+        MessageSelection selection = new();
+        selection.Toggle(1, true);
+
+        selection.SetAll([10, 11], true);
+
+        selection.Checked.Order().ShouldBe([1, 10, 11]);
+        selection.AllChecked([10, 11]).ShouldBeTrue();
+        selection.Open.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Select_all_of_a_single_row_shows_that_message()
+    {
+        MessageSelection selection = new();
+
+        selection.SetAll([10], true);
+
+        selection.Open.ShouldBe(10);
+    }
+
+    [Fact]
+    public void Unchecking_select_all_unchecks_the_given_rows_only()
+    {
+        MessageSelection selection = new();
+        selection.Toggle(1, true);
+        selection.SetAll([10, 11], true);
+
+        selection.SetAll([10, 11], false);
+
+        selection.Checked.ShouldBe([1]);
+        selection.AllChecked([10, 11]).ShouldBeFalse();
+        selection.Open.ShouldBe(1);
+    }
+
+    [Fact]
+    public void All_checked_is_false_for_some_rows_and_for_no_rows()
+    {
+        MessageSelection selection = new();
+        selection.Toggle(10, true);
+
+        selection.AllChecked([10, 11]).ShouldBeFalse();
+        selection.AllChecked([]).ShouldBeFalse();
+    }
+
+    [Fact]
     public void Clear_unchecks_every_row_and_closes_the_message()
     {
         MessageSelection selection = new();

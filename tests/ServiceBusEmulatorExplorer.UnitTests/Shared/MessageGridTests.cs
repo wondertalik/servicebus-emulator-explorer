@@ -214,6 +214,68 @@ public sealed class MessageGridTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Select_all_checks_every_checkable_row_of_the_page()
+    {
+        PeekReturns(Summary(7), Summary(8) with { State = "Scheduled" }, Summary(9));
+        (IRenderedComponent<MessageGrid> grid, List<long?> opened, List<long[]> checkedRows) =
+            RenderSelectable(message => message.State == "Active");
+        AngleSharp.Dom.IElement all = grid.Find("input.select-all-messages");
+        all.GetAttribute("aria-label").ShouldBe("Select all messages");
+        all.HasAttribute("checked").ShouldBeFalse();
+
+        await grid.InvokeAsync(() => all.Change(true));
+
+        checkedRows[^1].Order().ShouldBe([7, 9]);
+        opened[^1].ShouldBeNull();
+        grid.Find("input.select-all-messages").HasAttribute("checked").ShouldBeTrue();
+
+        await grid.InvokeAsync(() => grid.Find("input.select-all-messages").Change(false));
+
+        checkedRows[^1].ShouldBeEmpty();
+        grid.Find("input.select-all-messages").HasAttribute("checked").ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Select_all_shows_as_checked_only_when_every_checkable_row_is()
+    {
+        PeekReturns(Summary(7), Summary(8));
+        (IRenderedComponent<MessageGrid> grid, _, _) = RenderSelectable();
+
+        await grid.InvokeAsync(() => Checkbox(grid, 7).Change(true));
+        grid.Find("input.select-all-messages").HasAttribute("checked").ShouldBeFalse();
+
+        await grid.InvokeAsync(() => Checkbox(grid, 8).Change(true));
+        grid.Find("input.select-all-messages").HasAttribute("checked").ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Select_all_is_disabled_when_the_page_has_no_row_with_a_checkbox()
+    {
+        PeekReturns(Summary(7) with { State = "Scheduled" });
+        (IRenderedComponent<MessageGrid> grid, _, _) = RenderSelectable(message => message.State == "Active");
+
+        grid.Find("input.select-all-messages").HasAttribute("disabled").ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Select_all_leaves_rows_checked_on_an_earlier_page()
+    {
+        PeekReturns(Summary(7), Summary(8));
+        Messages.PeekAsync(Queue, SubQueueKind.Main, 9, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns([Summary(9), Summary(10)]);
+        (IRenderedComponent<MessageGrid> grid, _, List<long[]> checkedRows) = RenderSelectable();
+        await grid.InvokeAsync(() => Checkbox(grid, 7).Change(true));
+        await PeekNextAsync(grid);
+        grid.WaitForAssertion(() => grid.SequenceNumbers().ShouldBe(["9", "10"]));
+
+        await grid.InvokeAsync(() => grid.Find("input.select-all-messages").Change(true));
+        checkedRows[^1].Order().ShouldBe([7, 9, 10]);
+
+        await grid.InvokeAsync(() => grid.Find("input.select-all-messages").Change(false));
+        checkedRows[^1].ShouldBe([7]);
+    }
+
+    [Fact]
     public async Task Read_only_grid_has_no_checkboxes_and_rows_open()
     {
         PeekReturns(Summary(7), Summary(8));

@@ -48,14 +48,21 @@ else
                 @if (Selectable)
                 {
                     <TemplateColumn TGridItem="MessageSummary" Title="Select">
-                        @if (HasCheckbox(context))
-                        {
-                            @* A click or a key on the checkbox is not a click on its row. *@
-                            <input type="checkbox" class="select-message" checked="@_selection.IsChecked(context.SequenceNumber)"
-                                   aria-label="@($"Select message {context.SequenceNumber}")"
-                                   @onclick:stopPropagation="true" @onkeydown:stopPropagation="true"
-                                   @onchange="@(args => ToggleAsync(context.SequenceNumber, args.Value is true))"/>
-                        }
+                        <HeaderCellItemTemplate Context="_">
+                            <input type="checkbox" class="select-all-messages" aria-label="Select all messages"
+                                   checked="@_selection.AllChecked(CheckableOnPage)" disabled="@(!CheckableOnPage.Any())"
+                                   @onchange="@(args => ToggleAllAsync(args.Value is true))"/>
+                        </HeaderCellItemTemplate>
+                        <ChildContent>
+                            @if (HasCheckbox(context))
+                            {
+                                @* A click or a key on the checkbox is not a click on its row. *@
+                                <input type="checkbox" class="select-message" checked="@_selection.IsChecked(context.SequenceNumber)"
+                                       aria-label="@($"Select message {context.SequenceNumber}")"
+                                       @onclick:stopPropagation="true" @onkeydown:stopPropagation="true"
+                                       @onchange="@(args => ToggleAsync(context.SequenceNumber, args.Value is true))"/>
+                            }
+                        </ChildContent>
                     </TemplateColumn>
                 }
                 <TemplateColumn Title="Sequence number" Align="DataGridCellAlignment.End">
@@ -176,6 +183,12 @@ else
         _disposed.Dispose();
     }
 
+    /// <summary>
+    /// The rows of the page shown that have a checkbox: what the select-all checkbox covers.
+    /// </summary>
+    private IEnumerable<long> CheckableOnPage =>
+        _messages.Where(HasCheckbox).Select(message => message.SequenceNumber);
+
     private bool HasCheckbox(MessageSummary message)
     {
         return Selectable && (CanCheck?.Invoke(message) ?? true);
@@ -193,6 +206,12 @@ else
     private Task ToggleAsync(long sequenceNumber, bool isChecked)
     {
         _selection.Toggle(sequenceNumber, isChecked);
+        return NotifyAsync();
+    }
+
+    private Task ToggleAllAsync(bool isChecked)
+    {
+        _selection.SetAll(CheckableOnPage, isChecked);
         return NotifyAsync();
     }
 

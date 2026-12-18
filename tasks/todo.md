@@ -59,7 +59,7 @@ Every task ends with format, build and the unit tests (see "Working rules" in th
   - Files: `Services/MessageSelection.cs`, `Components/Shared/MessageGrid.razor`, `Components/Pages/Explorer.razor`,
     `Components/Shared/MessageDetailPanel.razor`, `Services/MessageSelectionTests.cs`, `Pages/ExplorerPageTests.cs`
 
-- [ ] **Task 4: Select all (Peek mode)** (S)
+- [x] **Task 4: Select all (Peek mode)** (S) — done 2026-12-18
   - Does: a header checkbox "Select all messages" checks or unchecks every row of the page shown that has a checkbox.
   - Acceptance:
     - `Select_all_checks_every_checkable_row_of_the_page`, `Select_all_of_several_rows_shows_the_selected_count` pass.
