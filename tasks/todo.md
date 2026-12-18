@@ -100,7 +100,7 @@ Every task ends with format, build and the unit tests (see "Working rules" in th
   - Depends on: 1
   - Files: `Components/Shared/MessageDetailPanel.razor`, `wwwroot/app.css`, `Shared/MessageDetailPanelTests.cs`
 
-- [ ] **Task 7: Fit message body** (S)
+- [x] **Task 7: Fit message body** (S) — done 2026-12-18; browser check with a small real body and a big text put into the box by script (layout only), not with a real 200 KB message
   - Does: the switch with its On/Off text on the Body tab. Off: the body box fills the pinned panel and scrolls
     inside. On: the box is as tall as the body and the panel takes its content's height, so the page scrolls for a
     big body. Long lines wrap in both states.

@@ -214,6 +214,26 @@ h1:focus {
     padding-block: 0.5rem;
 }
 
+/* Fit message body: the panel is as tall as the body and moves with the page instead of staying pinned. */
+.message-detail.fit-body {
+    position: static;
+    height: auto;
+    min-height: 0;
+}
+
+.message-detail.fit-body .message-detail-content {
+    flex: none;
+    overflow: visible;
+}
+
+.message-detail.fit-body .detail-body {
+    height: auto;
+}
+
+.message-detail.fit-body .message-body {
+    flex: none;
+}
+
 .message-detail-empty {
     display: grid;
     place-items: center;

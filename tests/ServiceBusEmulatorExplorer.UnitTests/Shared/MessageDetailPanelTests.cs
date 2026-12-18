@@ -230,6 +230,82 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
         panel.FindAll(".copy-button").ShouldBeEmpty();
     }
 
+    [Fact]
+    public void Fit_message_body_is_off_when_the_panel_opens()
+    {
+        DetailReturns(Detail(BinaryData.FromString("x")));
+
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+
+        panel.WaitForAssertion(() => panel.Find("pre.message-body"));
+        FitSwitch(panel).Instance.Value.ShouldBeFalse();
+        panel.Find(".fit-state").TextContent.ShouldBe("Off");
+        panel.Find(".message-detail").ClassList.ShouldNotContain("fit-body");
+    }
+
+    [Fact]
+    public async Task Fit_message_body_makes_the_panel_as_tall_as_the_body_and_only_on_the_body_tab()
+    {
+        DetailReturns(Detail(BinaryData.FromString("x")));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+        panel.WaitForAssertion(() => panel.Find("pre.message-body"));
+
+        await panel.InvokeAsync(() => FitSwitch(panel).Instance.ValueChanged.InvokeAsync(true));
+
+        panel.Find(".fit-state").TextContent.ShouldBe("On");
+        panel.Find(".message-detail").ClassList.ShouldContain("fit-body");
+
+        await panel.InvokeAsync(() => Tab(panel, "Message Properties").Click());
+
+        panel.FindComponents<FluentSwitch>().ShouldBeEmpty();
+        panel.FindAll(".fit-state").ShouldBeEmpty();
+        panel.Find(".message-detail").ClassList.ShouldNotContain("fit-body");
+
+        await panel.InvokeAsync(() => Tab(panel, "Message Body").Click());
+
+        FitSwitch(panel).Instance.Value.ShouldBeTrue();
+        panel.Find(".message-detail").ClassList.ShouldContain("fit-body");
+    }
+
+    [Fact]
+    public async Task Fit_message_body_is_hidden_and_the_panel_pinned_when_no_message_is_shown()
+    {
+        DetailReturns(Detail(BinaryData.FromString("x")));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+        panel.WaitForAssertion(() => panel.Find("pre.message-body"));
+        await panel.InvokeAsync(() => FitSwitch(panel).Instance.ValueChanged.InvokeAsync(true));
+
+        await panel.InvokeAsync(() => panel.Render(parameters => parameters
+            .Add(component => component.SequenceNumber, null)
+            .Add(component => component.CheckedCount, 2)));
+
+        panel.FindComponents<FluentSwitch>().ShouldBeEmpty();
+        panel.Find(".message-detail").ClassList.ShouldNotContain("fit-body");
+        panel.Find(".message-detail-empty").TextContent.ShouldContain("Selected 2 messages.");
+    }
+
+    [Fact]
+    public async Task Show_all_still_shows_the_whole_body_with_fit_message_body_on()
+    {
+        string big = new('a', BodyFormatter.DisplayLimit + 100);
+        DetailReturns(Detail(BinaryData.FromString(big)));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+        panel.WaitForAssertion(() => panel.Find("pre.message-body"));
+        await panel.InvokeAsync(() => FitSwitch(panel).Instance.ValueChanged.InvokeAsync(true));
+        panel.Find("pre.message-body").TextContent.Length.ShouldBeLessThan(big.Length);
+
+        await panel.InvokeAsync(() => panel.FindComponents<FluentButton>()
+            .Single(button => button.Markup.Contains("Show all")).Instance.OnClick.InvokeAsync());
+
+        panel.Find("pre.message-body").TextContent.ShouldBe(big);
+        panel.Find(".message-detail").ClassList.ShouldContain("fit-body");
+    }
+
+    private static IRenderedComponent<FluentSwitch> FitSwitch(IRenderedComponent<MessageDetailPanel> panel)
+    {
+        return panel.FindComponents<FluentSwitch>().Single(toggle => toggle.Instance.Label == "Fit message body");
+    }
+
     private static AngleSharp.Dom.IElement Tab(IRenderedComponent<MessageDetailPanel> panel, string name)
     {
         return panel.FindAll("[role=tab]").Single(tab => tab.TextContent.Trim() == name);

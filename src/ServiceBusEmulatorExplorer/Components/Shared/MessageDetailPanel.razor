@@ -6,7 +6,7 @@
 @inject IOptions<EmulatorOptions> EmulatorSettings
 @inject BrowserScript Script
 
-<section class="message-detail" aria-label="Message details">
+<section class="message-detail @(FitsBody ? "fit-body" : null)" aria-label="Message details">
     <div class="message-detail-header">
         <div class="detail-tabs" role="tablist" aria-label="Message details">
             <button type="button" role="tab" id="detail-tab-body" class="detail-tab" aria-controls="detail-tabpanel"
@@ -20,6 +20,11 @@
             </button>
         </div>
         <div class="detail-tools">
+            @if (ShowsMessage && _tab == DetailTab.Body)
+            {
+                <FluentSwitch @bind-Value="_fitBody" Label="Fit message body"/>
+                <span class="fit-state" aria-hidden="true">@(_fitBody ? "On" : "Off")</span>
+            }
             @if (ShowsMessage && _tab == DetailTab.Body && _body!.Kind != BodyKind.Empty)
             {
                 <span class="copy-status" role="status">@_copyStatus</span>
@@ -127,6 +132,7 @@
 
     private CancellationTokenSource _loadCancellation = new();
     private DetailTab _tab = DetailTab.Body;
+    private bool _fitBody;
     private MessageDetail? _detail;
     private FormattedBody? _body;
     private bool _loading;
@@ -165,6 +171,11 @@
     public TimeSpan? EntityDefaultTimeToLive { get; set; }
 
     private bool ShowsMessage => SequenceNumber is not null && _error is null && !_loading && _detail is not null;
+
+    /// <summary>
+    /// The panel is as tall as the body only while the body is what it shows; otherwise it keeps its pinned height.
+    /// </summary>
+    private bool FitsBody => _fitBody && ShowsMessage && _tab == DetailTab.Body;
 
     private string BodyDescription => _body!.Kind switch
     {
