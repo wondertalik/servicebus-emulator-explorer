@@ -544,6 +544,20 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Copied_does_not_follow_to_the_other_tab()
+    {
+        CopyModule(true);
+        DetailReturns(Detail(BinaryData.FromString("short")));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+        await ClickCopyAsync(panel, "Copy");
+        panel.WaitForAssertion(() => panel.Find(".copy-status").TextContent.ShouldBe("Copied"));
+
+        await panel.InvokeAsync(() => Tab(panel, "Message Properties").Click());
+
+        panel.Find(".copy-status").TextContent.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Copy_on_the_properties_tab_copies_all_properties_as_json()
     {
         BunitJSModuleInterop module = CopyModule(true);

@@ -10,12 +10,12 @@
     <div class="message-detail-header">
         <div class="detail-tabs" role="tablist" aria-label="Message details">
             <button type="button" role="tab" id="detail-tab-body" class="detail-tab" aria-controls="detail-tabpanel"
-                    aria-selected="@(_tab == DetailTab.Body ? "true" : "false")" @onclick="@(() => _tab = DetailTab.Body)">
+                    aria-selected="@(_tab == DetailTab.Body ? "true" : "false")" @onclick="@(() => ShowTab(DetailTab.Body))">
                 Message Body
             </button>
             <button type="button" role="tab" id="detail-tab-properties" class="detail-tab" aria-controls="detail-tabpanel"
                     aria-selected="@(_tab == DetailTab.Properties ? "true" : "false")"
-                    @onclick="@(() => _tab = DetailTab.Properties)">
+                    @onclick="@(() => ShowTab(DetailTab.Properties))">
                 Message Properties
             </button>
         </div>
@@ -281,6 +281,21 @@
         _loadCancellation.Dispose();
         _copyStatusReset?.Cancel();
         _copyStatusReset?.Dispose();
+    }
+
+    /// <summary>
+    /// "Copied" is about the tab it was said on, so it does not follow to the other tab.
+    /// </summary>
+    private void ShowTab(DetailTab tab)
+    {
+        if (_tab == tab)
+        {
+            return;
+        }
+
+        _tab = tab;
+        _copyStatusReset?.Cancel();
+        _copyStatus = null;
     }
 
     /// <summary>
