@@ -11,6 +11,7 @@
 @inject ILogger<Explorer> Logger
 @inject IOptions<EmulatorOptions> EmulatorSettings
 @inject INotificationService Notifications
+@inject BrowserScript Script
 
 <PageTitle>@Entity</PageTitle>
 
@@ -325,6 +326,17 @@
     protected override void OnInitialized()
     {
         Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    /// <summary>
+    /// The message rows and the tabs of the message panel are on this page only, so it asks for their keys.
+    /// </summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Script.ListenForKeysAsync();
+        }
     }
 
     protected override async Task OnParametersSetAsync()

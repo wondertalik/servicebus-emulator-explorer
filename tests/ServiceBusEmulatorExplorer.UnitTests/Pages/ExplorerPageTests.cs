@@ -9,6 +9,7 @@ using NSubstitute.ExceptionExtensions;
 using ServiceBusEmulatorExplorer.Components.Pages;
 using ServiceBusEmulatorExplorer.Components.Shared;
 using ServiceBusEmulatorExplorer.Models;
+using ServiceBusEmulatorExplorer.Services;
 
 namespace ServiceBusEmulatorExplorer.UnitTests.Pages;
 
@@ -74,6 +75,17 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         page.Find(".explorer-messages + .message-detail").TextContent
             .ShouldContain("Select a message to see its details.");
         OpenMessage(page).ShouldBeNull();
+    }
+
+    [Fact]
+    public void The_page_asks_the_browser_for_the_keys_of_its_rows_and_panel_tabs()
+    {
+        BunitJSModuleInterop module = JSInterop.SetupModule(BrowserScript.ModulePath);
+        module.Mode = JSRuntimeMode.Loose;
+
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders");
+
+        page.WaitForAssertion(() => module.VerifyInvoke("listenForKeys"));
     }
 
     [Fact]
