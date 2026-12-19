@@ -258,5 +258,6 @@ current behaviour is in `docs/features/message-explorer.md`; where a line change
       against a stand-in page, with a step in `build-and-test.yml` (approved by the maintainer on 2026-12-19)
 - [ ] The by-hand check of checkpoint 2: done by script for a queue and a subscription in both modes (checkpoint 4);
       the Dead-letter tab had no messages, and of the keys only Space and the tab keys were tried
-- [ ] The screenshots of task 10 show the page before `eb8134e`; they have rows, so the panel still looks the same,
-      but they were not retaken
+- [x] The five screenshots that show the explorer page were retaken on 2026-12-19 (`queue-message-detail`,
+      `dead-letter-reason`, `dead-letter-dialog`, `receive-mode`, `send-panel`, light and dark, 1440x900), from a
+      throwaway emulator stack with the same invented orders; the alt texts still describe them
