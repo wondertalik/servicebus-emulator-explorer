@@ -37,7 +37,7 @@ static IResourceBuilder<ContainerResource> AddServiceBusExplorer(IDistributedApp
 
     return builder
         .AddContainer("servicebus-explorer", "ghcr.io/wondertalik/servicebus-emulator-explorer",
-            "2.0.0") // x-release-please-version
+            "2.1.0") // x-release-please-version
         .WithHttpEndpoint(targetPort: 8390, env: "EXPLORER_HTTP_PORT")
         .WithEnvironment("EMULATOR_HOST", amqp.Property(EndpointProperty.Host))
         .WithEnvironment("EMULATOR_AMQP_PORT", amqp.Property(EndpointProperty.Port))
