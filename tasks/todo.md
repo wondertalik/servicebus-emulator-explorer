@@ -216,8 +216,15 @@ current behaviour is in `docs/features/message-explorer.md`; where a line change
 - [x] A copy that the browser answers after the tab or the message changed says nothing, and its trace line names
       the message that was copied
 
+### Fourth review (2026-12-19)
+
+- [x] An address the page asked for itself is not taken for one restored from history: the browser tells of it
+      later, and a row clicked in between stayed open but lost its tick
+- [x] The README's list of what CI runs has the script module tests
+- [x] A test pins `.detail-tabs [role=tab]`, by which `wwwroot/explorer.js` finds the panel's tabs
+
 ### Checkpoint 4
-- [x] `dotnet test ServiceBusEmulatorExplorer.slnx` passes (1161 tests, 2026-12-19); format check and
+- [x] `dotnet test ServiceBusEmulatorExplorer.slnx` passes (1168 tests, 2026-12-19); format check and
       `scripts/inspect-code.sh` clean
 - [x] Checked in the browser on the sample `orders` queue: Space on a row, the tab keys, the collapsed first paint,
       the checkbox alignment, the empty list in dark mode

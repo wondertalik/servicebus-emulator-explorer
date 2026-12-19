@@ -101,7 +101,7 @@ Checkpoint 3: every success criterion of the spec except the documentation.
 ### Phase 4: Ship
 
 - Task 10: Feature pages, README, project page and screenshots
-- Task 11: Archive the board
+- Task 11: Archive the board, once the maintainer says the feature has shipped
 
 ## Risks
 
