@@ -163,6 +163,28 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task After_a_resend_nothing_stays_checked_while_the_other_tab_still_peeks()
+    {
+        Messages.PeekAsync(Orders, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(3), Summary(5)]);
+        Messages.ResendDeadLettersAsync(Orders, Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(new ResendResult([new ResendOutcome(3, ResendStatus.Resent)]));
+        IRenderedComponent<Explorer> page = RenderOrders();
+        page.WaitForAssertion(() => page.Find("input[aria-label='Select message 3']"));
+        await page.InvokeAsync(() => page.Find("input[aria-label='Select message 3']").Change(true));
+        // The Messages tab reloads first; its peek does not come back while the test looks at the other tab.
+        TaskCompletionSource<IReadOnlyList<MessageSummary>> mainPeek = new();
+        Messages.PeekAsync(Orders, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()).Returns(mainPeek.Task);
+
+        await ClickAsync(page, "Re-send selected (1)");
+        Task confirmed = ClickAsync(page, "Re-send", inDialog: true);
+
+        page.WaitForAssertion(() => ButtonTexts(page).ShouldContain("Re-send selected (0)"));
+        mainPeek.SetResult([]);
+        await confirmed;
+    }
+
+    [Fact]
     public async Task Resend_result_explains_a_kept_original_and_messages_not_processed()
     {
         Messages.PeekAsync(Orders, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())

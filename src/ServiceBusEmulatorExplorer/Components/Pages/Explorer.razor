@@ -672,10 +672,12 @@
     }
 
     /// <summary>
-    /// Each grid clears its selection as it reloads; without grids, in Receive mode, nothing is checked.
+    /// Both selections go at once: the grids reload one after the other, and a row that the action removed must not
+    /// stay checked on the second tab while the first one peeks.
     /// </summary>
     private async Task ReloadAsync()
     {
+        ClearSelections();
         if (_mainGrid is not null)
         {
             await _mainGrid.ReloadAsync();
