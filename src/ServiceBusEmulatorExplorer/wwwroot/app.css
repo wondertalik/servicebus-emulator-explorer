@@ -139,8 +139,27 @@ h1:focus {
 }
 
 .connection-badge {
+    flex: none;
     margin-inline-end: 0.5rem;
     cursor: help;
+}
+
+/* A narrow window has no room for the name beside the links and the badge, which then ran into each other: only
+   the mark shows, and the name stays for screen readers. */
+@media (max-width: 45rem) {
+    .nav-bar a.app-title {
+        margin-inline-end: 0;
+    }
+
+    .nav-bar a.app-title span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
 }
 
 .settings-button {

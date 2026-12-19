@@ -241,6 +241,9 @@ current behaviour is in `docs/features/message-explorer.md`; where a line change
       task 1: pinned, the panel covered the first rows there (measured up to a height of about 760px, so also on a
       1366x768 laptop), and at 390 wide Copy and the chevron were out of view. Checked in the browser from 390x780
       to 1440x900; at 390 wide the header takes three rows
+- [x] Not part of this feature, fixed on the maintainer's word: in a narrow window the connection badge ran into
+      the links of the top bar; below 45rem the bar now shows the app's mark without its name. Still overlaps at
+      320 wide
 - [ ] Reviewed by the maintainer
 
 ## Open

@@ -18,6 +18,8 @@ Released in 1.0.0; the bar, the split lists and the count links came in 1.1.0.
 - The connection badge follows readiness: Connected, Degraded or Unreachable, with the reason on hover (see
   [Health and container](health-and-container.md)).
 - The bar stays one row at 1024 px.
+- In a window narrower than 45rem the bar shows only the mark of the app, not its name (the name stays for screen
+  readers), so the links and the connection badge do not run into each other. This holds down to 390 px.
 
 ## Queues and Topics lists
 
