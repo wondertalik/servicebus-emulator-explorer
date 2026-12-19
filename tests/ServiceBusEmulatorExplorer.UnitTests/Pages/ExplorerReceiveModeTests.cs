@@ -155,6 +155,18 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Receive_mode_has_no_message_panel_until_messages_are_received()
+    {
+        IRenderedComponent<Explorer> page = RenderOrders();
+        await SwitchAsync(page, "receive");
+        page.FindAll(".message-detail").ShouldBeEmpty();
+
+        await ReceiveAsync(page, Received(7));
+
+        page.WaitForAssertion(() => page.FindAll(".message-detail").Count.ShouldBe(1));
+    }
+
+    [Fact]
     public async Task A_received_message_opens_from_what_the_page_holds_without_a_peek_or_a_change_of_address()
     {
         IRenderedComponent<Explorer> page = RenderOrders();

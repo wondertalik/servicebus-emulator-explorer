@@ -413,7 +413,7 @@
         ReceivedMessage? open = _selection.Open is { } sequenceNumber
             ? _rows.FirstOrDefault(row => row.SequenceNumber == sequenceNumber)
             : null;
-        return OnSelectionChanged.InvokeAsync(new ReceivedSelection(open, _selection.Checked.Count));
+        return OnSelectionChanged.InvokeAsync(new ReceivedSelection(open, _selection.Checked.Count, _rows.Count));
     }
 
     /// <summary>

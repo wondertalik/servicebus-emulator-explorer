@@ -89,6 +89,7 @@
                         <MessageGrid @key="@($"{Entity}-main")" @ref="_mainGrid" Entity="Entity" SubQueue="SubQueueKind.Main"
                                      Selected="@SelectedIn(SubQueueKind.Main)"
                                      Selection="_mainSelection" OnSelectionChanged="@(() => SelectionChanged(SubQueueKind.Main))"
+                                     OnRowsChanged="@(rows => _mainRows = rows)"
                                      OnPeekedFromStart="CountAsync" Actions="@Actions(SubQueueKind.Main)"
                                      Selectable="@CanReceive" CanCheck="@(message => message.State == "Active")"/>
                     }
@@ -105,6 +106,7 @@
                                      Selected="@SelectedIn(SubQueueKind.DeadLetter)"
                                      Selection="_deadLetterSelection"
                                      OnSelectionChanged="@(() => SelectionChanged(SubQueueKind.DeadLetter))"
+                                     OnRowsChanged="@(rows => _deadLetterRows = rows)"
                                      OnPeekedFromStart="CountAsync" Actions="@Actions(SubQueueKind.DeadLetter)"
                                      Selectable="@CanReceive"/>
                     }
@@ -112,12 +114,15 @@
             </FluentTabs>
         </div>
 
-        @* Always there, under the list: a received message is shown as the page holds it, a peeked one is read. *@
-        <MessageDetailPanel Entity="Entity" SubQueue="@(DeadLetterTab ? SubQueueKind.DeadLetter : SubQueueKind.Main)"
-                            SequenceNumber="@(_receiveMode ? _received?.Open?.SequenceNumber : ShownPeeked)"
-                            CheckedCount="@(_receiveMode ? _received?.CheckedCount ?? 0 : CheckedOnTab.Count)"
-                            Detail="@(_receiveMode ? _received?.Open?.Detail : null)"
-                            EntityDefaultTimeToLive="_properties?.DefaultMessageTimeToLive"/>
+        @* Under the list while it has rows: a received message is shown as the page holds it, a peeked one is read. *@
+        @if (ShowsPanel)
+        {
+            <MessageDetailPanel Entity="Entity" SubQueue="@(DeadLetterTab ? SubQueueKind.DeadLetter : SubQueueKind.Main)"
+                                SequenceNumber="@(_receiveMode ? _received?.Open?.SequenceNumber : ShownPeeked)"
+                                CheckedCount="@(_receiveMode ? _received?.CheckedCount ?? 0 : CheckedOnTab.Count)"
+                                Detail="@(_receiveMode ? _received?.Open?.Detail : null)"
+                                EntityDefaultTimeToLive="_properties?.DefaultMessageTimeToLive"/>
+        }
     </div>
 </div>
 
@@ -238,6 +243,8 @@
     private MessageGrid? _deadLetterGrid;
     private readonly MessageSelection _mainSelection = new();
     private readonly MessageSelection _deadLetterSelection = new();
+    private int _mainRows;
+    private int _deadLetterRows;
     private bool? _requiresSession;
     private EntityProperties? _properties;
     private EmulatorError? _propertiesError;
@@ -293,6 +300,13 @@
         _ => null
     };
 
+    /// <summary>
+    /// An empty list has no panel under it, unless the address names a message to show.
+    /// </summary>
+    private bool ShowsPanel => _receiveMode
+        ? _received is { RowCount: > 0 }
+        : (DeadLetterTab ? _deadLetterRows : _mainRows) > 0 || ShownPeeked is not null;
+
     private EntityAddress Entity => TopicName is not null && SubscriptionName is not null
         ? EntityAddress.ForSubscription(TopicName, SubscriptionName)
         : EntityAddress.ForQueue(QueueName ?? "");
@@ -332,6 +346,7 @@
         _countError = null;
         _counting = false;
         ClearSelections();
+        ForgetRows();
         _requiresSession = null;
         _properties = null;
         _propertiesError = null;
@@ -401,6 +416,7 @@
         _received = null;
         // The peeked lists go away in Receive mode and come back without ticks.
         ClearSelections();
+        ForgetRows();
         ClearActionResult();
         if (receive && Message is not null)
         {
@@ -796,6 +812,15 @@
     {
         _mainSelection.Clear();
         _deadLetterSelection.Clear();
+    }
+
+    /// <summary>
+    /// The lists of another entity, or the lists that come back after Receive mode, start without rows.
+    /// </summary>
+    private void ForgetRows()
+    {
+        _mainRows = 0;
+        _deadLetterRows = 0;
     }
 
     /// <summary>

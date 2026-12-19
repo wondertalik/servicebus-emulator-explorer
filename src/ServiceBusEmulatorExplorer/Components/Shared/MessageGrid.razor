@@ -118,6 +118,12 @@ else
     public EventCallback OnSelectionChanged { get; set; }
 
     /// <summary>
+    /// Raised after every peek with the number of rows the grid now shows.
+    /// </summary>
+    [Parameter]
+    public EventCallback<int> OnRowsChanged { get; set; }
+
+    /// <summary>
     /// Raised after a peek from the start, so the page can refresh its tab counts.
     /// </summary>
     [Parameter]
@@ -286,6 +292,7 @@ else
 
             _next = _messages.Count > 0 ? _messages[^1].SequenceNumber + 1 : null;
             _peeked = true;
+            await OnRowsChanged.InvokeAsync(_messages.Count);
             if (fromStart)
             {
                 await OnPeekedFromStart.InvokeAsync();

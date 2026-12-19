@@ -69,11 +69,41 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
     [Fact]
     public void Explorer_without_an_open_message_shows_the_placeholder_under_the_list()
     {
-        IRenderedComponent<Explorer> page = RenderAt("queues/orders");
+        IRenderedComponent<Explorer> page = RenderWithRows(7);
 
         page.Find(".explorer-messages + .message-detail").TextContent
             .ShouldContain("Select a message to see its details.");
         OpenMessage(page).ShouldBeNull();
+    }
+
+    [Fact]
+    public void An_empty_list_has_no_message_panel_under_it()
+    {
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders");
+
+        page.WaitForAssertion(() => page.Markup.ShouldContain("No messages."));
+        page.FindAll(".message-detail").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_empty_list_still_shows_the_message_the_address_names()
+    {
+        IRenderedComponent<Explorer> page = RenderAt("queues/orders?message=7");
+
+        page.WaitForAssertion(() => page.Markup.ShouldContain("No messages."));
+        OpenMessage(page).ShouldBe(7);
+    }
+
+    [Fact]
+    public async Task The_message_panel_goes_away_on_a_tab_with_an_empty_list_and_comes_back_with_the_rows()
+    {
+        IRenderedComponent<Explorer> page = RenderWithRows(7, 8);
+
+        await SwitchTabAsync(page, "tab-dead-letter");
+        page.WaitForAssertion(() => page.FindAll(".message-detail").ShouldBeEmpty());
+
+        await SwitchTabAsync(page, "tab-messages");
+        page.WaitForAssertion(() => page.FindAll(".message-detail").Count.ShouldBe(1));
     }
 
     [Fact]
@@ -625,7 +655,8 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
 
     private static long? OpenMessage(IRenderedComponent<Explorer> page)
     {
-        return page.FindComponent<MessageDetailPanel>().Instance.SequenceNumber;
+        // An empty list has no panel, and so no open message.
+        return page.FindComponents<MessageDetailPanel>().SingleOrDefault()?.Instance.SequenceNumber;
     }
 
     private static string[] SequenceNumbers(IRenderedComponent<MessageGrid> grid)

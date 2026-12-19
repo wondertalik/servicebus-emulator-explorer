@@ -391,6 +391,12 @@ html[data-explorer-detail-collapsed] .message-detail:not(.settings-loaded) > .me
     background: var(--colorNeutralBackground1Selected, #ebebeb);
 }
 
+/* The line of an empty list ("No messages.") is not a row: it stands clear of the header, with no divider under it. */
+.grid-scroll .fluent-data-grid tr[row-state="empty-content"] > td {
+    padding-block-start: 1.5rem;
+    border-bottom: 0;
+}
+
 /* The select-all checkbox sits in its header cell where the row checkboxes sit in theirs. */
 th:has(> .select-all-messages) {
     display: flex;
