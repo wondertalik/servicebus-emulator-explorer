@@ -209,6 +209,18 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
     }
 
     [Fact]
+    public void The_tabs_are_where_the_script_module_looks_for_them()
+    {
+        DetailReturns(Detail(BinaryData.FromString("{}")));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+        panel.WaitForAssertion(() => panel.Find("pre.message-body"));
+
+        // The key handling of wwwroot/explorer.js finds the tabs of a panel by these two selectors.
+        panel.FindAll(".detail-tabs [role=tab]").Select(tab => tab.TextContent.Trim())
+            .ShouldBe(["Message Body", "Message Properties"]);
+    }
+
+    [Fact]
     public async Task The_chosen_tab_stays_when_another_message_opens()
     {
         DetailReturns(Detail(BinaryData.FromString("x")));
