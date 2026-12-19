@@ -260,6 +260,7 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
         await View.InvokeAsync(() => View.Row(8).Click());
 
         _selected.ShouldNotBeNull().Open.ShouldNotBeNull().SequenceNumber.ShouldBe(8);
+        _selected.RowCount.ShouldBe(2);
     }
 
     [Fact]

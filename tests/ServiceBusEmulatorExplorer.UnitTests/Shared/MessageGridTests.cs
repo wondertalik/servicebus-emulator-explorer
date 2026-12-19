@@ -254,6 +254,46 @@ public sealed class MessageGridTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Every_peek_reports_the_number_of_rows_shown()
+    {
+        PeekReturns(Summary(7), Summary(8));
+        List<int> rows = [];
+        IRenderedComponent<MessageGrid> grid = Render<MessageGrid>(parameters => parameters
+            .Add(component => component.Entity, Queue)
+            .Add(component => component.SubQueue, SubQueueKind.Main)
+            .Add(component => component.Selection, new MessageSelection())
+            .Add(component => component.OnRowsChanged, count => rows.Add(count)));
+        grid.WaitForAssertion(() => rows.ShouldBe([2]));
+
+        PeekReturns();
+        await grid.InvokeAsync(() => grid.FindComponents<FluentButton>()
+            .First(button => button.Markup.Contains("Peek from start")).Instance.OnClick.InvokeAsync());
+
+        grid.WaitForAssertion(() => rows.ShouldBe([2, 0]));
+    }
+
+    // The stylesheet finds the line of an empty list and the checkbox column by this markup of the grid.
+    [Fact]
+    public void An_empty_list_is_one_cell_in_a_row_marked_as_empty_content()
+    {
+        PeekReturns();
+        IRenderedComponent<MessageGrid> grid = RenderGrid();
+
+        grid.WaitForAssertion(() =>
+            grid.Find("tr[row-state='empty-content'] > td").TextContent.Trim().ShouldBe("No messages."));
+    }
+
+    [Fact]
+    public void The_checkboxes_are_direct_children_of_their_header_cell_and_row_cells()
+    {
+        PeekReturns(Summary(7));
+        (IRenderedComponent<MessageGrid> grid, _, _) = RenderSelectable();
+
+        grid.FindAll(".grid-scroll .fluent-data-grid th > input.select-all-messages").Count.ShouldBe(1);
+        grid.FindAll(".grid-scroll .fluent-data-grid tr.message-row > td > input.select-message").Count.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Read_only_grid_has_no_checkboxes_and_rows_open()
     {
         PeekReturns(Summary(7), Summary(8));
