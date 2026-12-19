@@ -264,6 +264,29 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task An_abandoned_message_that_was_open_does_not_open_by_itself_when_it_is_received_again()
+    {
+        IReceivedBatch batch = await ViewWithAsync(Received(7, ReceivedStatus.Abandoned), Received(9));
+        IReadOnlyList<ReceivedMessage>[] next = [[Received(9)], [Received(9), Received(7)]];
+        int receives = 0;
+        batch.ReceiveMoreAsync(Arg.Any<ReceiveOptions>(), Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            _rows = next[receives++];
+            return 1;
+        });
+        await View.InvokeAsync(() => View.Row(7).Click());
+        long? openAtFirst = _listState.ShouldNotBeNull().Open?.SequenceNumber;
+
+        await ReceiveAsync(View);
+        await ReceiveAsync(View);
+
+        openAtFirst.ShouldBe(7);
+        _listState.RowCount.ShouldBe(2);
+        _listState.Open.ShouldBeNull();
+        _listState.CheckedCount.ShouldBe(0);
+    }
+
+    [Fact]
     public async Task Row_click_opens_the_message_and_checks_only_that_row()
     {
         await ViewWithAsync(Received(7), Received(8), Received(9));
