@@ -115,14 +115,12 @@
         </div>
 
         @* Under the list while it has rows: a received message is shown as the page holds it, a peeked one is read. *@
-        @if (ShowsPanel)
-        {
-            <MessageDetailPanel Entity="Entity" SubQueue="@(DeadLetterTab ? SubQueueKind.DeadLetter : SubQueueKind.Main)"
-                                SequenceNumber="@(_receiveMode ? _received?.Open?.SequenceNumber : ShownPeeked)"
-                                CheckedCount="@(_receiveMode ? _received?.CheckedCount ?? 0 : CheckedOnTab.Count)"
-                                Detail="@(_receiveMode ? _received?.Open?.Detail : null)"
-                                EntityDefaultTimeToLive="_properties?.DefaultMessageTimeToLive"/>
-        }
+        <MessageDetailPanel Entity="Entity" SubQueue="@(DeadLetterTab ? SubQueueKind.DeadLetter : SubQueueKind.Main)"
+                            Hidden="@(!ShowsPanel)"
+                            SequenceNumber="@(_receiveMode ? _received?.Open?.SequenceNumber : ShownPeeked)"
+                            CheckedCount="@(_receiveMode ? _received?.CheckedCount ?? 0 : CheckedOnTab.Count)"
+                            Detail="@(_receiveMode ? _received?.Open?.Detail : null)"
+                            EntityDefaultTimeToLive="_properties?.DefaultMessageTimeToLive"/>
     </div>
 </div>
 
@@ -301,7 +299,7 @@
     };
 
     /// <summary>
-    /// An empty list has no panel under it, unless the address names a message to show.
+    /// An empty list shows no panel under it, unless the address names a message to show.
     /// </summary>
     private bool ShowsPanel => _receiveMode
         ? _received is { RowCount: > 0 }

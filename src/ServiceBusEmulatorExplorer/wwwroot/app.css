@@ -234,6 +234,11 @@ h1:focus {
     flex: none;
 }
 
+/* Under an empty list the panel is out of sight; it keeps its state for when the list has rows again. */
+.message-detail[hidden] {
+    display: none;
+}
+
 /* Collapsed: only the header stays at the bottom of the window. */
 .message-detail.collapsed,
 html[data-explorer-detail-collapsed] .message-detail:not(.settings-loaded) {

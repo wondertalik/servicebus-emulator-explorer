@@ -6,7 +6,7 @@
 @inject IOptions<EmulatorOptions> EmulatorSettings
 @inject BrowserScript Script
 
-<section class="message-detail @StateClass" aria-label="Message details">
+<section class="message-detail @StateClass" aria-label="Message details" hidden="@Hidden">
     <div class="message-detail-header">
         @* Tab reaches the chosen tab only; the script module makes the arrow keys, Home and End choose another. *@
         <div class="detail-tabs" role="tablist" aria-label="Message details">
@@ -169,6 +169,12 @@
     /// </summary>
     [Parameter]
     public long? SequenceNumber { get; set; }
+
+    /// <summary>
+    /// Takes the panel out of sight, as under an empty list. It keeps its chosen tab and its Fit switch meanwhile.
+    /// </summary>
+    [Parameter]
+    public bool Hidden { get; set; }
 
     /// <summary>
     /// How many rows are checked; with several and no message to show, the panel says so.

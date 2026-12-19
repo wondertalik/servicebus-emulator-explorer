@@ -159,11 +159,11 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
     {
         IRenderedComponent<Explorer> page = RenderOrders();
         await SwitchAsync(page, "receive");
-        page.FindAll(".message-detail").ShouldBeEmpty();
+        page.Find("section.message-detail").HasAttribute("hidden").ShouldBeTrue();
 
         await ReceiveAsync(page, Received(7));
 
-        page.WaitForAssertion(() => page.FindAll(".message-detail").Count.ShouldBe(1));
+        page.WaitForAssertion(() => page.Find("section.message-detail").HasAttribute("hidden").ShouldBeFalse());
     }
 
     [Fact]

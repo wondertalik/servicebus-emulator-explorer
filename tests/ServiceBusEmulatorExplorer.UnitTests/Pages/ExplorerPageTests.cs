@@ -82,7 +82,7 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         IRenderedComponent<Explorer> page = RenderAt("queues/orders");
 
         page.WaitForAssertion(() => page.Markup.ShouldContain("No messages."));
-        page.FindAll(".message-detail").ShouldBeEmpty();
+        PanelShown(page).ShouldBeFalse();
     }
 
     [Fact]
@@ -92,6 +92,7 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
 
         page.WaitForAssertion(() => page.Markup.ShouldContain("No messages."));
         OpenMessage(page).ShouldBe(7);
+        PanelShown(page).ShouldBeTrue();
     }
 
     [Fact]
@@ -100,10 +101,24 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         IRenderedComponent<Explorer> page = RenderWithRows(7, 8);
 
         await SwitchTabAsync(page, "tab-dead-letter");
-        page.WaitForAssertion(() => page.FindAll(".message-detail").ShouldBeEmpty());
+        page.WaitForAssertion(() => PanelShown(page).ShouldBeFalse());
 
         await SwitchTabAsync(page, "tab-messages");
-        page.WaitForAssertion(() => page.FindAll(".message-detail").Count.ShouldBe(1));
+        page.WaitForAssertion(() => PanelShown(page).ShouldBeTrue());
+    }
+
+    [Fact]
+    public async Task The_chosen_panel_tab_stays_while_the_panel_is_out_of_sight_over_an_empty_list()
+    {
+        IRenderedComponent<Explorer> page = RenderWithRows(7, 8);
+        await page.InvokeAsync(() => page.Find("#detail-tab-properties").Click());
+
+        await SwitchTabAsync(page, "tab-dead-letter");
+        page.WaitForAssertion(() => PanelShown(page).ShouldBeFalse());
+        await SwitchTabAsync(page, "tab-messages");
+
+        page.WaitForAssertion(() => PanelShown(page).ShouldBeTrue());
+        page.Find("#detail-tab-properties").GetAttribute("aria-selected").ShouldBe("true");
     }
 
     [Fact]
@@ -655,8 +670,12 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
 
     private static long? OpenMessage(IRenderedComponent<Explorer> page)
     {
-        // An empty list has no panel, and so no open message.
-        return page.FindComponents<MessageDetailPanel>().SingleOrDefault()?.Instance.SequenceNumber;
+        return page.FindComponent<MessageDetailPanel>().Instance.SequenceNumber;
+    }
+
+    private static bool PanelShown(IRenderedComponent<Explorer> page)
+    {
+        return !page.Find("section.message-detail").HasAttribute("hidden");
     }
 
     private static string[] SequenceNumbers(IRenderedComponent<MessageGrid> grid)
