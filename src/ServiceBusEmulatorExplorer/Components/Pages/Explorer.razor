@@ -659,9 +659,11 @@
         await ReloadAsync();
     }
 
+    /// <summary>
+    /// Each grid clears its selection as it reloads; without grids, in Receive mode, nothing is checked.
+    /// </summary>
     private async Task ReloadAsync()
     {
-        ClearSelections();
         if (_mainGrid is not null)
         {
             await _mainGrid.ReloadAsync();
