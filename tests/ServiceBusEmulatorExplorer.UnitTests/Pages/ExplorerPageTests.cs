@@ -434,6 +434,46 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task A_row_unchecked_before_the_answer_to_its_address_leaves_no_message_open()
+    {
+        LateNavigationManager navigation = new();
+        Services.AddSingleton<NavigationManager>(navigation);
+        IRenderedComponent<Explorer> page = RenderWithRows(7, 8);
+        navigation.Holds = true;
+
+        await page.InvokeAsync(() => page.Row(7).Click());
+        await CheckAsync(page, 7, false);
+        navigation.Asked.ShouldBe(2);
+        await page.InvokeAsync(navigation.TellNext);
+        await page.InvokeAsync(navigation.TellNext);
+
+        navigation.Uri.ShouldEndWith("/queues/orders");
+        page.WaitForAssertion(() =>
+        {
+            OpenMessage(page).ShouldBeNull();
+            page.Markup.ShouldContain("Dead-letter selected (0)");
+        });
+    }
+
+    [Fact]
+    public async Task A_row_clicked_right_after_a_tab_switch_is_named_on_the_new_tab()
+    {
+        Messages.PeekAsync(Queue, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(3)]);
+        LateNavigationManager navigation = new();
+        Services.AddSingleton<NavigationManager>(navigation);
+        IRenderedComponent<Explorer> page = RenderWithRows(7);
+        navigation.Holds = true;
+
+        await SwitchTabAsync(page, "tab-dead-letter");
+        await page.InvokeAsync(() => page.Row(3).Click());
+        await page.InvokeAsync(navigation.TellNext);
+        await page.InvokeAsync(navigation.TellNext);
+
+        navigation.Uri.ShouldEndWith("/queues/orders/dead-letter?message=3");
+    }
+
+    [Fact]
     public async Task An_address_restored_from_history_without_a_message_keeps_several_checked_rows()
     {
         BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
@@ -770,6 +810,8 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         }
 
         public bool Holds { get; set; }
+
+        public int Asked => _asked.Count;
 
         public void TellNext()
         {

@@ -762,6 +762,18 @@
     }
 
     /// <summary>
+    /// The address the browser is on, or the one it is on its way to: it tells of an address the page asked for
+    /// only later, and a click in between has to be compared with that one.
+    /// </summary>
+    private string HeadedAddress => _askedAddresses.Count > 0 ? _askedAddresses[^1] : Navigation.Uri;
+
+    private string WithMessage(long? sequenceNumber)
+    {
+        return Navigation.GetUriWithQueryParameters(HeadedAddress,
+            new Dictionary<string, object?> { ["message"] = sequenceNumber });
+    }
+
+    /// <summary>
     /// Navigates and remembers the address, so that the browser's word of it is not taken for Back or Forward.
     /// </summary>
     private void NavigateToOwn(string address, bool replace)
@@ -917,9 +929,9 @@
     {
         long? open = SelectionOf(subQueue == SubQueueKind.DeadLetter).Open;
         // The grids of both tabs are rendered, but only the shown tab's grid can be clicked.
-        if (subQueue == SubQueueKind.DeadLetter == DeadLetterTab && open != Selected?.SequenceNumber && CanNavigate())
+        if (subQueue == SubQueueKind.DeadLetter == DeadLetterTab && open != MessageIn(new Uri(HeadedAddress)) && CanNavigate())
         {
-            NavigateToOwn(Navigation.GetUriWithQueryParameter("message", open), true);
+            NavigateToOwn(WithMessage(open), true);
         }
     }
 
@@ -930,7 +942,7 @@
             return;
         }
 
-        NavigateToOwn(Navigation.GetUriWithQueryParameter("message", (string?)null), true);
+        NavigateToOwn(WithMessage(null), true);
     }
 
     private long? SelectedIn(SubQueueKind subQueue)
