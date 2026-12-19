@@ -220,8 +220,8 @@ current behaviour is in `docs/features/message-explorer.md`; where a line change
 
 ## Open
 
-- [ ] A test for the keys in `wwwroot/explorer.js`. The repository has no way to run JavaScript tests; a test with
-      Node's own runner needs a step in `build-and-test.yml`, which is the maintainer's decision
+- [x] A test for the keys in `wwwroot/explorer.js`: `tests/explorer-js/keys.test.mjs`, run by Node's own runner
+      against a stand-in page, with a step in `build-and-test.yml` (approved by the maintainer on 2026-12-19)
 - [ ] The by-hand check of checkpoint 2 (a subscription, both tabs, both modes, the keyboard only)
 - [ ] The screenshots of task 10 show the page before `eb8134e`; they have rows, so the panel still looks the same,
       but they were not retaken

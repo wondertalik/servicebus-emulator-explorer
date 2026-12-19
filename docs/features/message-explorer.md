@@ -131,5 +131,6 @@ Rules:
   hidden from screen readers, shown only after 150 ms); the page shows after three seconds at the latest.
 - JavaScript is one small module (`wwwroot/explorer.js`): local storage, theme before first paint, time zone,
   clipboard, and the keys that must not also scroll the page (Space on a focused message row, the keys of the
-  panel's tabs). No framework, no build step. A JavaScript dependency or a server-side setting needs the maintainer's
+  panel's tabs). No framework, no build step. The key handling has its own tests, run by Node without packages
+  (`tests/explorer-js/`). A JavaScript dependency or a server-side setting needs the maintainer's
   approval.
