@@ -4,6 +4,8 @@
 @page "/topics/{TopicName}/subscriptions/{SubscriptionName}/dead-letter"
 @implements IDisposable
 @using System.Globalization
+@using Microsoft.AspNetCore.WebUtilities
+@using Microsoft.Extensions.Primitives
 @inject NavigationManager Navigation
 @inject IMessageService Messages
 @inject IEntityService Entities
@@ -283,7 +285,7 @@
     public string? Message { get; set; }
 
     private (SubQueueKind SubQueue, long SequenceNumber)? Selected =>
-        long.TryParse(Message, NumberStyles.None, CultureInfo.InvariantCulture, out long sequenceNumber)
+        ParseMessage(Message) is { } sequenceNumber
             ? (DeadLetterTab ? SubQueueKind.DeadLetter : SubQueueKind.Main, sequenceNumber)
             : null;
 
@@ -723,13 +725,45 @@
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
     {
         // An address that is not this entity's means the page is being left: keep the tab as it is.
-        if (Hrefs.TabOf(Navigation.ToBaseRelativePath(args.Location), Entity) is { } deadLetter &&
-            deadLetter != DeadLetterTab)
+        if (Hrefs.TabOf(Navigation.ToBaseRelativePath(args.Location), Entity) is not { } deadLetter)
+        {
+            return;
+        }
+
+        bool changed = deadLetter != DeadLetterTab;
+        if (changed)
         {
             DeadLetterTab = deadLetter;
             _received = null;
+        }
+
+        // The page's own navigations name the message its rows show. Back and Forward can restore an address that
+        // names another one, or none: then the address wins and the rows are unchecked, so that the panel, the
+        // marked rows and the actions agree with it.
+        var selection = SelectionOf(deadLetter);
+        string? message = QueryHelpers.ParseQuery(new Uri(args.Location).Query).TryGetValue("message", out StringValues values)
+            ? values.ToString()
+            : null;
+        if (!_receiveMode && selection.Open != ParseMessage(message) && (selection.Checked.Count > 0 || selection.Open is not null))
+        {
+            selection.Clear();
+            changed = true;
+        }
+
+        if (changed)
+        {
             InvokeAsync(StateHasChanged);
         }
+    }
+
+    /// <summary>
+    /// The sequence number a "message" value of the address names; null for anything that is not one.
+    /// </summary>
+    private static long? ParseMessage(string? message)
+    {
+        return long.TryParse(message, NumberStyles.None, CultureInfo.InvariantCulture, out long sequenceNumber)
+            ? sequenceNumber
+            : null;
     }
 
     /// <summary>

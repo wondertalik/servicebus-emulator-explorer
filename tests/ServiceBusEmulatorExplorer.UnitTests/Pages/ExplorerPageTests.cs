@@ -389,6 +389,41 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         navigation.Uri.ShouldEndWith("/topics/events/subscriptions/all");
     }
 
+    [Theory]
+    [InlineData("queues/orders?message=8", 8L)]
+    [InlineData("queues/orders", null)]
+    public async Task An_address_restored_from_history_wins_over_the_checked_row(string restored, long? shown)
+    {
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        IRenderedComponent<Explorer> page = RenderWithRows(7, 8);
+        await page.InvokeAsync(() => page.Row(7).Click());
+        navigation.Uri.ShouldEndWith("/queues/orders?message=7");
+
+        // Back or Forward: the address changes without a click in the list.
+        await page.InvokeAsync(() => navigation.NavigateTo(restored));
+
+        page.WaitForAssertion(() =>
+        {
+            OpenMessage(page).ShouldBe(shown);
+            page.FindAll("input.select-message").ShouldAllBe(box => !box.HasAttribute("checked"));
+            page.Markup.ShouldContain("Dead-letter selected (0)");
+        });
+    }
+
+    [Fact]
+    public async Task An_address_restored_from_history_without_a_message_keeps_several_checked_rows()
+    {
+        BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
+        IRenderedComponent<Explorer> page = RenderWithRows(7, 8);
+        await CheckAsync(page, 7, true);
+        await CheckAsync(page, 8, true);
+
+        await page.InvokeAsync(() => navigation.NavigateTo("queues/orders/dead-letter"));
+        await page.InvokeAsync(() => navigation.NavigateTo("queues/orders"));
+
+        page.WaitForAssertion(() => page.Markup.ShouldContain("Dead-letter selected (2)"));
+    }
+
     [Fact]
     public void Back_and_forward_switch_the_tab()
     {

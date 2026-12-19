@@ -19,6 +19,8 @@ actions on this page have their own pages:
 - `?message={sequenceNumber}` is the open message, on the tab the path names. It is in the URL only while the panel
   shows one message. Each tab keeps its checked rows, so a switch to a tab with one checked row names that message
   again.
+- Back and Forward can restore an address that names another message than the checked rows show, or none. Then the
+  address wins: the rows of that tab are unchecked, so the panel, the marked rows and the actions agree with it.
 - The URL follows the user: a tab change adds a history entry (Back returns to the previous tab); opening or closing a
   message replaces the current entry. Nothing reloads.
 - Opening a URL restores tab and message. A message no longer in that sub-queue shows the tab with the note "Message
