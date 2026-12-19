@@ -10,6 +10,17 @@
 - `README.md` and `site/index.html` are `extra-files` of release-please: their image lines carry the
   `x-release-please-version` marker, and the Aspire blocks carry the tag too.
 
+## Preview image
+
+- `preview-image.yml` pushes every code change on `main` as `preview` (moving) and `preview-<short sha>` (pinned),
+  for linux/amd64 and linux/arm64. A change of only `*.md` files, `docs/`, `site/` and `examples/` builds nothing.
+- `latest` and the version tags come only from a release. A preview has no version of its own: release-please
+  picks the next one when the release PR merges, so the app in a preview image still reports the last release.
+- The merge of a release PR builds a preview too, so `preview` is never older than `latest`.
+- It does not wait for `build-and-test` on `main`: the required checks of the pull request already ran.
+- Weekly, `preview-prune` (`scripts/prune-preview-images.sh`) deletes pinned previews past the newest 10, with
+  their platform and attestation manifests. It never deletes a version that carries another tag.
+
 | Release | Date | Contents |
 |---|---|---|
 | 1.0.0 | 2026-12-02 | First release: lists, explorer, send, re-send, purge, entity properties, read-only mode, health, image. Release-please starts at 1.0.0, so there was never a 0.x |
