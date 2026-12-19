@@ -70,9 +70,10 @@ public sealed class MessageDetailTests(EmulatorFixture fixture, ITestContextAcce
         await sender.SendMessageAsync(message, cancellationToken);
         EntityAddress queue = EntityAddress.ForQueue("detail-expiring");
 
-        // The emulator moves expired messages in a sweep that runs about every 30-40 seconds.
+        // The emulator moves expired messages in a sweep that runs about every 30-40 seconds; on a busy
+        // runner it has taken more than two minutes.
         MessageSummary? expired = null;
-        DateTime deadline = DateTime.UtcNow.AddSeconds(120);
+        DateTime deadline = DateTime.UtcNow.AddSeconds(300);
         while (expired is null && DateTime.UtcNow < deadline)
         {
             await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
@@ -80,7 +81,7 @@ public sealed class MessageDetailTests(EmulatorFixture fixture, ITestContextAcce
                 .FirstOrDefault(item => item.MessageId == message.MessageId);
         }
 
-        expired.ShouldNotBeNull("the expired message did not reach the dead-letter queue within 120 s");
+        expired.ShouldNotBeNull("the expired message did not reach the dead-letter queue within 300 s");
         MessageDetail? detail = await Messages.GetDetailAsync(queue, SubQueueKind.DeadLetter, expired.SequenceNumber,
             cancellationToken);
         detail.ShouldNotBeNull();
