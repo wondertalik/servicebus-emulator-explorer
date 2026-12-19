@@ -598,6 +598,24 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Copied_does_not_follow_to_another_message()
+    {
+        CopyModule(true);
+        DetailReturns(Detail(BinaryData.FromString("short")));
+        Messages.GetDetailAsync(Queue, Arg.Any<SubQueueKind>(), 43, Arg.Any<CancellationToken>())
+            .Returns(Detail(BinaryData.FromString("other")) with { SequenceNumber = 43, MessageId = "message-43" });
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+        await ClickCopyAsync(panel, "Copy");
+        panel.Find(".copy-status").TextContent.ShouldBe("Copied");
+
+        await panel.InvokeAsync(() => panel.Render(parameters => parameters
+            .Add(component => component.SequenceNumber, 43L)));
+
+        panel.WaitForAssertion(() => panel.Find("pre.message-body").TextContent.ShouldBe("other"));
+        panel.Find(".copy-status").TextContent.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_copy_answered_after_a_tab_switch_says_nothing_on_the_other_tab()
     {
         BunitJSModuleInterop module = JSInterop.SetupModule(BrowserScript.ModulePath);

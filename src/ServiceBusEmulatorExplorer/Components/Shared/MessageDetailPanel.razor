@@ -230,6 +230,9 @@
         }
 
         _loaded = key;
+        // "Copied" was said about the message shown until now.
+        _copyStatusReset?.Cancel();
+        _copyStatus = null;
         await _loadCancellation.CancelAsync();
         _loadCancellation.Dispose();
         _loadCancellation = new CancellationTokenSource();
