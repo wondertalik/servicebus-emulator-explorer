@@ -33,8 +33,15 @@ public sealed class ReceiveModeTests(EmulatorFixture fixture, ITestContextAccess
         await using ServiceBusReceiver receiver = fixture.Client.CreateReceiver(QueueName,
             new ServiceBusReceiverOptions { ReceiveMode = ServiceBusReceiveMode.ReceiveAndDelete });
 
-        IReadOnlyList<ServiceBusReceivedMessage> received =
-            await receiver.ReceiveMessagesAsync(3, EmulatorFixture.ReceiveWait, CancellationToken);
+        // One receive returns what the emulator has ready, which can be fewer than asked for.
+        List<ServiceBusReceivedMessage> received = [];
+        while (received.Count < 3)
+        {
+            IReadOnlyList<ServiceBusReceivedMessage> batch = await receiver.ReceiveMessagesAsync(
+                3 - received.Count, EmulatorFixture.ReceiveWait, CancellationToken);
+            batch.ShouldNotBeEmpty("the emulator handed out no message within the wait");
+            received.AddRange(batch);
+        }
 
         received.Select(message => message.MessageId).ShouldBe(["rad-1", "rad-2", "rad-3"]);
         (await ActiveAsync()).Select(message => message.MessageId).ShouldBe(["rad-4", "rad-5"]);
