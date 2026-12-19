@@ -21,6 +21,8 @@ actions on this page have their own pages:
   again.
 - Back and Forward can restore an address that names another message than the checked rows show, or none. Then the
   address wins: the rows of that tab are unchecked, so the panel, the marked rows and the actions agree with it.
+  The page remembers the addresses it asked for itself, because the browser tells of them later: such an address
+  never unchecks a row that was clicked in between.
 - The URL follows the user: a tab change adds a history entry (Back returns to the previous tab); opening or closing a
   message replaces the current entry. Nothing reloads.
 - Opening a URL restores tab and message. A message no longer in that sub-queue shows the tab with the note "Message

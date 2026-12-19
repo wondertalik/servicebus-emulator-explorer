@@ -411,6 +411,29 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task A_late_answer_to_the_page_s_own_address_leaves_a_row_clicked_since_then_checked()
+    {
+        LateNavigationManager navigation = new();
+        Services.AddSingleton<NavigationManager>(navigation);
+        IRenderedComponent<Explorer> page = RenderWithRows(7, 8);
+        navigation.Holds = true;
+
+        // The second click comes before the browser has told of the address of the first one.
+        await page.InvokeAsync(() => page.Row(7).Click());
+        await page.InvokeAsync(() => page.Row(8).Click());
+        await page.InvokeAsync(navigation.TellNext);
+        await page.InvokeAsync(navigation.TellNext);
+
+        navigation.Uri.ShouldEndWith("/queues/orders?message=8");
+        page.WaitForAssertion(() =>
+        {
+            OpenMessage(page).ShouldBe(8);
+            page.Find("input[aria-label='Select message 8']").HasAttribute("checked").ShouldBeTrue();
+            page.Markup.ShouldContain("Dead-letter selected (1)");
+        });
+    }
+
+    [Fact]
     public async Task An_address_restored_from_history_without_a_message_keeps_several_checked_rows()
     {
         BunitNavigationManager navigation = Services.GetRequiredService<BunitNavigationManager>();
@@ -732,6 +755,36 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
     {
         IRenderedComponent<FluentTabs> tabs = page.FindComponent<FluentTabs>();
         return page.InvokeAsync(() => tabs.Instance.ActiveTabIdChanged.InvokeAsync(tab));
+    }
+
+    /// <summary>
+    /// A navigation manager that, as in a browser, tells of a new address later than it was asked for.
+    /// </summary>
+    private sealed class LateNavigationManager : NavigationManager
+    {
+        private readonly Queue<string> _asked = new();
+
+        public LateNavigationManager()
+        {
+            Initialize("http://localhost/", "http://localhost/");
+        }
+
+        public bool Holds { get; set; }
+
+        public void TellNext()
+        {
+            Uri = _asked.Dequeue();
+            NotifyLocationChanged(false);
+        }
+
+        protected override void NavigateToCore(string uri, NavigationOptions options)
+        {
+            _asked.Enqueue(ToAbsoluteUri(uri).AbsoluteUri);
+            if (!Holds)
+            {
+                TellNext();
+            }
+        }
     }
 
     private static long? OpenMessage(IRenderedComponent<Explorer> page)

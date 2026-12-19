@@ -237,6 +237,9 @@
     private readonly CancellationTokenSource _disposed = new();
     private CancellationTokenSource _entityWork = new();
     private EntityAddress? _shownEntity;
+
+    // Addresses this page navigated to and has not yet heard back about, oldest first.
+    private readonly List<string> _askedAddresses = [];
     private MessageCounts? _counts;
     private EmulatorError? _countError;
     private bool _counting;
@@ -353,6 +356,7 @@
         }
 
         _shownEntity = Entity;
+        _askedAddresses.Clear();
         _entityWork.Cancel();
         _entityWork.Dispose();
         _entityWork = CancellationTokenSource.CreateLinkedTokenSource(_disposed.Token);
@@ -737,14 +741,15 @@
             _received = null;
         }
 
-        // The page's own navigations name the message its rows show. Back and Forward can restore an address that
-        // names another one, or none: then the address wins and the rows are unchecked, so that the panel, the
-        // marked rows and the actions agree with it.
+        // Back and Forward can restore an address that names another message than the rows show, or none: then
+        // the address wins and the rows are unchecked, so that the panel, the marked rows and the actions agree
+        // with it. An address the page asked for itself is not such a one: the browser may tell of it only after
+        // another row was clicked.
+        Uri address = new(args.Location);
         var selection = SelectionOf(deadLetter);
-        string? message = QueryHelpers.ParseQuery(new Uri(args.Location).Query).TryGetValue("message", out StringValues values)
-            ? values.ToString()
-            : null;
-        if (!_receiveMode && selection.Open != ParseMessage(message) && (selection.Checked.Count > 0 || selection.Open is not null))
+        bool rowsShowAnother = selection.Open != MessageIn(address) &&
+                               (selection.Checked.Count > 0 || selection.Open is not null);
+        if (!AskedFor(address) && !_receiveMode && rowsShowAnother)
         {
             selection.Clear();
             changed = true;
@@ -754,6 +759,38 @@
         {
             InvokeAsync(StateHasChanged);
         }
+    }
+
+    /// <summary>
+    /// Navigates and remembers the address, so that the browser's word of it is not taken for Back or Forward.
+    /// </summary>
+    private void NavigateToOwn(string address, bool replace)
+    {
+        _askedAddresses.Add(Navigation.ToAbsoluteUri(address).AbsoluteUri);
+        Navigation.NavigateTo(address, replace: replace);
+    }
+
+    /// <summary>
+    /// Whether the page asked for this address itself. The answers come in the order of the asking, so the
+    /// addresses asked for before it are forgotten with it.
+    /// </summary>
+    private bool AskedFor(Uri address)
+    {
+        int asked = _askedAddresses.IndexOf(address.AbsoluteUri);
+        if (asked < 0)
+        {
+            return false;
+        }
+
+        _askedAddresses.RemoveRange(0, asked + 1);
+        return true;
+    }
+
+    private static long? MessageIn(Uri address)
+    {
+        return ParseMessage(QueryHelpers.ParseQuery(address.Query).TryGetValue("message", out StringValues values)
+            ? values.ToString()
+            : null);
     }
 
     /// <summary>
@@ -783,9 +820,9 @@
         // A tab left with one checked row shows that message again, so the address names it again.
         IReadOnlyCollection<long> checkedThere = SelectionOf(deadLetter).Checked;
         string tab = Hrefs.Explorer(Entity, deadLetter);
-        Navigation.NavigateTo(checkedThere.Count == 1 && !_receiveMode
+        NavigateToOwn(checkedThere.Count == 1 && !_receiveMode
             ? $"{tab}?message={checkedThere.Single().ToString(CultureInfo.InvariantCulture)}"
-            : tab);
+            : tab, false);
     }
 
     /// <summary>
@@ -882,7 +919,7 @@
         // The grids of both tabs are rendered, but only the shown tab's grid can be clicked.
         if (subQueue == SubQueueKind.DeadLetter == DeadLetterTab && open != Selected?.SequenceNumber && CanNavigate())
         {
-            Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("message", open), replace: true);
+            NavigateToOwn(Navigation.GetUriWithQueryParameter("message", open), true);
         }
     }
 
@@ -893,7 +930,7 @@
             return;
         }
 
-        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("message", (string?)null), replace: true);
+        NavigateToOwn(Navigation.GetUriWithQueryParameter("message", (string?)null), true);
     }
 
     private long? SelectedIn(SubQueueKind subQueue)
