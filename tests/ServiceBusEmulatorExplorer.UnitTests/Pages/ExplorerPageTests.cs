@@ -108,6 +108,21 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Rows_checked_on_an_earlier_page_keep_the_panel_and_its_count_over_an_empty_page()
+    {
+        IRenderedComponent<Explorer> page = RenderWithRows(7, 8);
+        await CheckAsync(page, 7, true);
+        await CheckAsync(page, 8, true);
+        IRenderedComponent<MessageGrid> main = page.FindComponents<MessageGrid>()[0];
+
+        await page.InvokeAsync(() => main.Instance.OnRowsChanged.InvokeAsync(0));
+
+        PanelShown(page).ShouldBeTrue();
+        page.Find(".message-detail").TextContent
+            .ShouldContain("Selected 2 messages. Select one message to see its details.");
+    }
+
+    [Fact]
     public async Task The_chosen_panel_tab_stays_while_the_panel_is_out_of_sight_over_an_empty_list()
     {
         IRenderedComponent<Explorer> page = RenderWithRows(7, 8);

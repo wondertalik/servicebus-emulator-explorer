@@ -299,11 +299,12 @@
     };
 
     /// <summary>
-    /// An empty list shows no panel under it, unless the address names a message to show.
+    /// An empty list shows no panel under it, unless rows of an earlier page are checked or the address names a
+    /// message to show.
     /// </summary>
     private bool ShowsPanel => _receiveMode
         ? _received is { RowCount: > 0 }
-        : (DeadLetterTab ? _deadLetterRows : _mainRows) > 0 || ShownPeeked is not null;
+        : (DeadLetterTab ? _deadLetterRows : _mainRows) > 0 || CheckedOnTab.Count > 0 || ShownPeeked is not null;
 
     private EntityAddress Entity => TopicName is not null && SubscriptionName is not null
         ? EntityAddress.ForSubscription(TopicName, SubscriptionName)
