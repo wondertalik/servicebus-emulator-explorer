@@ -236,6 +236,29 @@ h1:focus {
     flex: none;
 }
 
+/* A narrow or short window has no room for the toolbar, the list and a pinned panel (the first row would start
+   under it): the panel then keeps its height but follows the list in the page, and its header may take more rows. */
+@media (max-width: 45rem), (max-height: 50rem) {
+    .message-detail {
+        position: static;
+    }
+
+    .message-detail-header {
+        flex-wrap: wrap;
+        gap: 0.25rem 1rem;
+    }
+
+    .detail-tab {
+        white-space: nowrap;
+    }
+
+    .detail-tools {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        margin-inline-start: auto;
+    }
+}
+
 /* Under an empty list the panel is out of sight; it keeps its state for when the list has rows again. */
 .message-detail[hidden] {
     display: none;

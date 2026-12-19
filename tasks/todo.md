@@ -237,9 +237,10 @@ current behaviour is in `docs/features/message-explorer.md`; where a line change
       on a row opens it (the focus then leaves the row, the known limit of task 2); windows 900, 600 and 390 wide
 - [x] Found at 390 wide and fixed: the grid's header cells were drawn over the pinned panel when the list scrolled
       under it; the panel now has a z-index above them
-- [ ] Left as found in a window 390 wide: the toolbar wraps so far that the list starts under the pinned panel and
-      shows only after scrolling, and with a message open the panel's header wraps and Copy and the chevron are
-      not in view. The maintainer decides whether so narrow a window matters
+- [x] In a window narrower than 45rem or lower than 50rem the panel is not pinned and its header wraps. Changes
+      task 1: pinned, the panel covered the first rows there (measured up to a height of about 760px, so also on a
+      1366x768 laptop), and at 390 wide Copy and the chevron were out of view. Checked in the browser from 390x780
+      to 1440x900; at 390 wide the header takes three rows
 - [ ] Reviewed by the maintainer
 
 ## Open
