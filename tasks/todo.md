@@ -237,13 +237,18 @@ current behaviour is in `docs/features/message-explorer.md`; where a line change
       on a row opens it (the focus then leaves the row, the known limit of task 2); windows 900, 600 and 390 wide
 - [x] Found at 390 wide and fixed: the grid's header cells were drawn over the pinned panel when the list scrolled
       under it; the panel now has a z-index above them
-- [x] In a window narrower than 45rem or lower than 50rem the panel is not pinned and its header wraps. Changes
-      task 1: pinned, the panel covered the first rows there (measured up to a height of about 760px, so also on a
-      1366x768 laptop), and at 390 wide Copy and the chevron were out of view. Checked in the browser from 390x780
-      to 1440x900; at 390 wide the header takes three rows
+- [x] The pinned panel is lower than 40% in a low window (down to 12rem), and in a window narrower than 45rem or
+      lower than 44rem it is not pinned and its header wraps. Changes task 1: pinned at 40%, the panel covered the
+      first rows in a window lower than about 760px, and at 390 wide Copy and the chevron were out of view. A first
+      version unpinned below 50rem of height, which took the pinned panel from common laptops; the fifth review
+      replaced it. Checked in the browser from 390x780 to 1920x950; at 390 wide the header takes three rows
 - [x] Not part of this feature, fixed on the maintainer's word: in a narrow window the connection badge ran into
       the links of the top bar; below 45rem the bar now shows the app's mark without its name. Still overlaps at
       320 wide
+- [x] Fifth review (2026-12-19): the finding above; its suggestion about an own navigation that gets no answer was
+      withdrawn, because the page navigates only to an address that differs from the current one
+- [ ] Known limit: a row clicked and unchecked again before the browser has told of the first address leaves the
+      message open from the address with nothing checked; the page compares with the address it last heard of
 - [ ] Reviewed by the maintainer
 
 ## Open

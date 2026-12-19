@@ -86,6 +86,9 @@ Checked rows are highlighted, as is the row of the message shown.
 
 - Pinned to the bottom of the window, full width of the content area, about 40% of the window's height (with a
   minimum so that tabs and a few lines always fit). The list scrolls above it and is never hidden under it.
+  Added on 2026-12-19: in a low window the pinned panel is lower than 40%, down to that minimum, and in a window
+  narrower than 45rem or lower than 44rem it is not pinned but follows the list in the page, so that the first rows
+  never start under it.
 - Header, left to right: the tabs **Message Body** and **Message Properties**; at the right the **Fit message body**
   switch with its On/Off text (Body tab only), **Copy** with its status text, and the chevron.
 - The chevron collapses the panel to its header and opens it again (`aria-expanded`, title "Hide the message" /
