@@ -62,6 +62,12 @@ public static class MessagePropertiesJson
     {
         switch (property.Value)
         {
+            case null:
+                writer.WriteNull(property.Name);
+                break;
+            case string text:
+                writer.WriteString(property.Name, text);
+                break;
             case long number:
                 writer.WriteNumber(property.Name, number);
                 break;
@@ -72,8 +78,9 @@ public static class MessagePropertiesJson
                 writer.WriteString(property.Name, MessageSystemProperties.FormatSpan(span));
                 break;
             default:
-                writer.WriteString(property.Name, property.Value as string);
-                break;
+                // A new kind of value must get its own form here; writing null for it would hide the property.
+                throw new InvalidOperationException(
+                    $"No JSON form for the type of the system property {property.Name}");
         }
     }
 
