@@ -83,10 +83,13 @@ function handleKey(event) {
     }
 
     // The grid opens a focused message row on Enter by itself. Space does the same, as a click on the focused cell,
-    // and does not scroll the page. A checkbox in the row keeps its own Space.
+    // and does not scroll the page. A checkbox in the row keeps its own Space. A held key opens the row once.
     if (event.key === " " && target.tagName !== "INPUT" && target.closest(".message-row")) {
         event.preventDefault();
-        target.click();
+        if (!event.repeat) {
+            target.click();
+        }
+
         return;
     }
 
