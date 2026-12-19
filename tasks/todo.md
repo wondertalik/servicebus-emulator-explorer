@@ -247,8 +247,9 @@ current behaviour is in `docs/features/message-explorer.md`; where a line change
       320 wide
 - [x] Fifth review (2026-12-19): the finding above; its suggestion about an own navigation that gets no answer was
       withdrawn, because the page navigates only to an address that differs from the current one
-- [ ] Known limit: a row clicked and unchecked again before the browser has told of the first address leaves the
-      message open from the address with nothing checked; the page compares with the address it last heard of
+- [x] Second outside review (2026-12-19): a click in the list is compared with the address the browser is on its
+      way to, not the one it last told of, so a row unchecked (or a row clicked after a tab switch) before the
+      answer still sets the address; and "Copied" is cleared when another message opens
 - [ ] Reviewed by the maintainer
 
 ## Open
