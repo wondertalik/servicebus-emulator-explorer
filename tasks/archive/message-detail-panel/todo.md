@@ -24,7 +24,7 @@ Every task ends with format, build and the unit tests (see "Working rules" in th
 
 ### Checkpoint 1
 - [x] Unit tests pass, `scripts/inspect-code.sh` clean
-- [ ] Reviewed in the browser by the maintainer
+- [x] Reviewed in the browser by the maintainer
 
 ## Phase 2: Selection
 
@@ -86,7 +86,7 @@ Every task ends with format, build and the unit tests (see "Working rules" in th
 - [x] Unit tests pass, `scripts/inspect-code.sh` clean
 - [ ] Spec "Rows and checkboxes" checked by hand on a queue and a subscription, both tabs, both modes, and with the
       keyboard only
-- [ ] Reviewed by the maintainer
+- [x] Reviewed by the maintainer
 
 ## Phase 3: Panel
 
@@ -137,7 +137,7 @@ Every task ends with format, build and the unit tests (see "Working rules" in th
 ### Checkpoint 3
 - [x] `dotnet test ServiceBusEmulatorExplorer.slnx` passes (1139 tests, 2026-12-18); format check and `scripts/inspect-code.sh` clean
 - [x] Success criteria 1 to 5 of the spec checked in the browser, light and dark — on the sample `orders` queue; a subscription and a narrow window were not opened after task 1
-- [ ] Reviewed by the maintainer
+- [x] Reviewed by the maintainer
 
 ## Phase 4: Ship
 
@@ -154,7 +154,8 @@ Every task ends with format, build and the unit tests (see "Working rules" in th
   - Files: `docs/features/message-explorer.md`, `docs/features/receive-mode.md`, `README.md`, `site/index.html`,
     `docs/images/*.png`
 
-- [ ] **Task 11: Archive the board** (XS) — moved on 2026-12-18 and moved back on 2026-12-19: the board is archived
+- [x] **Task 11: Archive the board** (XS) — done on 2026-12-19, after the maintainer said the feature has
+  shipped; earlier: — moved on 2026-12-18 and moved back on 2026-12-19: the board is archived
   when the maintainer says the feature has shipped, not when the tasks are done
   - Does: moves `spec.md`, `plan.md` and `todo.md` to `tasks/archive/message-detail-panel/`.
   - Acceptance: `tasks/` holds only `archive/`; links in the moved files still resolve.
@@ -250,7 +251,7 @@ current behaviour is in `docs/features/message-explorer.md`; where a line change
 - [x] Second outside review (2026-12-19): a click in the list is compared with the address the browser is on its
       way to, not the one it last told of, so a row unchecked (or a row clicked after a tab switch) before the
       answer still sets the address; and "Copied" is cleared when another message opens
-- [ ] Reviewed by the maintainer
+- [x] Reviewed by the maintainer
 
 ## Open
 
@@ -261,3 +262,10 @@ current behaviour is in `docs/features/message-explorer.md`; where a line change
 - [x] The five screenshots that show the explorer page were retaken on 2026-12-19 (`queue-message-detail`,
       `dead-letter-reason`, `dead-letter-dialog`, `receive-mode`, `send-panel`, light and dark, 1440x900), from a
       throwaway emulator stack with the same invented orders; the alt texts still describe them
+
+## Shipped
+
+On 2026-12-19 the maintainer checked the feature locally and said that it has shipped (pull request 38, all checks
+passing). The reviews by the maintainer are ticked on that word. The two by-hand checks left open above stay as they
+are written: what was checked by script is listed there. The board is closed and is not updated any more; the current
+behaviour is on the feature pages in `docs/features/`.
