@@ -586,6 +586,48 @@ public sealed class MessageDetailPanelTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task A_copy_answered_after_a_tab_switch_says_nothing_on_the_other_tab()
+    {
+        BunitJSModuleInterop module = JSInterop.SetupModule(BrowserScript.ModulePath);
+        module.Mode = JSRuntimeMode.Loose;
+        JSRuntimeInvocationHandler<bool> pending = module.Setup<bool>("copyText", _ => true);
+        DetailReturns(Detail(BinaryData.FromString("short")));
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+
+        Task copy = ClickCopyAsync(panel, "Copy");
+        await panel.InvokeAsync(() => Tab(panel, "Message Properties").Click());
+        pending.SetResult(true);
+        await copy;
+
+        panel.Find(".copy-status").TextContent.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_copy_answered_after_another_message_opened_says_nothing_and_its_trace_names_the_copied_one()
+    {
+        CaptureLoggerProvider capture = new();
+        Services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Trace).AddProvider(capture));
+        BunitJSModuleInterop module = JSInterop.SetupModule(BrowserScript.ModulePath);
+        module.Mode = JSRuntimeMode.Loose;
+        JSRuntimeInvocationHandler<bool> pending = module.Setup<bool>("copyText", _ => true);
+        DetailReturns(Detail(BinaryData.FromString("short")));
+        Messages.GetDetailAsync(Queue, Arg.Any<SubQueueKind>(), 43, Arg.Any<CancellationToken>())
+            .Returns(Detail(BinaryData.FromString("other")) with { SequenceNumber = 43, MessageId = "message-43" });
+        IRenderedComponent<MessageDetailPanel> panel = RenderPanel();
+
+        Task copy = ClickCopyAsync(panel, "Copy");
+        await panel.InvokeAsync(() => panel.Render(parameters => parameters
+            .Add(component => component.SequenceNumber, 43L)));
+        panel.WaitForAssertion(() => panel.Find("pre.message-body").TextContent.ShouldBe("other"));
+        pending.SetResult(true);
+        await copy;
+
+        panel.Find(".copy-status").TextContent.ShouldBeEmpty();
+        capture.Entries.ShouldContain(entry => entry.Contains("Copy of message 42"));
+        capture.Entries.ShouldNotContain(entry => entry.Contains("Copy of message 43"));
+    }
+
+    [Fact]
     public async Task Copy_on_the_properties_tab_copies_all_properties_as_json()
     {
         BunitJSModuleInterop module = CopyModule(true);

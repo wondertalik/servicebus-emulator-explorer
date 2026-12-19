@@ -209,6 +209,13 @@ current behaviour is in `docs/features/message-explorer.md`; where a line change
       without it)
 - [x] The count-note test peeks a real empty page; two comments corrected (`dacce7b`)
 
+### Outside review (2026-12-19)
+
+- [x] An address restored by Back or Forward wins over the checked rows: the rows of that tab are unchecked when the
+      address names another message, or none. Completes the third acceptance line of task 3
+- [x] A copy that the browser answers after the tab or the message changed says nothing, and its trace line names
+      the message that was copied
+
 ### Checkpoint 4
 - [x] `dotnet test ServiceBusEmulatorExplorer.slnx` passes (1161 tests, 2026-12-19); format check and
       `scripts/inspect-code.sh` clean

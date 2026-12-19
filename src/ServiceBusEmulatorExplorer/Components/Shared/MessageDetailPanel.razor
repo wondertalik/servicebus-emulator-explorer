@@ -324,9 +324,7 @@
             ? Convert.ToBase64String(bytes.Span)
             : BodyFormatter.Format(bytes, true).Text;
 
-        bool copied = await Script.CopyTextAsync(text);
-        Logger.LogTrace("Copy of message {SequenceNumber}: {Copied}", SequenceNumber, copied);
-        await ShowCopyStatusAsync(copied ? "Copied" : "Copy is not available on this address");
+        await CopyAndSayAsync(text, false);
     }
 
     /// <summary>
@@ -334,8 +332,31 @@
     /// </summary>
     private async Task CopyPropertiesAsync()
     {
-        bool copied = await Script.CopyTextAsync(MessagePropertiesJson.Format(_detail!, EntityDefaultTimeToLive));
-        Logger.LogTrace("Copy of the properties of message {SequenceNumber}: {Copied}", SequenceNumber, copied);
+        await CopyAndSayAsync(MessagePropertiesJson.Format(_detail!, EntityDefaultTimeToLive), true);
+    }
+
+    /// <summary>
+    /// The browser answers later. By then another tab or another message may be shown: the trace line still names
+    /// the message that was copied, and the status is not said about something else.
+    /// </summary>
+    private async Task CopyAndSayAsync(string text, bool properties)
+    {
+        (long? sequenceNumber, var detail, var tab) = (SequenceNumber, _detail, _tab);
+        bool copied = await Script.CopyTextAsync(text);
+        if (properties)
+        {
+            Logger.LogTrace("Copy of the properties of message {SequenceNumber}: {Copied}", sequenceNumber, copied);
+        }
+        else
+        {
+            Logger.LogTrace("Copy of message {SequenceNumber}: {Copied}", sequenceNumber, copied);
+        }
+
+        if (_tab != tab || SequenceNumber != sequenceNumber || !ReferenceEquals(_detail, detail))
+        {
+            return;
+        }
+
         await ShowCopyStatusAsync(copied ? "Copied" : "Copy is not available on this address");
     }
 
