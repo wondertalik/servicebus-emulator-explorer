@@ -259,8 +259,8 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
 
         await View.InvokeAsync(() => View.Row(8).Click());
 
-        _selected.ShouldNotBeNull().Open.ShouldNotBeNull().SequenceNumber.ShouldBe(8);
-        _selected.RowCount.ShouldBe(2);
+        _listState.ShouldNotBeNull().Open.ShouldNotBeNull().SequenceNumber.ShouldBe(8);
+        _listState.RowCount.ShouldBe(2);
     }
 
     [Fact]
@@ -271,8 +271,8 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
 
         await View.InvokeAsync(() => View.Row(9).Click());
 
-        _selected.ShouldNotBeNull().Open.ShouldNotBeNull().SequenceNumber.ShouldBe(9);
-        _selected.CheckedCount.ShouldBe(1);
+        _listState.ShouldNotBeNull().Open.ShouldNotBeNull().SequenceNumber.ShouldBe(9);
+        _listState.CheckedCount.ShouldBe(1);
         View.FindAll("input.select-received").Select(box => box.HasAttribute("checked"))
             .ShouldBe([false, false, true]);
         View.Row(9).ClassList.ShouldContain("selected-row");
@@ -285,11 +285,11 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
         await ViewWithAsync(Received(7), Received(8));
 
         await CheckAsync(7);
-        _selected.ShouldNotBeNull().Open.ShouldNotBeNull().SequenceNumber.ShouldBe(7);
+        _listState.ShouldNotBeNull().Open.ShouldNotBeNull().SequenceNumber.ShouldBe(7);
         await CheckAsync(8);
 
-        _selected.Open.ShouldBeNull();
-        _selected.CheckedCount.ShouldBe(2);
+        _listState.Open.ShouldBeNull();
+        _listState.CheckedCount.ShouldBe(2);
         Buttons(View, "Complete (2)").ShouldHaveSingleItem();
         string[] attributes = View.Find("input[aria-label='Select message 8']").Attributes
             .Select(attribute => attribute.Name).ToArray();
@@ -304,11 +304,11 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
         await CheckAsync(7, 8);
 
         await View.InvokeAsync(() => View.Find("input[aria-label='Select message 7']").Change(false));
-        _selected.ShouldNotBeNull().Open.ShouldNotBeNull().SequenceNumber.ShouldBe(8);
+        _listState.ShouldNotBeNull().Open.ShouldNotBeNull().SequenceNumber.ShouldBe(8);
 
         await View.InvokeAsync(() => View.Find("input[aria-label='Select message 8']").Change(false));
-        _selected.Open.ShouldBeNull();
-        _selected.CheckedCount.ShouldBe(0);
+        _listState.Open.ShouldBeNull();
+        _listState.CheckedCount.ShouldBe(0);
     }
 
     [Fact]
@@ -320,13 +320,13 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
 
         await View.InvokeAsync(() => all.Change(true));
 
-        _selected.ShouldNotBeNull().CheckedCount.ShouldBe(2);
-        _selected.Open.ShouldBeNull();
+        _listState.ShouldNotBeNull().CheckedCount.ShouldBe(2);
+        _listState.Open.ShouldBeNull();
         View.Find("input.select-all-messages").HasAttribute("checked").ShouldBeTrue();
 
         await View.InvokeAsync(() => View.Find("input.select-all-messages").Change(false));
 
-        _selected.CheckedCount.ShouldBe(0);
+        _listState.CheckedCount.ShouldBe(0);
     }
 
     [Fact]
@@ -477,8 +477,8 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
         view.FindAll(".locked-until").ShouldBeEmpty();
         // A row without a checkbox still opens, and checks nothing.
         await view.InvokeAsync(() => view.Row(7).Click());
-        _selected.ShouldNotBeNull().Open.ShouldNotBeNull().SequenceNumber.ShouldBe(7);
-        _selected.CheckedCount.ShouldBe(0);
+        _listState.ShouldNotBeNull().Open.ShouldNotBeNull().SequenceNumber.ShouldBe(7);
+        _listState.CheckedCount.ShouldBe(0);
     }
 
     [Fact]
@@ -687,7 +687,7 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
 
     private IRenderedComponent<ReceiveView>? _view;
 
-    private ReceivedSelection? _selected;
+    private ReceivedListState? _listState;
 
     private IRenderedComponent<ReceiveView> View => _view ?? throw new InvalidOperationException("Not rendered");
 
@@ -700,7 +700,7 @@ public sealed class ReceiveViewTests : ExplorerComponentTest
             .Add(view => view.LockDuration, TimeSpan.FromMinutes(1))
             .Add(view => view.MaxDeliveryCount, 3)
             .Add(view => view.ForwardDeadLetteredMessagesTo, "orders-failed")
-            .Add(view => view.OnSelectionChanged, selection => _selected = selection)
+            .Add(view => view.OnListStateChanged, state => _listState = state)
             .Add(view => view.OnChanged, () => _changed++));
         return _view;
     }

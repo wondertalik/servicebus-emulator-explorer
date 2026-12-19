@@ -259,7 +259,7 @@
     private IReadOnlyList<ResendOutcome>? _resendOutcomes;
     private IReadOnlyList<DeadLetterOutcome>? _deadLetterOutcomes;
     private bool _receiveMode;
-    private ReceivedSelection? _received;
+    private ReceivedListState? _received;
 
     [Parameter] public string? QueueName { get; set; }
 
@@ -400,7 +400,7 @@
         return @<ReceiveView @key="@($"{Entity}-{subQueue}-receive")" Entity="Entity" SubQueue="subQueue"
                              LockDuration="_properties?.LockDuration" MaxDeliveryCount="_properties?.MaxDeliveryCount"
                              ForwardDeadLetteredMessagesTo="@_properties?.ForwardDeadLetteredMessagesTo"
-                             OnSelectionChanged="@(selection => _received = selection)" OnChanged="CountAsync"/>;
+                             OnListStateChanged="@(state => _received = state)" OnChanged="CountAsync"/>;
     }
 
     private void ChangeMode(string? mode)

@@ -136,11 +136,11 @@
     public string? ForwardDeadLetteredMessagesTo { get; set; }
 
     /// <summary>
-    /// Raised after a click on a row or a checkbox, and when the rows change, with the message to show and the
-    /// number of checked rows.
+    /// Raised after a click on a row or a checkbox, and when the rows change, with the message to show, the
+    /// number of checked rows and the number of rows.
     /// </summary>
     [Parameter]
-    public EventCallback<ReceivedSelection> OnSelectionChanged { get; set; }
+    public EventCallback<ReceivedListState> OnListStateChanged { get; set; }
 
     /// <summary>
     /// Raised after a receive or an action, so the page can count again.
@@ -413,7 +413,7 @@
         ReceivedMessage? open = _selection.Open is { } sequenceNumber
             ? _rows.FirstOrDefault(row => row.SequenceNumber == sequenceNumber)
             : null;
-        return OnSelectionChanged.InvokeAsync(new ReceivedSelection(open, _selection.Checked.Count, _rows.Count));
+        return OnListStateChanged.InvokeAsync(new ReceivedListState(open, _selection.Checked.Count, _rows.Count));
     }
 
     /// <summary>
