@@ -126,8 +126,12 @@ public sealed class ExplorerPageTests : ExplorerComponentTest
         await CheckAsync(page, 7, true);
         await CheckAsync(page, 8, true);
         IRenderedComponent<MessageGrid> main = page.FindComponents<MessageGrid>()[0];
+        Messages.PeekAsync(Queue, SubQueueKind.Main, 900, 25, Arg.Any<CancellationToken>()).Returns([]);
 
-        await page.InvokeAsync(() => main.Instance.OnRowsChanged.InvokeAsync(0));
+        await page.InvokeAsync(() => main.FindComponent<FluentTextInput>().Instance.ValueChanged.InvokeAsync("900"));
+        await page.InvokeAsync(() => main.FindComponents<FluentButton>()
+            .First(button => button.Markup.Contains("Peek from sequence number")).Instance.OnClick.InvokeAsync());
+        page.WaitForAssertion(() => page.Markup.ShouldContain("No messages from sequence number 900."));
 
         PanelShown(page).ShouldBeTrue();
         page.Find(".message-detail").TextContent

@@ -115,7 +115,8 @@
             </FluentTabs>
         </div>
 
-        @* Under the list while it has rows: a received message is shown as the page holds it, a peeked one is read. *@
+        @* Always rendered and out of sight under an empty list: a received message is shown as the page holds it, a
+           peeked one is read. *@
         <MessageDetailPanel Entity="Entity" SubQueue="@(DeadLetterTab ? SubQueueKind.DeadLetter : SubQueueKind.Main)"
                             Hidden="@(!ShowsPanel)"
                             SequenceNumber="@(_receiveMode ? _received?.Open?.SequenceNumber : ShownPeeked)"

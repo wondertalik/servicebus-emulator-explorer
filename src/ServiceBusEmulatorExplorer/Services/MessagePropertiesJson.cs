@@ -79,6 +79,7 @@ public static class MessagePropertiesJson
                 break;
             default:
                 // A new kind of value must get its own form here; writing null for it would hide the property.
+                // The tests format every system property, so this fails there and not on the page.
                 throw new InvalidOperationException(
                     $"No JSON form for the type of the system property {property.Name}");
         }
