@@ -93,21 +93,21 @@ public sealed class BrowserScriptTests : IDisposable
     }
 
     [Fact]
-    public async Task Space_on_message_rows_is_set_up_in_the_browser()
+    public async Task Listening_for_keys_is_set_up_in_the_browser()
     {
-        _module.Setup<bool>("openRowsWithSpace", _ => true).SetResult(true);
+        _module.Setup<bool>("listenForKeys", _ => true).SetResult(true);
 
-        (await Script().OpenRowsWithSpaceAsync()).ShouldBeTrue();
+        (await Script().ListenForKeysAsync()).ShouldBeTrue();
 
-        _module.VerifyInvoke("openRowsWithSpace");
+        _module.VerifyInvoke("listenForKeys");
     }
 
     [Fact]
-    public async Task Space_on_message_rows_falls_back_when_the_script_throws()
+    public async Task Listening_for_keys_falls_back_when_the_script_throws()
     {
-        _module.Setup<bool>("openRowsWithSpace", _ => true).SetException(new JSException("blocked"));
+        _module.Setup<bool>("listenForKeys", _ => true).SetException(new JSException("blocked"));
 
-        (await Script().OpenRowsWithSpaceAsync()).ShouldBeFalse();
+        (await Script().ListenForKeysAsync()).ShouldBeFalse();
     }
 
     [Fact]

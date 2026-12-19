@@ -53,12 +53,12 @@ public sealed class BrowserScript(IJSRuntime js, ILogger<BrowserScript> logger) 
     }
 
     /// <summary>
-    /// Makes Space on a focused message row open it, as Enter does, instead of scrolling the page. False when the
-    /// browser could not set it up.
+    /// Listens for the keys that must not also scroll the page: Space on a focused message row opens it, and the
+    /// arrow keys, Home and End choose a tab of the message panel. False when the browser could not set it up.
     /// </summary>
-    public Task<bool> OpenRowsWithSpaceAsync()
+    public Task<bool> ListenForKeysAsync()
     {
-        return CallAsync("openRowsWithSpace", false);
+        return CallAsync("listenForKeys", false);
     }
 
     /// <summary>

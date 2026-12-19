@@ -130,5 +130,6 @@ Rules:
   elements, the prerendered page is hidden behind a placeholder (grey bars with a shimmer, still under reduced motion,
   hidden from screen readers, shown only after 150 ms); the page shows after three seconds at the latest.
 - JavaScript is one small module (`wwwroot/explorer.js`): local storage, theme before first paint, time zone,
-  clipboard, and Space on a focused message row (a click on it, instead of a scroll of the page). No framework, no build step. A JavaScript dependency or a server-side setting needs the maintainer's
+  clipboard, and the keys that must not also scroll the page (Space on a focused message row, the keys of the
+  panel's tabs). No framework, no build step. A JavaScript dependency or a server-side setting needs the maintainer's
   approval.
