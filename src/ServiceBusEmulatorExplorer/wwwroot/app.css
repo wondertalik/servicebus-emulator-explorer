@@ -210,7 +210,9 @@ h1:focus {
     margin-block-start: 1.5rem;
 }
 
-/* Pinned to the bottom of the window while the list scrolls above it; it follows the list, so it never covers it. */
+/* Pinned to the bottom of the window while the list scrolls above it; it follows the list, so it never covers it.
+   40% of the window, less in a low window: the title, the toolbars and the grid's header take about 26rem above the
+   first row, and a few rows are to stay in view over the panel. */
 .message-detail {
     position: sticky;
     bottom: 0;
@@ -219,7 +221,7 @@ h1:focus {
     flex-direction: column;
     box-sizing: border-box;
     min-width: 0;
-    height: 40vh;
+    height: clamp(12rem, calc(100vh - 34rem), 40vh);
     min-height: 12rem;
     border-block-start: 1px solid var(--colorNeutralStroke1, #d1d1d1);
     background: var(--colorNeutralBackground1, #fff);
@@ -255,9 +257,9 @@ h1:focus {
     flex: none;
 }
 
-/* A narrow or short window has no room for the toolbar, the list and a pinned panel (the first row would start
-   under it): the panel then keeps its height but follows the list in the page, and its header may take more rows. */
-@media (max-width: 45rem), (max-height: 50rem) {
+/* A narrow or very low window has no room for the toolbar, the list and a pinned panel (the first row would start
+   under it): the panel then follows the list in the page, and its header may take more rows. */
+@media (max-width: 45rem), (max-height: 44rem) {
     .message-detail {
         position: static;
     }
@@ -283,7 +285,7 @@ h1:focus {
     display: none;
 }
 
-/* Collapsed: only the header stays at the bottom of the window. */
+/* Collapsed: only the header stays, at the bottom of the window while the panel is pinned. */
 .message-detail.collapsed,
 html[data-explorer-detail-collapsed] .message-detail:not(.settings-loaded) {
     height: auto;

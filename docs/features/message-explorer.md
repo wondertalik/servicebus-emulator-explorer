@@ -73,9 +73,10 @@ received messages of [Receive mode](receive-mode.md).
 
 - Under the list, over the full width, pinned to the bottom of the window at about 40% of its height. The list
   scrolls above it.
-- In a window narrower than 45rem or lower than 50rem the panel is not pinned: the toolbar and the header leave no
-  room above it, so the first rows would start under the panel. It keeps its height and follows the list in the
-  page, and its header wraps so that Copy and the chevron stay in view.
+- In a low window the pinned panel is lower than 40%, down to 12rem, so that the first rows stay in view above it.
+- In a window narrower than 45rem or lower than 44rem the panel is not pinned: the toolbar and the header leave no
+  room above it, so the first rows would start under the panel. It follows the list in the page, and its header
+  wraps so that Copy and the chevron stay in view.
 - Only while the list of the shown tab has rows (in Receive mode: received rows). An empty list shows no panel (it
   keeps its chosen tab and Fit meanwhile) and no divider under "No messages.", which stands clear of the header; rows
   checked on an earlier page and a `?message=` URL still show the panel over an empty list.
