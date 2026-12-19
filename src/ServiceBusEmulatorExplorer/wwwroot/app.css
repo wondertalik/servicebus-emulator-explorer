@@ -204,6 +204,8 @@ h1:focus {
     min-height: 12rem;
     border-block-start: 1px solid var(--colorNeutralStroke1, #d1d1d1);
     background: var(--colorNeutralBackground1, #fff);
+    /* Above the grid's header cells (z-index 1), which otherwise show through when the list scrolls under. */
+    z-index: 2;
 }
 
 /* The header keeps its place; what the chosen tab shows scrolls under it. */

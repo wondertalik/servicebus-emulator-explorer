@@ -233,8 +233,13 @@ current behaviour is in `docs/features/message-explorer.md`; where a line change
       select-all, the count note (queue only), Space on a row with the key held, the tab keys, Copy on both tabs,
       the address after a tab switch, Back and Forward, two rows clicked in the same instant, the empty list in both
       modes, a settled row. The test messages were sent with the maintainer's word and are still there
-- [ ] Not checked in the browser: the panel keeping its chosen tab across an empty tab, Enter on a row, a narrow
-      window
+- [x] Also checked in the browser on 2026-12-19: the panel keeps its chosen tab and Fit across an empty tab; Enter
+      on a row opens it (the focus then leaves the row, the known limit of task 2); windows 900, 600 and 390 wide
+- [x] Found at 390 wide and fixed: the grid's header cells were drawn over the pinned panel when the list scrolled
+      under it; the panel now has a z-index above them
+- [ ] Left as found in a window 390 wide: the toolbar wraps so far that the list starts under the pinned panel and
+      shows only after scrolling, and with a message open the panel's header wraps and Copy and the chevron are
+      not in view. The maintainer decides whether so narrow a window matters
 - [ ] Reviewed by the maintainer
 
 ## Open
