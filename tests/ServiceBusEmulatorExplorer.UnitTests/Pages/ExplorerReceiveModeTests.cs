@@ -155,21 +155,47 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task Receive_mode_has_no_message_panel_until_messages_are_received()
+    {
+        IRenderedComponent<Explorer> page = RenderOrders();
+        await SwitchAsync(page, "receive");
+        page.Find("section.message-detail").HasAttribute("hidden").ShouldBeTrue();
+
+        await ReceiveAsync(page, Received(7));
+
+        page.WaitForAssertion(() => page.Find("section.message-detail").HasAttribute("hidden").ShouldBeFalse());
+    }
+
+    [Fact]
     public async Task A_received_message_opens_from_what_the_page_holds_without_a_peek_or_a_change_of_address()
     {
         IRenderedComponent<Explorer> page = RenderOrders();
         await ReceiveAsync(page, Received(7), Received(8));
         string address = Navigation.Uri;
 
-        await page.InvokeAsync(() => page.Find("button[title='Show message 8']").Click());
+        await page.InvokeAsync(() => page.Row(8).Click());
 
         IRenderedComponent<MessageDetailPanel> panel = page.FindComponent<MessageDetailPanel>();
-        panel.Find("h2").TextContent.ShouldBe("Message 8");
+        panel.Instance.SequenceNumber.ShouldBe(8);
         panel.Find("pre.message-body").TextContent.ShouldBe("{\n  \"id\": 8\n}");
-        page.Find(".explorer-layout").ClassList.ShouldContain("with-detail");
+        page.FindAll(".explorer-messages + .message-detail").Count.ShouldBe(1);
         Navigation.Uri.ShouldBe(address);
         await Messages.DidNotReceive().GetDetailAsync(Arg.Any<EntityAddress>(), Arg.Any<SubQueueKind>(),
             Arg.Any<long>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Two_checked_received_rows_show_the_selected_count_instead_of_a_message()
+    {
+        IRenderedComponent<Explorer> page = RenderOrders();
+        await ReceiveAsync(page, Received(7), Received(8));
+        await page.InvokeAsync(() => page.Row(7).Click());
+
+        await page.InvokeAsync(() => page.Find("input[aria-label='Select message 8']").Change(true));
+
+        page.FindComponent<MessageDetailPanel>().Instance.SequenceNumber.ShouldBeNull();
+        page.Find(".message-detail").TextContent
+            .ShouldContain("Selected 2 messages. Select one message to see its details.");
     }
 
     [Fact]
@@ -177,13 +203,14 @@ public sealed class ExplorerReceiveModeTests : ExplorerComponentTest
     {
         IRenderedComponent<Explorer> page = RenderOrders();
         IReceivedBatch batch = await ReceiveAsync(page, Received(7), Received(8));
-        await page.InvokeAsync(() => page.Find("button[title='Show message 8']").Click());
-        IRenderedComponent<MessageDetailPanel> panel = page.FindComponent<MessageDetailPanel>();
+        await page.InvokeAsync(() => page.Row(8).Click());
+        page.FindComponent<MessageDetailPanel>().Instance.SequenceNumber.ShouldBe(8);
 
-        await page.InvokeAsync(() => panel.Instance.OnClose.InvokeAsync());
+        // There is no Close button: unchecking the row closes its message.
+        await page.InvokeAsync(() => page.Find("input[aria-label='Select message 8']").Change(false));
 
-        page.FindComponents<MessageDetailPanel>().ShouldBeEmpty();
-        page.Find(".explorer-layout").ClassList.ShouldNotContain("with-detail");
+        page.FindComponent<MessageDetailPanel>().Instance.SequenceNumber.ShouldBeNull();
+        page.Find(".message-detail").TextContent.ShouldContain("Select a message to see its details.");
         page.FindAll(".received-status").Count.ShouldBe(2);
         await batch.DidNotReceive().DisposeAsync();
     }

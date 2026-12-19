@@ -139,8 +139,27 @@ h1:focus {
 }
 
 .connection-badge {
+    flex: none;
     margin-inline-end: 0.5rem;
     cursor: help;
+}
+
+/* A narrow window has no room for the name beside the links and the badge, which then ran into each other: only
+   the mark shows, and the name stays for screen readers. */
+@media (max-width: 45rem) {
+    .nav-bar a.app-title {
+        margin-inline-end: 0;
+    }
+
+    .nav-bar a.app-title span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
 }
 
 .settings-button {
@@ -161,16 +180,20 @@ h1:focus {
     margin-block: 0.25rem;
 }
 
-.explorer-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1.5rem;
+/* The explorer page fills the content area; what is left under the list goes above the detail panel. */
+.explorer-page {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
 }
 
-@media (min-width: 1100px) {
-    .explorer-layout.with-detail {
-        grid-template-columns: minmax(0, 3fr) minmax(22rem, 2fr);
-    }
+/* The list above, the detail panel below it over the full width. */
+.explorer-layout {
+    display: grid;
+    flex: 1 0 auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 1.5rem;
 }
 
 .explorer-messages {
@@ -181,45 +204,201 @@ h1:focus {
     overflow-x: auto;
 }
 
-.link-button {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--colorBrandForegroundLink, #115ea3);
-    font: inherit;
-    text-decoration: underline;
-    cursor: pointer;
-}
-
 /* Fluent's reboot styles load after this file and zero heading top margins, so a section heading in the content
-   needs the scoped rule; the detail panel and the dialogs keep their own heading spacing. */
-.fluent-layout-item[area="content"] h2:not(.message-detail h2, .dialog h2, .side-panel h2) {
+   needs the scoped rule; the dialogs and the side panels keep their own heading spacing. */
+.fluent-layout-item[area="content"] h2:not(.dialog h2, .side-panel h2) {
     margin-block-start: 1.5rem;
 }
 
+/* Pinned to the bottom of the window while the list scrolls above it; it follows the list, so it never covers it.
+   40% of the window, less in a low window: the title, the toolbars and the grid's header take about 26rem above the
+   first row, and a few rows are to stay in view over the panel. */
 .message-detail {
+    position: sticky;
+    bottom: 0;
+    align-self: end;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
     min-width: 0;
+    height: clamp(12rem, calc(100vh - 34rem), 40vh);
+    min-height: 12rem;
+    border-block-start: 1px solid var(--colorNeutralStroke1, #d1d1d1);
+    background: var(--colorNeutralBackground1, #fff);
+    /* Above the grid's header cells (z-index 1), which otherwise show through when the list scrolls under. */
+    z-index: 2;
 }
 
-.message-detail h2 {
-    font-size: 1.25rem;
+/* The header keeps its place; what the chosen tab shows scrolls under it. */
+.message-detail-content {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding-block: 0.5rem;
+}
+
+/* Fit message body: the panel is as tall as the body and moves with the page instead of staying pinned. */
+.message-detail.fit-body {
+    position: static;
+    height: auto;
+    min-height: 0;
+}
+
+.message-detail.fit-body .message-detail-content {
+    flex: none;
+    overflow: visible;
+}
+
+.message-detail.fit-body .detail-body {
+    height: auto;
+}
+
+.message-detail.fit-body .message-body {
+    flex: none;
+}
+
+/* A narrow or very low window has no room for the toolbar, the list and a pinned panel (the first row would start
+   under it): the panel then follows the list in the page, and its header may take more rows. */
+@media (max-width: 45rem), (max-height: 44rem) {
+    .message-detail {
+        position: static;
+    }
+
+    .message-detail-header {
+        flex-wrap: wrap;
+        gap: 0.25rem 1rem;
+    }
+
+    .detail-tab {
+        white-space: nowrap;
+    }
+
+    .detail-tools {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        margin-inline-start: auto;
+    }
+}
+
+/* Under an empty list the panel is out of sight; it keeps its state for when the list has rows again. */
+.message-detail[hidden] {
+    display: none;
+}
+
+/* Collapsed: only the header stays, at the bottom of the window while the panel is pinned. */
+.message-detail.collapsed,
+html[data-explorer-detail-collapsed] .message-detail:not(.settings-loaded) {
+    height: auto;
+    min-height: 0;
+}
+
+/* Before the stored settings are read, a panel stored as collapsed already shows only its header. */
+html[data-explorer-detail-collapsed] .message-detail:not(.settings-loaded) > .message-detail-content {
+    display: none;
+}
+
+.detail-collapse {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+
+.detail-collapse:hover {
+    background: var(--colorNeutralBackground1Hover, #f5f5f5);
+}
+
+.detail-collapse:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2, #000);
+}
+
+.message-detail-empty {
+    display: grid;
+    place-items: center;
+    height: 100%;
     margin: 0;
+    font-size: 1.1rem;
+    text-align: center;
 }
 
 .message-detail h3 {
     font-size: 1rem;
-    margin-block: 1.25rem 0.5rem;
+    margin-block: 0 0.5rem;
 }
 
 .message-detail-header {
     display: flex;
+    flex: none;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
+    min-height: 2.75rem;
+}
+
+.detail-tabs {
+    display: flex;
+    gap: 1.25rem;
+}
+
+.detail-tab {
+    padding: 0.5rem 0.25rem;
+    border: 0;
+    border-block-end: 2px solid transparent;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.detail-tab[aria-selected="true"] {
+    border-block-end-color: var(--colorCompoundBrandStroke, #0f6cbd);
+    font-weight: 600;
+}
+
+.detail-tab:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2, #000);
+    outline-offset: -2px;
+}
+
+.detail-tools {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+/* The body tab: the line that says what the body is, then the body in the height that is left. */
+.detail-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    height: 100%;
+}
+
+.detail-body .show-all {
+    align-self: start;
+}
+
+/* The properties tab: its groups side by side while there is room. */
+.detail-properties {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+    gap: 1.25rem 2rem;
+    align-items: start;
+}
+
+.detail-body[hidden],
+.detail-properties[hidden] {
+    display: none;
 }
 
 .message-body {
-    max-height: 32rem;
+    flex: 1;
+    min-height: 0;
+    margin: 0;
     overflow: auto;
     padding: 0.75rem;
     border: 1px solid var(--colorNeutralStroke1, #d1d1d1);
@@ -234,7 +413,7 @@ h1:focus {
 }
 
 .body-meta {
-    margin-block: 0 0.5rem;
+    margin-block: 0;
     color: var(--colorNeutralForeground3, #616161);
 }
 
@@ -254,9 +433,40 @@ h1:focus {
     overflow-wrap: anywhere;
 }
 
-.selected-message {
-    font-weight: 700;
-    text-decoration: underline;
+/* A message row opens on a click; checked rows and the row of the message shown stand out. */
+.message-row {
+    cursor: pointer;
+}
+
+.message-row.selected-row > td {
+    background: var(--colorNeutralBackground1Selected, #ebebeb);
+}
+
+/* The line of an empty list ("No messages.") is not a row: it stands clear of the header, with no divider under it. */
+.grid-scroll .fluent-data-grid tr[row-state="empty-content"] > td {
+    padding-block-start: 1.5rem;
+    border-bottom: 0;
+}
+
+/* The select-all checkbox sits in its header cell where the row checkboxes sit in theirs. */
+th:has(> .select-all-messages) {
+    display: flex;
+    align-items: center;
+}
+
+/* The grid pads header cells and row cells differently, so the checkbox column gets one inset of its own in both. */
+.grid-scroll {
+    --select-column-inset: 18px;
+}
+
+.grid-scroll .fluent-data-grid th:has(> .select-all-messages),
+.grid-scroll .fluent-data-grid td:has(> input[type="checkbox"]) {
+    padding-inline: var(--select-column-inset);
+}
+
+/* The checkbox column is not part of the row's click target for the pointer. */
+.message-row input[type="checkbox"] {
+    cursor: default;
 }
 
 .dialog-backdrop {

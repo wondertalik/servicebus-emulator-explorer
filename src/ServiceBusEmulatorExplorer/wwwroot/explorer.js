@@ -75,6 +75,57 @@ export function closeDropdownsOnResize() {
     }
 }
 
+// Keys whose own action in the browser must be stopped, which a component cannot do for one key only.
+function handleKey(event) {
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || event.ctrlKey || event.altKey || event.metaKey) {
+        return;
+    }
+
+    // The grid opens a focused message row on Enter by itself. Space does the same, as a click on the focused cell,
+    // and does not scroll the page. A checkbox in the row keeps its own Space. A held key opens the row once.
+    if (event.key === " " && target.tagName !== "INPUT" && target.closest(".message-row")) {
+        event.preventDefault();
+        if (!event.repeat) {
+            target.click();
+        }
+
+        return;
+    }
+
+    // On the tabs of the message panel the arrow keys, Home and End choose a tab and do not scroll the page.
+    const tabList = target.matches("[role=tab]") ? target.closest(".detail-tabs") : null;
+    if (tabList) {
+        const tabs = [...tabList.querySelectorAll("[role=tab]")];
+        const at = tabs.indexOf(target);
+        const chosen = {
+            ArrowRight: (at + 1) % tabs.length,
+            ArrowLeft: (at - 1 + tabs.length) % tabs.length,
+            Home: 0,
+            End: tabs.length - 1
+        }[event.key];
+        if (chosen !== undefined) {
+            event.preventDefault();
+            tabs[chosen].focus();
+            tabs[chosen].click();
+        }
+    }
+}
+
+let listeningForKeys = false;
+
+export function listenForKeys() {
+    try {
+        if (!listeningForKeys) {
+            document.addEventListener("keydown", handleKey);
+            listeningForKeys = true;
+        }
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 // Dragging the handle moves the left edge of its panel, which sits on the right of the window. The stylesheet keeps
 // the width inside its limits while dragging; the final width, in rem, goes to the component's ResizedAsync.
 export function trackResize(handle, component) {

@@ -6,93 +6,157 @@
 @inject IOptions<EmulatorOptions> EmulatorSettings
 @inject BrowserScript Script
 
-<section class="message-detail" aria-label="Message details">
+<section class="message-detail @StateClass" aria-label="Message details" hidden="@Hidden">
     <div class="message-detail-header">
-        <h2>Message @SequenceNumber</h2>
-        <FluentButton Appearance="ButtonAppearance.Subtle" OnClick="OnClose" Title="Close the details">Close</FluentButton>
-    </div>
-
-    @if (_error is not null)
-    {
-        <ErrorBar Title="The message could not be read" Error="_error"/>
-    }
-    else if (_loading)
-    {
-        <FluentSpinner AriaLabel="Loading the message"/>
-    }
-    else if (_detail is null)
-    {
-        <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
-            Message @SequenceNumber is no longer here. It may have been received, moved or expired.
-        </FluentMessageBar>
-    }
-    else
-    {
-        @if (_detail.DeadLetterReason is not null || _detail.DeadLetterErrorDescription is not null)
-        {
-            <h3>Dead-letter</h3>
-            <dl class="properties">
-                <dt>Reason</dt>
-                <dd>@_detail.DeadLetterReason</dd>
-                <dt>Description</dt>
-                <dd>@_detail.DeadLetterErrorDescription</dd>
-                <dt>Source</dt>
-                <dd>@(_detail.DeadLetterSource ?? "This entity")</dd>
-            </dl>
-        }
-
-        <h3>Body</h3>
-        <div class="body-bar">
-            <p class="body-meta">@BodyDescription</p>
-            @if (_body!.Kind != BodyKind.Empty)
+        @* Tab reaches the chosen tab only; the script module makes the arrow keys, Home and End choose another. *@
+        <div class="detail-tabs" role="tablist" aria-label="Message details">
+            <button type="button" role="tab" id="detail-tab-body" class="detail-tab" aria-controls="detail-tabpanel"
+                    tabindex="@(_tab == DetailTab.Body ? "0" : "-1")"
+                    aria-selected="@(_tab == DetailTab.Body ? "true" : "false")" @onclick="@(() => ShowTab(DetailTab.Body))">
+                Message Body
+            </button>
+            <button type="button" role="tab" id="detail-tab-properties" class="detail-tab" aria-controls="detail-tabpanel"
+                    tabindex="@(_tab == DetailTab.Properties ? "0" : "-1")"
+                    aria-selected="@(_tab == DetailTab.Properties ? "true" : "false")"
+                    @onclick="@(() => ShowTab(DetailTab.Properties))">
+                Message Properties
+            </button>
+        </div>
+        <div class="detail-tools">
+            @if (!Collapsed && ShowsMessage && _tab == DetailTab.Body)
             {
+                <FluentSwitch @bind-Value="_fitBody" Label="Fit message body"/>
+                <span class="fit-state" aria-hidden="true">@(_fitBody ? "On" : "Off")</span>
+            }
+            @if (!Collapsed && ShowsMessage && _tab == DetailTab.Body && _body!.Kind != BodyKind.Empty)
+            {
+                <span class="copy-status" role="status">@_copyStatus</span>
                 <FluentButton Class="copy-button" Appearance="ButtonAppearance.Subtle" OnClick="CopyAsync">
                     @(_body.Kind == BodyKind.Binary ? "Copy as base64" : "Copy")
                 </FluentButton>
-                <span class="copy-status" role="status">@_copyStatus</span>
             }
-        </div>
-        @* Rendered as a text node only: the body is never interpreted as markup. *@
-        <pre class="message-body" data-kind="@_body!.Kind">@_body.Text</pre>
-        @if (_body.Truncated)
-        {
-            <FluentButton OnClick="ShowAll">Show all @FormatSize(_detail.Body.ToMemory().Length)</FluentButton>
-        }
-
-        <h3>System properties</h3>
-        <dl class="properties">
-            @foreach ((string name, string? value, string? hover) in SystemProperties(_detail, EntityDefaultTimeToLive))
+            @if (!Collapsed && ShowsMessage && _tab == DetailTab.Properties)
             {
-                <dt>@name</dt>
-                <dd title="@hover">@(value ?? "—")</dd>
+                <span class="copy-status" role="status">@_copyStatus</span>
+                <FluentButton Class="copy-button" Appearance="ButtonAppearance.Subtle" OnClick="CopyPropertiesAsync"
+                              Title="Copy all properties as JSON">
+                    Copy
+                </FluentButton>
             }
-        </dl>
+            <button type="button" class="detail-collapse" aria-controls="detail-tabpanel"
+                    aria-expanded="@(Collapsed ? "false" : "true")"
+                    title="@(Collapsed ? "Show the message" : "Hide the message")"
+                    aria-label="@(Collapsed ? "Show the message" : "Hide the message")"
+                    @onclick="@(() => Settings.SetDetailCollapsedAsync(!Collapsed))">
+                <FluentIcon Value="@CollapseIcon"/>
+            </button>
+        </div>
+    </div>
 
-        <h3>Application properties</h3>
-        @if (_detail.ApplicationProperties.Count == 0)
+    @* Hidden and not removed while collapsed, so the message is there at once when the panel opens again. *@
+    <div class="message-detail-content" role="tabpanel" id="detail-tabpanel" hidden="@Collapsed"
+         aria-labelledby="@(_tab == DetailTab.Body ? "detail-tab-body" : "detail-tab-properties")">
+        @if (SequenceNumber is null)
         {
-            <p>None.</p>
+            <p class="message-detail-empty">
+                @(CheckedCount > 1
+                    ? $"Selected {CheckedCount} messages. Select one message to see its details."
+                    : "Select a message to see its details.")
+            </p>
+        }
+        else if (_error is not null)
+        {
+            <ErrorBar Title="The message could not be read" Error="_error"/>
+        }
+        else if (_loading)
+        {
+            <FluentSpinner AriaLabel="Loading the message"/>
+        }
+        else if (_detail is null)
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+                Message @SequenceNumber is no longer here. It may have been received, moved or expired.
+            </FluentMessageBar>
         }
         else
         {
-            <dl class="properties">
-                @foreach ((string name, string value) in _detail.ApplicationProperties.OrderBy(property => property.Key, StringComparer.Ordinal))
+            @* Both tabs are rendered and one is hidden, so a switch shows at once and keeps what "Show all" loaded. *@
+            <div class="detail-body" hidden="@(_tab != DetailTab.Body)">
+                <p class="body-meta">@BodyDescription</p>
+                @* Rendered as a text node only: the body is never interpreted as markup. *@
+                <pre class="message-body" data-kind="@_body!.Kind">@_body.Text</pre>
+                @if (_body.Truncated)
                 {
-                    <dt>@name</dt>
-                    <dd>@value</dd>
+                    <FluentButton Class="show-all" OnClick="ShowAll">Show all @FormatSize(_detail.Body.ToMemory().Length)</FluentButton>
                 }
-            </dl>
+            </div>
+
+            <div class="detail-properties" hidden="@(_tab != DetailTab.Properties)">
+                @if (_detail.DeadLetterReason is not null || _detail.DeadLetterErrorDescription is not null)
+                {
+                    <div class="property-group">
+                        <h3>Dead-letter</h3>
+                        <dl class="properties">
+                            <dt>Reason</dt>
+                            <dd>@_detail.DeadLetterReason</dd>
+                            <dt>Description</dt>
+                            <dd>@_detail.DeadLetterErrorDescription</dd>
+                            <dt>Source</dt>
+                            <dd>@(_detail.DeadLetterSource ?? "This entity")</dd>
+                        </dl>
+                    </div>
+                }
+
+                <div class="property-group">
+                    <h3>System properties</h3>
+                    <dl class="properties">
+                        @foreach ((string name, string? value, string? hover) in MessageSystemProperties.Of(_detail, EntityDefaultTimeToLive).Select(Shown))
+                        {
+                            <dt>@name</dt>
+                            <dd title="@hover">@(value ?? "—")</dd>
+                        }
+                    </dl>
+                </div>
+
+                <div class="property-group">
+                    <h3>Application properties</h3>
+                    @if (_detail.ApplicationProperties.Count == 0)
+                    {
+                        <p>None.</p>
+                    }
+                    else
+                    {
+                        <dl class="properties">
+                            @foreach ((string name, string value) in _detail.ApplicationProperties.OrderBy(property => property.Key, StringComparer.Ordinal))
+                            {
+                                <dt>@name</dt>
+                                <dd>@value</dd>
+                            }
+                        </dl>
+                    }
+                </div>
+            </div>
         }
-    }
+    </div>
 </section>
 
 @code {
+
+    private enum DetailTab
+    {
+        Body,
+
+        Properties
+    }
+
     private CancellationTokenSource _loadCancellation = new();
+    private DetailTab _tab = DetailTab.Body;
+    private bool _fitBody;
     private MessageDetail? _detail;
     private FormattedBody? _body;
     private bool _loading;
     private EmulatorError? _error;
-    private (EntityAddress, SubQueueKind, long, MessageDetail?)? _loaded;
+    private (EntityAddress, SubQueueKind, long?, MessageDetail?)? _loaded;
     private CancellationTokenSource? _copyStatusReset;
     private string? _copyStatus;
 
@@ -100,9 +164,23 @@
 
     [Parameter] public SubQueueKind SubQueue { get; set; }
 
-    [Parameter] public long SequenceNumber { get; set; }
+    /// <summary>
+    /// The message to show; without one the panel shows its placeholder.
+    /// </summary>
+    [Parameter]
+    public long? SequenceNumber { get; set; }
 
-    [Parameter] public EventCallback OnClose { get; set; }
+    /// <summary>
+    /// Takes the panel out of sight, as under an empty list. It keeps its chosen tab and its Fit switch meanwhile.
+    /// </summary>
+    [Parameter]
+    public bool Hidden { get; set; }
+
+    /// <summary>
+    /// How many rows are checked; with several and no message to show, the panel says so.
+    /// </summary>
+    [Parameter]
+    public int CheckedCount { get; set; }
 
     /// <summary>
     /// A message the page already has, such as a received one: shown as it is, without a peek. A received message
@@ -117,6 +195,24 @@
     [Parameter]
     public TimeSpan? EntityDefaultTimeToLive { get; set; }
 
+    private bool Collapsed => Settings.DetailCollapsed;
+
+    /// <summary>
+    /// Until the stored settings are read, the stylesheet draws the panel as the browser stored it; after that
+    /// the panel says itself whether it is collapsed.
+    /// </summary>
+    private string StateClass => (Settings.Loaded ? "settings-loaded" : "")
+                                 + (Collapsed ? " collapsed" : FitsBody ? " fit-body" : "");
+
+    private Icon CollapseIcon => Collapsed ? new Icons.Regular.Size20.ChevronUp() : new Icons.Regular.Size20.ChevronDown();
+
+    private bool ShowsMessage => SequenceNumber is not null && _error is null && !_loading && _detail is not null;
+
+    /// <summary>
+    /// The panel is as tall as the body only while the body is what it shows; otherwise it keeps its pinned height.
+    /// </summary>
+    private bool FitsBody => _fitBody && ShowsMessage && _tab == DetailTab.Body;
+
     private string BodyDescription => _body!.Kind switch
     {
         BodyKind.Empty => "Empty body.",
@@ -127,19 +223,30 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        (EntityAddress, SubQueueKind, long, MessageDetail?) key = (Entity, SubQueue, SequenceNumber, Detail);
+        (EntityAddress, SubQueueKind, long?, MessageDetail?) key = (Entity, SubQueue, SequenceNumber, Detail);
         if (_loaded == key)
         {
             return;
         }
 
         _loaded = key;
+        // "Copied" was said about the message shown until now.
+        _copyStatusReset?.Cancel();
+        _copyStatus = null;
         await _loadCancellation.CancelAsync();
         _loadCancellation.Dispose();
         _loadCancellation = new CancellationTokenSource();
         CancellationToken cancellationToken = _loadCancellation.Token;
 
         _error = null;
+        if (SequenceNumber is not { } sequenceNumber)
+        {
+            _detail = null;
+            _body = null;
+            _loading = false;
+            return;
+        }
+
         if (Detail is not null)
         {
             _detail = Detail;
@@ -151,7 +258,7 @@
         _loading = true;
         try
         {
-            _detail = await Messages.GetDetailAsync(Entity, SubQueue, SequenceNumber, cancellationToken);
+            _detail = await Messages.GetDetailAsync(Entity, SubQueue, sequenceNumber, cancellationToken);
             _body = _detail is null ? null : BodyFormatter.Format(_detail.Body.ToMemory(), false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -196,6 +303,21 @@
     }
 
     /// <summary>
+    /// "Copied" is about the tab it was said on, so it does not follow to the other tab.
+    /// </summary>
+    private void ShowTab(DetailTab tab)
+    {
+        if (_tab == tab)
+        {
+            return;
+        }
+
+        _tab = tab;
+        _copyStatusReset?.Cancel();
+        _copyStatus = null;
+    }
+
+    /// <summary>
     /// Copies the whole body, not only what the display shows; bytes that are not UTF-8 go as base64.
     /// </summary>
     private async Task CopyAsync()
@@ -205,8 +327,39 @@
             ? Convert.ToBase64String(bytes.Span)
             : BodyFormatter.Format(bytes, true).Text;
 
+        await CopyAndSayAsync(text, false);
+    }
+
+    /// <summary>
+    /// Copies every property of the message as one JSON document.
+    /// </summary>
+    private async Task CopyPropertiesAsync()
+    {
+        await CopyAndSayAsync(MessagePropertiesJson.Format(_detail!, EntityDefaultTimeToLive), true);
+    }
+
+    /// <summary>
+    /// The browser answers later. By then another tab or another message may be shown: the trace line still names
+    /// the message that was copied, and the status is not said about something else.
+    /// </summary>
+    private async Task CopyAndSayAsync(string text, bool properties)
+    {
+        (long? sequenceNumber, var detail, var tab) = (SequenceNumber, _detail, _tab);
         bool copied = await Script.CopyTextAsync(text);
-        Logger.LogTrace("Copy of message {SequenceNumber}: {Copied}", SequenceNumber, copied);
+        if (properties)
+        {
+            Logger.LogTrace("Copy of the properties of message {SequenceNumber}: {Copied}", sequenceNumber, copied);
+        }
+        else
+        {
+            Logger.LogTrace("Copy of message {SequenceNumber}: {Copied}", sequenceNumber, copied);
+        }
+
+        if (_tab != tab || SequenceNumber != sequenceNumber || !ReferenceEquals(_detail, detail))
+        {
+            return;
+        }
+
         await ShowCopyStatusAsync(copied ? "Copied" : "Copy is not available on this address");
     }
 
@@ -245,59 +398,22 @@
     }
 
     /// <summary>
-    /// Name, shown value and hover text of each system property; times carry their other form as hover text.
+    /// Name, shown value and hover text of a system property: a time carries its other form as hover text, and a
+    /// note stands in for a missing value or follows the value.
     /// </summary>
-    private IEnumerable<(string Name, string? Value, string? Hover)> SystemProperties(MessageDetail detail, TimeSpan? entityDefault)
+    private (string Name, string? Value, string? Hover) Shown(SystemProperty property)
     {
-        yield return ("Message ID", detail.MessageId, null);
-        yield return ("Sequence number", detail.SequenceNumber.ToString(CultureInfo.InvariantCulture), null);
-        yield return ("State", detail.State, null);
-        yield return ("Delivery count", detail.DeliveryCount.ToString(CultureInfo.InvariantCulture), null);
-        var enqueued = FormatTime(detail.EnqueuedTime);
-        yield return ("Enqueued", enqueued.Shown, enqueued.Hover);
-        var scheduled = detail.ScheduledEnqueueTime == default ? null : FormatTime(detail.ScheduledEnqueueTime);
-        yield return ("Scheduled enqueue", scheduled?.Shown, scheduled?.Hover);
-        (string expires, string? expiresHover, string timeToLive) = DescribeExpiry(detail, entityDefault);
-        yield return ("Expires", expires, expiresHover);
-        yield return ("Time to live", timeToLive, null);
-        yield return ("Content type", detail.ContentType, null);
-        yield return ("Correlation ID", detail.CorrelationId, null);
-        yield return ("Session ID", detail.SessionId, null);
-        yield return ("Partition key", detail.PartitionKey, null);
-        yield return ("Subject", detail.Subject, null);
-        yield return ("Reply to", detail.ReplyTo, null);
-        yield return ("To", detail.To, null);
-    }
-
-    /// <summary>
-    /// A message without its own time to live expires by the entity's default; say so instead of "never".
-    /// </summary>
-    private (string Expires, string? Hover, string TimeToLive) DescribeExpiry(MessageDetail detail, TimeSpan? entityDefault)
-    {
-        if (detail.TimeToLive != TimeSpan.MaxValue)
+        var time = property.Value is DateTimeOffset moment ? FormatTime(moment) : null;
+        string? value = property.Value switch
         {
-            var expires = FormatTime(detail.ExpiresAt);
-            return (expires.Shown, expires.Hover, FormatSpan(detail.TimeToLive));
-        }
-
-        if (entityDefault is not { } defaultTimeToLive)
-        {
-            return ("By the entity's default time to live", null, "Not set on the message; the entity's default applies");
-        }
-
-        if (defaultTimeToLive == TimeSpan.MaxValue || DateTimeOffset.MaxValue - detail.EnqueuedTime <= defaultTimeToLive)
-        {
-            return ("Never: neither the message nor the entity has a time to live", null, "Not set on the message or the entity");
-        }
-
-        var byDefault = FormatTime(detail.EnqueuedTime + defaultTimeToLive);
-        return ($"{byDefault.Shown} (entity default)", byDefault.Hover,
-            $"Not set on the message; the entity default {FormatSpan(defaultTimeToLive)} applies");
-    }
-
-    private static string FormatSpan(TimeSpan span)
-    {
-        return span.ToString("c", CultureInfo.InvariantCulture);
+            null => null,
+            DateTimeOffset => time!.Shown,
+            TimeSpan span => MessageSystemProperties.FormatSpan(span),
+            IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
+            _ => property.Value.ToString()
+        };
+        string? shown = value is null ? property.Note : property.Note is null ? value : $"{value} {property.Note}";
+        return (property.Name, shown, time?.Hover);
     }
 
     private TimeText FormatTime(DateTimeOffset time)

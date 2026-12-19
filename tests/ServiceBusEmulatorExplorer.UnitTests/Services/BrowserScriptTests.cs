@@ -93,6 +93,24 @@ public sealed class BrowserScriptTests : IDisposable
     }
 
     [Fact]
+    public async Task Listening_for_keys_is_set_up_in_the_browser()
+    {
+        _module.Setup<bool>("listenForKeys", _ => true).SetResult(true);
+
+        (await Script().ListenForKeysAsync()).ShouldBeTrue();
+
+        _module.VerifyInvoke("listenForKeys");
+    }
+
+    [Fact]
+    public async Task Listening_for_keys_falls_back_when_the_script_throws()
+    {
+        _module.Setup<bool>("listenForKeys", _ => true).SetException(new JSException("blocked"));
+
+        (await Script().ListenForKeysAsync()).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Viewport_width_is_what_the_browser_answers()
     {
         _module.Setup<double?>("viewportRem").SetResult(90);

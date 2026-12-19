@@ -18,6 +18,8 @@ Released in 1.0.0; the bar, the split lists and the count links came in 1.1.0.
 - The connection badge follows readiness: Connected, Degraded or Unreachable, with the reason on hover (see
   [Health and container](health-and-container.md)).
 - The bar stays one row at 1024 px.
+- In a window narrower than 45rem the bar shows only the mark of the app, not its name (the name stays for screen
+  readers), so the links and the connection badge do not run into each other. This holds down to 390 px.
 
 ## Queues and Topics lists
 
@@ -79,4 +81,4 @@ A read-only Properties section on the queue explorer, the subscription explorer 
 - Values come from the SDK admin client only, never from the emulator's config file. The section says it shows what
   the emulator reports, which can differ from the file: with duplicate detection off, emulator 2.0.1 reports a window
   of 00:10:00 whatever the file says; with it on, the configured window.
-- Durations as in the detail panel (`00:01:00`); an empty forward target is a dash. No editing.
+- Durations as in the message panel (`00:01:00`); an empty forward target is a dash. No editing.

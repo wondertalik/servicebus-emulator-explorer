@@ -19,6 +19,7 @@ dotnet build ServiceBusEmulatorExplorer.slnx
 dotnet test ServiceBusEmulatorExplorer.slnx                       # all tests
 dotnet test tests/ServiceBusEmulatorExplorer.UnitTests            # unit + bUnit
 dotnet test tests/ServiceBusEmulatorExplorer.IntegrationTests     # integration (Docker for emulator tests)
+node --test tests/explorer-js/keys.test.mjs                       # key handling of wwwroot/explorer.js (Node, no packages)
 dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --filter "FullyQualifiedName~HomePage"
 dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --results-directory TestResults/unit --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml --coverage-settings "$PWD/tests/CodeCoverage.config"   # coverage as CI collects it (absolute settings path)
 
@@ -96,6 +97,8 @@ scripts/format-csharp.sh -s examples/aspire/AspireExample.slnx            # form
 - Test names are facts with underscores: `Peek_does_not_change_delivery_count`.
 - Cancellation via injected `ITestContextAccessor` (`testContextAccessor.Current.CancellationToken`), never static `TestContext.Current`.
 - Integration tests share one emulator container and one `ServiceBusClient` per assembly; each test class uses its own entities.
+- `tests/explorer-js/`: tests of `wwwroot/explorer.js` with Node's own runner (`node:test`) against a stand-in page; no
+  `package.json`, no packages.
 
 ## Boundaries
 

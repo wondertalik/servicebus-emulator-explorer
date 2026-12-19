@@ -110,6 +110,10 @@ jobs:
       - name: Code inspection (.cs and .razor)
         run: scripts/inspect-code.sh
 
+      # The key handling of wwwroot/explorer.js, with the Node that the runner image has and no packages.
+      - name: Script module tests
+        run: node --test tests/explorer-js/keys.test.mjs
+
       # Coverage of the app assembly as Cobertura; the settings path must be absolute.
       - name: Unit tests
         run: >-

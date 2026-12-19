@@ -100,18 +100,19 @@ The image's Docker `HEALTHCHECK` runs `dotnet ServiceBusEmulatorExplorer.dll --h
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/queue-message-detail-dark.png">
-  <img src="docs/images/queue-message-detail.png" alt="Explorer page for the orders queue, Messages tab: active and scheduled order messages in a grid, the first two ticked for Dead-letter selected, with the detail panel open on a JSON order message showing its pretty-printed body, a Copy button and its system properties">
+  <img src="docs/images/queue-message-detail.png" alt="Explorer page for the orders queue, Messages tab: order messages in a grid with a select-all checkbox, one row clicked and ticked for Dead-letter selected, and under the list the message panel on its Message Body tab with the pretty-printed JSON body, the Fit message body switch, Copy and the chevron that hides the panel">
 </picture>
 
 - **Navigation bar**: the product name (it leads to the queues), Queues and Topics with their counts, the connection state, and Settings. Every page has its own address, so Back, Forward, reload and a shared link work.
 - **Queues and Topics**: every queue or topic of the namespace, with counts that refresh on their own. A filter (kept in the address), Refresh and auto-refresh sit in one row. A count links to the messages it counts: a dead-letter count opens the Dead-letter tab.
-- **Queue or subscription explorer**: tabs for active and dead-letter messages, a detail panel with system properties, application properties and the body, and the entity's settings. The tab and the open message are part of the address, for example `queues/orders/dead-letter?message=12`. A Copy button copies the whole body (as base64 when it is not text); the browser allows this on `localhost` and over HTTPS.
+- **Queue or subscription explorer**: tabs for active and dead-letter messages, and the entity's settings. A click on a row opens its message in the panel under the list, with the tabs Message Body and Message Properties; the chevron hides the panel. A click on a checkbox adds or removes that row for an action, and the checkbox in the header selects every row of the page. The tab and the open message are part of the address, for example `queues/orders/dead-letter?message=12`.
+- **Body and Copy**: Fit message body makes the panel as tall as the body instead of scrolling it inside. Copy copies the whole body (as base64 when it is not text) or, on the properties tab, every property as one JSON document; the browser allows this on `localhost` and over HTTPS.
 - **Topic page**: its subscriptions with their counts, and the rules of each subscription.
 - **Settings**: theme (system, light or dark), times in the browser's time zone or in UTC (the other form shows on hover). They are kept in the browser. A grid's Page size selector reloads the grid at once.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/dead-letter-reason-dark.png">
-  <img src="docs/images/dead-letter-reason.png" alt="Dead-letter tab of the orders queue: three dead letters ticked for Re-send selected, and the detail panel showing the dead-letter reason payment-declined and its description">
+  <img src="docs/images/dead-letter-reason.png" alt="Dead-letter tab of the orders queue: one dead letter clicked and ticked for Re-send selected, and under the list the Message Properties tab with the dead-letter reason payment-declined and its description, the system properties and the application properties side by side">
 </picture>
 
 <picture>
@@ -121,7 +122,7 @@ The image's Docker `HEALTHCHECK` runs `dotnet ServiceBusEmulatorExplorer.dll --h
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/receive-mode-dark.png">
-  <img src="docs/images/receive-mode.png" alt="Receive mode on the orders queue: the Mode select set to Receive mode, three received order messages with one completed and two locked until a time, the Complete, Abandon and Dead-letter actions, and the Receive messages side panel with PeekLock and ReceiveAndDelete, the number of messages and the max wait">
+  <img src="docs/images/receive-mode.png" alt="Receive mode on the orders queue: the Mode select set to Receive mode, three received order messages with one completed and two locked until a time, the Complete, Abandon and Dead-letter actions counting the one ticked row, and under the list the message panel with the body of that received message">
 </picture>
 
 <picture>
@@ -329,6 +330,7 @@ dotnet restore ServiceBusEmulatorExplorer.slnx --locked-mode
 scripts/format-csharp.sh && git diff --exit-code -- '*.cs' '*.razor'
 dotnet build ServiceBusEmulatorExplorer.slnx --configuration Release --no-restore
 scripts/inspect-code.sh
+node --test tests/explorer-js/keys.test.mjs
 dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --configuration Release --no-build
 dotnet test tests/ServiceBusEmulatorExplorer.IntegrationTests --configuration Release --no-build
 ```

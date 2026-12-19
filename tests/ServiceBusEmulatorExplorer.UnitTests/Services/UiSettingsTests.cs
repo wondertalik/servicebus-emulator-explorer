@@ -26,6 +26,39 @@ public sealed class UiSettingsTests
         UiSettings settings = await LoadAsync();
 
         settings.Theme.ShouldBe(ThemeChoice.System);
+        settings.DetailCollapsed.ShouldBeFalse();
+        settings.Loaded.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    [InlineData("TRUE", false)]
+    [InlineData("1", false)]
+    [InlineData("", false)]
+    public async Task The_stored_collapsed_state_is_read_and_a_damaged_one_means_open(string stored, bool expected)
+    {
+        _module.Setup<string?>("read", call => (string?) call.Arguments[0] == "detail-collapsed").SetResult(stored);
+        _module.Setup<string?>("read", call => (string?) call.Arguments[0] != "detail-collapsed").SetResult(null);
+
+        UiSettings settings = await LoadAsync();
+
+        settings.DetailCollapsed.ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task Collapsing_the_message_panel_keeps_it_stores_it_and_raises_changed()
+    {
+        _module.Setup<string?>("read", _ => true).SetResult(null);
+        UiSettings settings = await LoadAsync();
+        int changed = 0;
+        settings.Changed += () => changed++;
+
+        await settings.SetDetailCollapsedAsync(true);
+
+        settings.DetailCollapsed.ShouldBeTrue();
+        changed.ShouldBe(1);
+        _module.VerifyInvoke("write").Arguments.ShouldBe(["detail-collapsed", "true"]);
     }
 
     [Theory]

@@ -23,6 +23,16 @@ public sealed class UiSettings(BrowserScript script)
     /// </summary>
     public string? ZoneLabel { get; private set; }
 
+    /// <summary>
+    /// The message panel under the message list is collapsed to its header.
+    /// </summary>
+    public bool DetailCollapsed { get; private set; }
+
+    /// <summary>
+    /// The stored settings have been read; until then every setting has its default.
+    /// </summary>
+    public bool Loaded { get; private set; }
+
     public event Action? Changed;
 
     /// <summary>
@@ -47,11 +57,20 @@ public sealed class UiSettings(BrowserScript script)
         await script.WriteAsync("time", time == TimeDisplay.Utc ? "utc" : "local");
     }
 
+    public async Task SetDetailCollapsedAsync(bool collapsed)
+    {
+        DetailCollapsed = collapsed;
+        Changed?.Invoke();
+        await script.WriteAsync("detail-collapsed", collapsed ? "true" : "false");
+    }
+
     private async Task ReadAllAsync()
     {
         Theme = ParseTheme(await script.ReadAsync("theme"));
         Time = await script.ReadAsync("time") == "utc" ? TimeDisplay.Utc : TimeDisplay.Local;
+        DetailCollapsed = await script.ReadAsync("detail-collapsed") == "true";
         (Zone, ZoneLabel) = ResolveZone(await script.TimeZoneAsync());
+        Loaded = true;
         Changed?.Invoke();
     }
 

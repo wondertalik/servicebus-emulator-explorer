@@ -1,6 +1,8 @@
 using Azure.Messaging.ServiceBus;
 using System.Text.RegularExpressions;
 using Bunit;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
 using NSubstitute;
 using ServiceBusEmulatorExplorer.Components.Pages;
@@ -31,7 +33,7 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
         IRenderedComponent<Topic> topic =
             Render<Topic>(parameters => parameters.Add(component => component.TopicName, "events"));
 
-        page.WaitForAssertion(() => page.FindAll("button.link-button").Count.ShouldBe(2));
+        page.WaitForAssertion(() => page.FindAll("tr.message-row").Count.ShouldBe(2));
         ButtonTexts(page).ShouldNotContain(text =>
             text.StartsWith("Send") || text == "Purge" || text.StartsWith("Re-send") || text.StartsWith("Dead-letter"));
         page.FindAll("input.select-message").ShouldBeEmpty();
@@ -158,6 +160,28 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
             page.FindAll(".resend-outcomes li").Select(item => item.TextContent.Trim())
                 .ShouldBe(["Message 3: re-sent", "Message 5: not found in the dead-letter queue; nothing changed"]);
         });
+    }
+
+    [Fact]
+    public async Task After_a_resend_nothing_stays_checked_while_the_other_tab_still_peeks()
+    {
+        Messages.PeekAsync(Orders, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(3), Summary(5)]);
+        Messages.ResendDeadLettersAsync(Orders, Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(new ResendResult([new ResendOutcome(3, ResendStatus.Resent)]));
+        IRenderedComponent<Explorer> page = RenderOrders();
+        page.WaitForAssertion(() => page.Find("input[aria-label='Select message 3']"));
+        await page.InvokeAsync(() => page.Find("input[aria-label='Select message 3']").Change(true));
+        // The Messages tab reloads first; its peek does not come back while the test looks at the other tab.
+        TaskCompletionSource<IReadOnlyList<MessageSummary>> mainPeek = new();
+        Messages.PeekAsync(Orders, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>()).Returns(mainPeek.Task);
+
+        await ClickAsync(page, "Re-send selected (1)");
+        Task confirmed = ClickAsync(page, "Re-send", inDialog: true);
+
+        page.WaitForAssertion(() => ButtonTexts(page).ShouldContain("Re-send selected (0)"));
+        mainPeek.SetResult([]);
+        await confirmed;
     }
 
     [Fact]
@@ -585,6 +609,32 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
     }
 
     [Fact]
+    public async Task An_action_closes_the_open_message_with_the_ticks()
+    {
+        NavigationManager navigation = Services.GetRequiredService<NavigationManager>();
+        Messages.PeekAsync(Orders, SubQueueKind.Main, null, 25, Arg.Any<CancellationToken>())
+            .Returns([Summary(1), Summary(2)]);
+        Messages.DeadLetterAsync(Orders, Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<string>(),
+                Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(new DeadLetterResult([new DeadLetterOutcome(1, DeadLetterStatus.DeadLettered)], [], null));
+        navigation.NavigateTo("queues/orders");
+        IRenderedComponent<Explorer> page = RenderOrders();
+        page.WaitForAssertion(() => page.FindAll("input.select-message").ShouldNotBeEmpty());
+        await page.InvokeAsync(() => page.Row(1).Click());
+        navigation.Uri.ShouldEndWith("/queues/orders?message=1");
+
+        await ClickAsync(page, "Dead-letter selected (1)");
+        await ClickAsync(page, "Dead-letter", inDialog: true);
+
+        page.WaitForAssertion(() =>
+        {
+            navigation.Uri.ShouldEndWith("/queues/orders");
+            page.Find(".message-detail").TextContent.ShouldContain("Select a message to see its details.");
+            page.Markup.ShouldNotContain("is no longer here");
+        });
+    }
+
+    [Fact]
     public async Task Resend_ignores_a_second_confirm_while_the_first_runs_and_keeps_the_dialog()
     {
         Messages.PeekAsync(Orders, SubQueueKind.DeadLetter, null, 25, Arg.Any<CancellationToken>())
@@ -751,7 +801,7 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
     }
 
     private static async Task ClickAsync<T>(IRenderedComponent<T> page, string text, bool inDialog = false)
-        where T : class, Microsoft.AspNetCore.Components.IComponent
+        where T : class, IComponent
     {
         // bUnit parses each component's markup on its own, so buttons are told apart by the component they sit in.
         List<IRenderedComponent<FluentButton>> dialogButtons =
@@ -767,14 +817,14 @@ public sealed class ExplorerActionTests : ExplorerComponentTest
     }
 
     private static IReadOnlyList<IRenderedComponent<FluentButton>> Buttons<T>(IRenderedComponent<T> page, string text)
-        where T : class, Microsoft.AspNetCore.Components.IComponent
+        where T : class, IComponent
     {
         return page.FindComponents<FluentButton>()
             .Where(button => button.Find("fluent-button").TextContent.Trim() == text).ToList();
     }
 
     private static IReadOnlyList<string> ButtonTexts<T>(IRenderedComponent<T> page)
-        where T : class, Microsoft.AspNetCore.Components.IComponent
+        where T : class, IComponent
     {
         return page.FindComponents<FluentButton>().Select(button => button.Find("fluent-button").TextContent.Trim())
             .ToList();

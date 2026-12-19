@@ -4,6 +4,8 @@
 @page "/topics/{TopicName}/subscriptions/{SubscriptionName}/dead-letter"
 @implements IDisposable
 @using System.Globalization
+@using Microsoft.AspNetCore.WebUtilities
+@using Microsoft.Extensions.Primitives
 @inject NavigationManager Navigation
 @inject IMessageService Messages
 @inject IEntityService Entities
@@ -11,120 +13,119 @@
 @inject ILogger<Explorer> Logger
 @inject IOptions<EmulatorOptions> EmulatorSettings
 @inject INotificationService Notifications
+@inject BrowserScript Script
 
 <PageTitle>@Entity</PageTitle>
 
-@* The bar leads back to the lists; only a subscription needs a way to its topic. *@
-@if (TopicName is not null)
-{
-    <a class="parent-topic" href="@Hrefs.Topic(TopicName)">Topic @TopicName</a>
-}
-<h1>@(SubscriptionName ?? QueueName)</h1>
-
-<EntityPropertiesSection Properties="_properties" Error="_propertiesError"/>
-
-@if (!Guard.ReadOnly)
-{
-    <div class="toolbar">
-        <span class="mode-switch" title="@ModeTitle">
-            <FluentSelect TOption="string" TValue="string" Items="Modes" Value="@(_receiveMode ? ReceiveModeName : PeekModeName)"
-                          ValueChanged="ChangeMode" OptionText="ModeName" OptionValue="ModeName"
-                          AriaLabel="Mode" Disabled="@(!CanReceive || _busy)"/>
-        </span>
-        @* Keyed by the entity, not the target: another subscription of the same topic also closes the panel. *@
-        <SendAction @key="Entity" Target="SendTargetForEntity" Label="@SendLabel" Disabled="_busy"
-                    RequiresSession="@(TopicName is null && _requiresSession == true)" OnSent="SentAsync"
-                    OnPartlySent="ReloadAsync"/>
-    </div>
-}
-
-@if (_countError is not null)
-{
-    <ErrorBar Title="The emulator could not be read" Error="_countError"/>
-}
-
-@if (_actionInfo is not null)
-{
-    <FluentMessageBar Intent="@(_actionWarning ? MessageBarIntent.Warning : MessageBarIntent.Success)" AllowDismiss="false"
-                      Class="action-result">
-        @_actionInfo
-        @if (_deadLetterOutcomes is { Count: > 0 })
-        {
-            <ul class="resend-outcomes dead-letter-outcomes">
-                @foreach (DeadLetterOutcome outcome in _deadLetterOutcomes)
-                {
-                    <li>Message @outcome.SequenceNumber: @Describe(outcome)</li>
-                }
-            </ul>
-        }
-        @if (_resendOutcomes is { Count: > 0 })
-        {
-            <ul class="resend-outcomes">
-                @foreach (ResendOutcome outcome in _resendOutcomes)
-                {
-                    <li>Message @outcome.SequenceNumber: @Describe(outcome)</li>
-                }
-            </ul>
-        }
-    </FluentMessageBar>
-}
-
-@if (_actionError is not null)
-{
-    <ErrorBar Title="The action failed" Error="_actionError"/>
-}
-
-<div class="explorer-layout @(HasDetail ? "with-detail" : "")">
-    <div class="explorer-messages">
-        <FluentTabs ActiveTabId="@ActiveTab" ActiveTabIdChanged="SwitchTab">
-            <FluentTab Id="tab-messages" Header="@($"Messages ({Display(_counts is null ? null : MainCount(_counts))})")">
-                @if (Receiving(SubQueueKind.Main))
-                {
-                    @ReceiveViewOf(SubQueueKind.Main)
-                }
-                else if (!_receiveMode)
-                {
-                    <MessageGrid @key="@($"{Entity}-main")" @ref="_mainGrid" Entity="Entity" SubQueue="SubQueueKind.Main"
-                                 Selected="@SelectedIn(SubQueueKind.Main)"
-                                 OnSelect="@(message => Select(SubQueueKind.Main, message))"
-                                 OnPeekedFromStart="CountAsync" Actions="@Actions(SubQueueKind.Main)"
-                                 Selectable="@CanReceive" CanCheck="@(message => message.State == "Active")"
-                                 OnCheckedChanged="@(selection => _checkedMain = selection)"/>
-                }
-            </FluentTab>
-            <FluentTab Id="tab-dead-letter" Header="@($"Dead-letter ({Display(_counts?.DeadLetter)})")">
-                @if (Receiving(SubQueueKind.DeadLetter))
-                {
-                    @ReceiveViewOf(SubQueueKind.DeadLetter)
-                }
-                else if (!_receiveMode)
-                {
-                    <MessageGrid @key="@($"{Entity}-dead-letter")" @ref="_deadLetterGrid" Entity="Entity"
-                                 SubQueue="SubQueueKind.DeadLetter"
-                                 Selected="@SelectedIn(SubQueueKind.DeadLetter)"
-                                 OnSelect="@(message => Select(SubQueueKind.DeadLetter, message))"
-                                 OnPeekedFromStart="CountAsync" Actions="@Actions(SubQueueKind.DeadLetter)"
-                                 Selectable="@CanReceive" OnCheckedChanged="@(selection => _checked = selection)"/>
-                }
-            </FluentTab>
-        </FluentTabs>
-    </div>
-
-    @if (_receiveMode)
+@* A column as tall as the content area, so the detail panel can sit at its bottom under a short list. *@
+<div class="explorer-page">
+    @* The bar leads back to the lists; only a subscription needs a way to its topic. *@
+    @if (TopicName is not null)
     {
-        @if (_receivedOpen is { } received)
-        {
-            <MessageDetailPanel Entity="Entity" SubQueue="@(DeadLetterTab ? SubQueueKind.DeadLetter : SubQueueKind.Main)"
-                                SequenceNumber="received.SequenceNumber" Detail="received.Detail"
-                                EntityDefaultTimeToLive="_properties?.DefaultMessageTimeToLive"
-                                OnClose="@(() => _receivedOpen = null)"/>
-        }
+        <a class="parent-topic" href="@Hrefs.Topic(TopicName)">Topic @TopicName</a>
     }
-    else if (Selected is { } selected)
+    <h1>@(SubscriptionName ?? QueueName)</h1>
+
+    <EntityPropertiesSection Properties="_properties" Error="_propertiesError"/>
+
+    @if (!Guard.ReadOnly)
     {
-        <MessageDetailPanel Entity="Entity" SubQueue="selected.SubQueue" SequenceNumber="selected.SequenceNumber"
-                            EntityDefaultTimeToLive="_properties?.DefaultMessageTimeToLive" OnClose="CloseDetail"/>
+        <div class="toolbar">
+            <span class="mode-switch" title="@ModeTitle">
+                <FluentSelect TOption="string" TValue="string" Items="Modes" Value="@(_receiveMode ? ReceiveModeName : PeekModeName)"
+                              ValueChanged="ChangeMode" OptionText="ModeName" OptionValue="ModeName"
+                              AriaLabel="Mode" Disabled="@(!CanReceive || _busy)"/>
+            </span>
+            @* Keyed by the entity, not the target: another subscription of the same topic also closes the panel. *@
+            <SendAction @key="Entity" Target="SendTargetForEntity" Label="@SendLabel" Disabled="_busy"
+                        RequiresSession="@(TopicName is null && _requiresSession == true)" OnSent="SentAsync"
+                        OnPartlySent="ReloadAsync"/>
+        </div>
     }
+
+    @if (_countError is not null)
+    {
+        <ErrorBar Title="The emulator could not be read" Error="_countError"/>
+    }
+
+    @if (_actionInfo is not null)
+    {
+        <FluentMessageBar Intent="@(_actionWarning ? MessageBarIntent.Warning : MessageBarIntent.Success)" AllowDismiss="false"
+                          Class="action-result">
+            @_actionInfo
+            @if (_deadLetterOutcomes is { Count: > 0 })
+            {
+                <ul class="resend-outcomes dead-letter-outcomes">
+                    @foreach (DeadLetterOutcome outcome in _deadLetterOutcomes)
+                    {
+                        <li>Message @outcome.SequenceNumber: @ActionText.Describe(outcome)</li>
+                    }
+                </ul>
+            }
+            @if (_resendOutcomes is { Count: > 0 })
+            {
+                <ul class="resend-outcomes">
+                    @foreach (ResendOutcome outcome in _resendOutcomes)
+                    {
+                        <li>Message @outcome.SequenceNumber: @ActionText.Describe(outcome)</li>
+                    }
+                </ul>
+            }
+        </FluentMessageBar>
+    }
+
+    @if (_actionError is not null)
+    {
+        <ErrorBar Title="The action failed" Error="_actionError"/>
+    }
+
+    <div class="explorer-layout">
+        <div class="explorer-messages">
+            <FluentTabs ActiveTabId="@ActiveTab" ActiveTabIdChanged="SwitchTab">
+                <FluentTab Id="tab-messages" Header="@($"Messages ({Display(_counts is null ? null : MainCount(_counts))})")">
+                    @if (Receiving(SubQueueKind.Main))
+                    {
+                        @ReceiveViewOf(SubQueueKind.Main)
+                    }
+                    else if (!_receiveMode)
+                    {
+                        <MessageGrid @key="@($"{Entity}-main")" @ref="_mainGrid" Entity="Entity" SubQueue="SubQueueKind.Main"
+                                     Selected="@SelectedIn(SubQueueKind.Main)"
+                                     Selection="_mainSelection" OnSelectionChanged="@(() => SelectionChanged(SubQueueKind.Main))"
+                                     OnRowsChanged="@(rows => _mainRows = rows)"
+                                     OnPeekedFromStart="CountAsync" Actions="@Actions(SubQueueKind.Main)"
+                                     Selectable="@CanReceive" CanCheck="@(message => message.State == "Active")"/>
+                    }
+                </FluentTab>
+                <FluentTab Id="tab-dead-letter" Header="@($"Dead-letter ({Display(_counts?.DeadLetter)})")">
+                    @if (Receiving(SubQueueKind.DeadLetter))
+                    {
+                        @ReceiveViewOf(SubQueueKind.DeadLetter)
+                    }
+                    else if (!_receiveMode)
+                    {
+                        <MessageGrid @key="@($"{Entity}-dead-letter")" @ref="_deadLetterGrid" Entity="Entity"
+                                     SubQueue="SubQueueKind.DeadLetter"
+                                     Selected="@SelectedIn(SubQueueKind.DeadLetter)"
+                                     Selection="_deadLetterSelection"
+                                     OnSelectionChanged="@(() => SelectionChanged(SubQueueKind.DeadLetter))"
+                                     OnRowsChanged="@(rows => _deadLetterRows = rows)"
+                                     OnPeekedFromStart="CountAsync" Actions="@Actions(SubQueueKind.DeadLetter)"
+                                     Selectable="@CanReceive"/>
+                    }
+                </FluentTab>
+            </FluentTabs>
+        </div>
+
+        @* Always rendered and out of sight under an empty list: a received message is shown as the page holds it, a
+           peeked one is read. *@
+        <MessageDetailPanel Entity="Entity" SubQueue="@(DeadLetterTab ? SubQueueKind.DeadLetter : SubQueueKind.Main)"
+                            Hidden="@(!ShowsPanel)"
+                            SequenceNumber="@(_receiveMode ? _received?.Open?.SequenceNumber : ShownPeeked)"
+                            CheckedCount="@(_receiveMode ? _received?.CheckedCount ?? 0 : CheckedOnTab.Count)"
+                            Detail="@(_receiveMode ? _received?.Open?.Detail : null)"
+                            EntityDefaultTimeToLive="_properties?.DefaultMessageTimeToLive"/>
+    </div>
 </div>
 
 @if (_confirmPurge is { } purgeTarget)
@@ -148,7 +149,7 @@
 
 @if (_confirmDeadLetter)
 {
-    <ConfirmDialog Title="@($"Dead-letter {Plural(_checkedMain.Count)}?")" ConfirmText="Dead-letter" Busy="_busy"
+    <ConfirmDialog Title="@($"Dead-letter {ActionText.Plural(_mainSelection.Checked.Count)}?")" ConfirmText="Dead-letter" Busy="_busy"
                    ConfirmDisabled="@(DeadLetterTextError is not null)" OnConfirm="DeadLetterAsync"
                    OnCancel="@(() => _confirmDeadLetter = false)">
         <p>
@@ -189,7 +190,7 @@
 
 @if (_confirmResend)
 {
-    <ConfirmDialog Title="@($"Re-send {_checked.Count} dead-lettered {(_checked.Count == 1 ? "message" : "messages")}?")"
+    <ConfirmDialog Title="@($"Re-send {_deadLetterSelection.Checked.Count} dead-lettered {(_deadLetterSelection.Checked.Count == 1 ? "message" : "messages")}?")"
                    ConfirmText="Re-send" Busy="_busy" OnConfirm="ResendAsync" OnCancel="@(() => _confirmResend = false)">
         @if (TopicName is not null)
         {
@@ -236,14 +237,19 @@
     private readonly CancellationTokenSource _disposed = new();
     private CancellationTokenSource _entityWork = new();
     private EntityAddress? _shownEntity;
+
+    // Addresses this page navigated to and has not yet heard back about, oldest first.
+    private readonly List<string> _askedAddresses = [];
     private MessageCounts? _counts;
     private EmulatorError? _countError;
     private bool _counting;
     private bool _tornDown;
     private MessageGrid? _mainGrid;
     private MessageGrid? _deadLetterGrid;
-    private IReadOnlyCollection<long> _checked = [];
-    private IReadOnlyCollection<long> _checkedMain = [];
+    private readonly MessageSelection _mainSelection = new();
+    private readonly MessageSelection _deadLetterSelection = new();
+    private int _mainRows;
+    private int _deadLetterRows;
     private bool? _requiresSession;
     private EntityProperties? _properties;
     private EmulatorError? _propertiesError;
@@ -260,7 +266,7 @@
     private IReadOnlyList<ResendOutcome>? _resendOutcomes;
     private IReadOnlyList<DeadLetterOutcome>? _deadLetterOutcomes;
     private bool _receiveMode;
-    private ReceivedMessage? _receivedOpen;
+    private ReceivedListState? _received;
 
     [Parameter] public string? QueueName { get; set; }
 
@@ -282,17 +288,36 @@
     public string? Message { get; set; }
 
     private (SubQueueKind SubQueue, long SequenceNumber)? Selected =>
-        long.TryParse(Message, NumberStyles.None, CultureInfo.InvariantCulture, out long sequenceNumber)
+        ParseMessage(Message) is { } sequenceNumber
             ? (DeadLetterTab ? SubQueueKind.DeadLetter : SubQueueKind.Main, sequenceNumber)
             : null;
+
+    private IReadOnlyCollection<long> CheckedOnTab => SelectionOf(DeadLetterTab).Checked;
+
+    /// <summary>
+    /// The peeked message the panel shows: none while several rows are checked, the one checked row, or else the
+    /// message the address names.
+    /// </summary>
+    private long? ShownPeeked => CheckedOnTab.Count switch
+    {
+        0 => Selected?.SequenceNumber,
+        1 => CheckedOnTab.Single(),
+        _ => null
+    };
+
+    /// <summary>
+    /// An empty list shows no panel under it, unless rows of an earlier page are checked or the address names a
+    /// message to show.
+    /// </summary>
+    private bool ShowsPanel => _receiveMode
+        ? _received is { RowCount: > 0 }
+        : (DeadLetterTab ? _deadLetterRows : _mainRows) > 0 || CheckedOnTab.Count > 0 || ShownPeeked is not null;
 
     private EntityAddress Entity => TopicName is not null && SubscriptionName is not null
         ? EntityAddress.ForSubscription(TopicName, SubscriptionName)
         : EntityAddress.ForQueue(QueueName ?? "");
 
     private bool CanReceive => !Guard.ReadOnly && _requiresSession == false;
-
-    private bool HasDetail => _receiveMode ? _receivedOpen is not null : Selected is not null;
 
     private string ModeTitle => _requiresSession == true
         ? "This entity requires sessions; purge, re-send, dead-letter and Receive mode need a session-aware receive."
@@ -309,6 +334,17 @@
         Navigation.LocationChanged += OnLocationChanged;
     }
 
+    /// <summary>
+    /// The message rows and the tabs of the message panel are on this page only, so it asks for their keys.
+    /// </summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Script.ListenForKeysAsync();
+        }
+    }
+
     protected override async Task OnParametersSetAsync()
     {
         DeadLetterTab = AddressTab() ?? DeadLetterTab;
@@ -320,14 +356,15 @@
         }
 
         _shownEntity = Entity;
+        _askedAddresses.Clear();
         _entityWork.Cancel();
         _entityWork.Dispose();
         _entityWork = CancellationTokenSource.CreateLinkedTokenSource(_disposed.Token);
         _counts = null;
         _countError = null;
         _counting = false;
-        _checked = [];
-        _checkedMain = [];
+        ClearSelections();
+        ForgetRows();
         _requiresSession = null;
         _properties = null;
         _propertiesError = null;
@@ -336,7 +373,7 @@
         _confirmDeadLetter = false;
         _busy = false;
         _receiveMode = false;
-        _receivedOpen = null;
+        _received = null;
         ClearActionResult();
         await LoadPropertiesAsync(Entity, _entityWork.Token);
     }
@@ -382,8 +419,7 @@
         return @<ReceiveView @key="@($"{Entity}-{subQueue}-receive")" Entity="Entity" SubQueue="subQueue"
                              LockDuration="_properties?.LockDuration" MaxDeliveryCount="_properties?.MaxDeliveryCount"
                              ForwardDeadLetteredMessagesTo="@_properties?.ForwardDeadLetteredMessagesTo"
-                             Selected="_receivedOpen?.SequenceNumber"
-                             OnSelect="@(message => _receivedOpen = message)" OnChanged="CountAsync"/>;
+                             OnListStateChanged="@(state => _received = state)" OnChanged="CountAsync"/>;
     }
 
     private void ChangeMode(string? mode)
@@ -395,10 +431,10 @@
         }
 
         _receiveMode = receive;
-        _receivedOpen = null;
+        _received = null;
         // The peeked lists go away in Receive mode and come back without ticks.
-        _checked = [];
-        _checkedMain = [];
+        ClearSelections();
+        ForgetRows();
         ClearActionResult();
         if (receive && Message is not null)
         {
@@ -426,18 +462,18 @@
                    @if (subQueue == SubQueueKind.Main)
                    {
                        <span title="@(sessionReason ?? "Move the selected messages to the dead-letter queue")">
-                           <FluentButton Disabled="@(!CanReceive || _busy || _checkedMain.Count == 0)"
+                           <FluentButton Disabled="@(!CanReceive || _busy || _mainSelection.Checked.Count == 0)"
                                          OnClick="OpenDeadLetterConfirmation">
-                               Dead-letter selected (@_checkedMain.Count)
+                               Dead-letter selected (@_mainSelection.Checked.Count)
                            </FluentButton>
                        </span>
                    }
                    @if (subQueue == SubQueueKind.DeadLetter)
                    {
                        <span title="@(sessionReason ?? "Send copies of the selected messages back and remove them here")">
-                           <FluentButton Disabled="@(!CanReceive || _busy || _checked.Count == 0)"
+                           <FluentButton Disabled="@(!CanReceive || _busy || _deadLetterSelection.Checked.Count == 0)"
                                          OnClick="OpenResendConfirmationAsync">
-                               Re-send selected (@_checked.Count)
+                               Re-send selected (@_deadLetterSelection.Checked.Count)
                            </FluentButton>
                        </span>
                    }
@@ -452,11 +488,11 @@
             _actionInfo = result switch
             {
                 { Error: { } error } =>
-                    $"Purge stopped on an error after removing {Plural(result.Removed)} from {PurgeTargetName(subQueue)} ({error}). Purge again to remove the rest.",
+                    $"Purge stopped on an error after removing {ActionText.Plural(result.Removed)} from {PurgeTargetName(subQueue)} ({error}). Purge again to remove the rest.",
                 { Cancelled: true } =>
-                    $"Purge stopped after removing {Plural(result.Removed)} from {PurgeTargetName(subQueue)}. Messages it had received but not yet removed come back once their lock is released or expires.",
-                { Incomplete: true } => $"Removed {Plural(result.Removed)} from {PurgeTargetName(subQueue)}, but the emulator stopped handing out the rest. Purge again.",
-                _ => $"Removed {Plural(result.Removed)} from {PurgeTargetName(subQueue)}."
+                    $"Purge stopped after removing {ActionText.Plural(result.Removed)} from {PurgeTargetName(subQueue)}. Messages it had received but not yet removed come back once their lock is released or expires.",
+                { Incomplete: true } => $"Removed {ActionText.Plural(result.Removed)} from {PurgeTargetName(subQueue)}, but the emulator stopped handing out the rest. Purge again.",
+                _ => $"Removed {ActionText.Plural(result.Removed)} from {PurgeTargetName(subQueue)}."
             };
             _actionWarning = result.Cancelled || result.Incomplete || result.Error is not null;
         });
@@ -515,7 +551,7 @@
             return;
         }
 
-        long[] selected = [.. _checked];
+        long[] selected = [.. _deadLetterSelection.Checked];
         await RunActionAsync(async cancellationToken =>
         {
             ResendResult result = await Messages.ResendDeadLettersAsync(Entity, selected, cancellationToken);
@@ -523,10 +559,10 @@
             _actionInfo = result switch
             {
                 { Error: { } error } =>
-                    $"Re-send stopped on an error: {result.Resent} of {Plural(result.Outcomes.Count)} re-sent to {SendTargetForEntity} ({error}).",
+                    $"Re-send stopped on an error: {result.Resent} of {ActionText.Plural(result.Outcomes.Count)} re-sent to {SendTargetForEntity} ({error}).",
                 { Cancelled: true } =>
-                    $"Re-send stopped: {result.Resent} of {Plural(result.Outcomes.Count)} re-sent to {SendTargetForEntity}.",
-                _ => $"Re-sent {result.Resent} of {Plural(result.Outcomes.Count)} to {SendTargetForEntity}."
+                    $"Re-send stopped: {result.Resent} of {ActionText.Plural(result.Outcomes.Count)} re-sent to {SendTargetForEntity}.",
+                _ => $"Re-sent {result.Resent} of {ActionText.Plural(result.Outcomes.Count)} to {SendTargetForEntity}."
             };
             _actionWarning = result.Cancelled || !result.AllResent;
         });
@@ -557,7 +593,7 @@
             return;
         }
 
-        long[] selected = [.. _checkedMain];
+        long[] selected = [.. _mainSelection.Checked];
         string reason = _deadLetterReason;
         string? description = string.IsNullOrWhiteSpace(_deadLetterDescription) ? null : _deadLetterDescription;
         await RunActionAsync(async cancellationToken =>
@@ -568,10 +604,10 @@
             string summary = result switch
             {
                 { Error: { } error } =>
-                    $"Dead-lettering stopped on an error: {result.DeadLettered} of {Plural(result.Outcomes.Count)} dead-lettered on {Entity} ({error}).",
+                    $"Dead-lettering stopped on an error: {result.DeadLettered} of {ActionText.Plural(result.Outcomes.Count)} dead-lettered on {Entity} ({error}).",
                 { Cancelled: true } =>
-                    $"Dead-lettering stopped: {result.DeadLettered} of {Plural(result.Outcomes.Count)} dead-lettered on {Entity}.",
-                _ => $"Dead-lettered {result.DeadLettered} of {Plural(result.Outcomes.Count)} on {Entity}."
+                    $"Dead-lettering stopped: {result.DeadLettered} of {ActionText.Plural(result.Outcomes.Count)} dead-lettered on {Entity}.",
+                _ => $"Dead-lettered {result.DeadLettered} of {ActionText.Plural(result.Outcomes.Count)} on {Entity}."
             };
             if (result.ForwardedTo is { } target && result.DeadLettered > 0)
             {
@@ -581,7 +617,7 @@
             if (result.Released.Count > 0)
             {
                 summary +=
-                    $" The queue changed in that moment: {Plural(result.Released.Count)} not selected ({string.Join(", ", result.Released)}) came out of the receive and went back at once, which raises the delivery count by one.";
+                    $" The queue changed in that moment: {ActionText.Plural(result.Released.Count)} not selected ({string.Join(", ", result.Released)}) came out of the receive and went back at once, which raises the delivery count by one.";
             }
 
             _actionInfo = summary;
@@ -642,10 +678,13 @@
         await ReloadAsync();
     }
 
+    /// <summary>
+    /// Both selections go at once: the grids reload one after the other, and a row that the action removed must not
+    /// stay checked on the second tab while the first one peeks.
+    /// </summary>
     private async Task ReloadAsync()
     {
-        _checked = [];
-        _checkedMain = [];
+        ClearSelections();
         if (_mainGrid is not null)
         {
             await _mainGrid.ReloadAsync();
@@ -675,7 +714,7 @@
         {
             null => "all messages",
             { Capped: true } => $"at least {count.Value} messages",
-            _ => Plural(count.Value)
+            _ => ActionText.Plural(count.Value)
         };
     }
 
@@ -684,55 +723,96 @@
         return subQueue == SubQueueKind.Main ? Entity.ToString() : $"the dead-letter queue of {Entity}";
     }
 
-    private static string Plural(long count)
-    {
-        return count == 1 ? "1 message" : $"{count} messages";
-    }
-
-    private static string Describe(ResendOutcome outcome)
-    {
-        return outcome.Status switch
-        {
-            ResendStatus.Resent => ResentText(outcome),
-            ResendStatus.ResentOriginalKept =>
-                $"{ResentText(outcome)}, but the dead-lettered original could not be removed; it is now on the entity and still in the dead-letter queue ({outcome.Error})",
-            ResendStatus.NotFound => "not found in the dead-letter queue; nothing changed",
-            ResendStatus.NotProcessed when outcome.Error is { } reason => $"not processed: {reason}",
-            ResendStatus.NotProcessed => "not processed: the re-send was stopped first; it stays dead-lettered",
-            _ => $"failed, it stays dead-lettered ({outcome.Error})"
-        };
-    }
-
-    private static string Describe(DeadLetterOutcome outcome)
-    {
-        return outcome.Status switch
-        {
-            DeadLetterStatus.DeadLettered => "dead-lettered",
-            DeadLetterStatus.NotFound => "not found in the queue; nothing changed",
-            DeadLetterStatus.NotProcessed when outcome.Error is { } reason => $"not processed: {reason}",
-            DeadLetterStatus.NotProcessed => "not processed: the action was stopped first; it stays active",
-            _ => $"failed: {outcome.Error}"
-        };
-    }
-
-    private static string ResentText(ResendOutcome outcome)
-    {
-        return outcome.NewMessageId is { } newId ? $"re-sent as {newId}" : "re-sent";
-    }
-
     /// <summary>
     /// Back and Forward between the two tabs change no route parameter, so the page hears of them only here.
     /// </summary>
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
     {
         // An address that is not this entity's means the page is being left: keep the tab as it is.
-        if (Hrefs.TabOf(Navigation.ToBaseRelativePath(args.Location), Entity) is { } deadLetter &&
-            deadLetter != DeadLetterTab)
+        if (Hrefs.TabOf(Navigation.ToBaseRelativePath(args.Location), Entity) is not { } deadLetter)
+        {
+            return;
+        }
+
+        bool changed = deadLetter != DeadLetterTab;
+        if (changed)
         {
             DeadLetterTab = deadLetter;
-            _receivedOpen = null;
+            _received = null;
+        }
+
+        // Back and Forward can restore an address that names another message than the rows show, or none: then
+        // the address wins and the rows are unchecked, so that the panel, the marked rows and the actions agree
+        // with it. An address the page asked for itself is not such a one: the browser may tell of it only after
+        // another row was clicked.
+        Uri address = new(args.Location);
+        var selection = SelectionOf(deadLetter);
+        bool rowsShowAnother = selection.Open != MessageIn(address) &&
+                               (selection.Checked.Count > 0 || selection.Open is not null);
+        if (!AskedFor(address) && !_receiveMode && rowsShowAnother)
+        {
+            selection.Clear();
+            changed = true;
+        }
+
+        if (changed)
+        {
             InvokeAsync(StateHasChanged);
         }
+    }
+
+    /// <summary>
+    /// The address the browser is on, or the one it is on its way to: it tells of an address the page asked for
+    /// only later, and a click in between has to be compared with that one.
+    /// </summary>
+    private string HeadedAddress => _askedAddresses.Count > 0 ? _askedAddresses[^1] : Navigation.Uri;
+
+    private string WithMessage(long? sequenceNumber)
+    {
+        return Navigation.GetUriWithQueryParameters(HeadedAddress,
+            new Dictionary<string, object?> { ["message"] = sequenceNumber });
+    }
+
+    /// <summary>
+    /// Navigates and remembers the address, so that the browser's word of it is not taken for Back or Forward.
+    /// </summary>
+    private void NavigateToOwn(string address, bool replace)
+    {
+        _askedAddresses.Add(Navigation.ToAbsoluteUri(address).AbsoluteUri);
+        Navigation.NavigateTo(address, replace: replace);
+    }
+
+    /// <summary>
+    /// Whether the page asked for this address itself. The answers come in the order of the asking, so the
+    /// addresses asked for before it are forgotten with it.
+    /// </summary>
+    private bool AskedFor(Uri address)
+    {
+        int asked = _askedAddresses.IndexOf(address.AbsoluteUri);
+        if (asked < 0)
+        {
+            return false;
+        }
+
+        _askedAddresses.RemoveRange(0, asked + 1);
+        return true;
+    }
+
+    private static long? MessageIn(Uri address)
+    {
+        return ParseMessage(QueryHelpers.ParseQuery(address.Query).TryGetValue("message", out StringValues values)
+            ? values.ToString()
+            : null);
+    }
+
+    /// <summary>
+    /// The sequence number a "message" value of the address names; null for anything that is not one.
+    /// </summary>
+    private static long? ParseMessage(string? message)
+    {
+        return long.TryParse(message, NumberStyles.None, CultureInfo.InvariantCulture, out long sequenceNumber)
+            ? sequenceNumber
+            : null;
     }
 
     /// <summary>
@@ -748,8 +828,13 @@
         }
 
         DeadLetterTab = deadLetter;
-        _receivedOpen = null;
-        Navigation.NavigateTo(Hrefs.Explorer(Entity, deadLetter));
+        _received = null;
+        // A tab left with one checked row shows that message again, so the address names it again.
+        IReadOnlyCollection<long> checkedThere = SelectionOf(deadLetter).Checked;
+        string tab = Hrefs.Explorer(Entity, deadLetter);
+        NavigateToOwn(checkedThere.Count == 1 && !_receiveMode
+            ? $"{tab}?message={checkedThere.Single().ToString(CultureInfo.InvariantCulture)}"
+            : tab, false);
     }
 
     /// <summary>
@@ -817,12 +902,36 @@
         }
     }
 
-    private void Select(SubQueueKind subQueue, MessageSummary message)
+    private MessageSelection SelectionOf(bool deadLetter)
     {
+        return deadLetter ? _deadLetterSelection : _mainSelection;
+    }
+
+    private void ClearSelections()
+    {
+        _mainSelection.Clear();
+        _deadLetterSelection.Clear();
+    }
+
+    /// <summary>
+    /// The lists of another entity, or the lists that come back after Receive mode, start without rows.
+    /// </summary>
+    private void ForgetRows()
+    {
+        _mainRows = 0;
+        _deadLetterRows = 0;
+    }
+
+    /// <summary>
+    /// After a click in a grid the address follows the one message to show, and names none when there is none.
+    /// </summary>
+    private void SelectionChanged(SubQueueKind subQueue)
+    {
+        long? open = SelectionOf(subQueue == SubQueueKind.DeadLetter).Open;
         // The grids of both tabs are rendered, but only the shown tab's grid can be clicked.
-        if (subQueue == SubQueueKind.DeadLetter == DeadLetterTab && CanNavigate())
+        if (subQueue == SubQueueKind.DeadLetter == DeadLetterTab && open != MessageIn(new Uri(HeadedAddress)) && CanNavigate())
         {
-            Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("message", message.SequenceNumber), replace: true);
+            NavigateToOwn(WithMessage(open), true);
         }
     }
 
@@ -833,7 +942,7 @@
             return;
         }
 
-        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("message", (string?)null), replace: true);
+        NavigateToOwn(WithMessage(null), true);
     }
 
     private long? SelectedIn(SubQueueKind subQueue)

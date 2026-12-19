@@ -40,25 +40,32 @@ else
     <div class="grid-scroll">
         @* The grid appends columns added after its first render, so rebuild it when the select column appears. *@
         <FluentDataGrid @key="Selectable" Items="_messages.AsQueryable()" TGridItem="MessageSummary" ShowHover="true"
-                        GridTemplateColumns="@GridColumns">
+                        GridTemplateColumns="@GridColumns" RowClass="RowClass" OnRowClick="@(row => OpenOnlyAsync(row.Item))">
             <EmptyContent>@(_peeked ? "No messages." : "")</EmptyContent>
             <ChildContent>
                 @if (Selectable)
                 {
                     <TemplateColumn TGridItem="MessageSummary" Title="Select">
-                        @if (CanCheck?.Invoke(context) ?? true)
-                        {
-                            <input type="checkbox" class="select-message" checked="@_checked.Contains(context.SequenceNumber)"
-                                   aria-label="@($"Select message {context.SequenceNumber}")"
-                                   @onchange="@(args => ToggleAsync(context.SequenceNumber, args.Value is true))"/>
-                        }
+                        <HeaderCellItemTemplate Context="_">
+                            <input type="checkbox" class="select-all-messages" aria-label="Select all messages"
+                                   @onkeydown:stopPropagation="true"
+                                   checked="@Selection.AllChecked(CheckableOnPage)" disabled="@(!CheckableOnPage.Any())"
+                                   @onchange="@(args => ToggleAllAsync(args.Value is true))"/>
+                        </HeaderCellItemTemplate>
+                        <ChildContent>
+                            @if (HasCheckbox(context))
+                            {
+                                @* A click or a key on the checkbox is not a click on its row. *@
+                                <input type="checkbox" class="select-message" checked="@Selection.IsChecked(context.SequenceNumber)"
+                                       aria-label="@($"Select message {context.SequenceNumber}")"
+                                       @onclick:stopPropagation="true" @onkeydown:stopPropagation="true"
+                                       @onchange="@(args => ToggleAsync(context.SequenceNumber, args.Value is true))"/>
+                            }
+                        </ChildContent>
                     </TemplateColumn>
                 }
                 <TemplateColumn Title="Sequence number" Align="DataGridCellAlignment.End">
-                    <button type="button" class="link-button @(context.SequenceNumber == Selected ? "selected-message" : null)"
-                            title="@($"Show message {context.SequenceNumber}")" @onclick="@(() => SelectAsync(context))">
-                        @context.SequenceNumber
-                    </button>
+                    <span class="sequence-number">@context.SequenceNumber</span>
                 </TemplateColumn>
                 <PropertyColumn Title="Message ID" Property="@(message => message.MessageId)"/>
                 <TemplateColumn Title="Enqueued">
@@ -76,7 +83,6 @@ else
 
 @code {
     private static readonly IReadOnlyList<int> PageSizes = [10, 25, 50, 100];
-    private readonly HashSet<long> _checked = [];
     private readonly CancellationTokenSource _disposed = new();
     private IReadOnlyList<MessageSummary> _messages = [];
     private int _pageSize = 25;
@@ -97,7 +103,25 @@ else
     [Parameter]
     public long? Selected { get; set; }
 
-    [Parameter] public EventCallback<MessageSummary> OnSelect { get; set; }
+    /// <summary>
+    /// The checked rows and the row opened without a checkbox. The page owns it, since its actions work on the
+    /// checked rows; the grid changes it on a click.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public required MessageSelection Selection { get; set; }
+
+    /// <summary>
+    /// Raised after every click on a row or a checkbox, and after a reload cleared the selection.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnSelectionChanged { get; set; }
+
+    /// <summary>
+    /// Raised after every peek with the number of rows the grid now shows.
+    /// </summary>
+    [Parameter]
+    public EventCallback<int> OnRowsChanged { get; set; }
 
     /// <summary>
     /// Raised after a peek from the start, so the page can refresh its tab counts.
@@ -118,12 +142,6 @@ else
     public Func<MessageSummary, bool>? CanCheck { get; set; }
 
     /// <summary>
-    /// Raised with the sequence numbers checked so far; the selection survives paging.
-    /// </summary>
-    [Parameter]
-    public EventCallback<IReadOnlyCollection<long>> OnCheckedChanged { get; set; }
-
-    /// <summary>
     /// Action buttons shown at the end of the toolbar.
     /// </summary>
     [Parameter]
@@ -133,12 +151,13 @@ else
                                   + "9.5rem minmax(8rem, 2fr) 11.5rem 7.5rem 7.5rem 7.5rem minmax(7rem, 1.5fr)";
 
     /// <summary>
-    /// Clears the selection and peeks from the start again, after an action changed the sub-queue.
+    /// Clears the selection, closes the message and peeks from the start again, after an action changed the
+    /// sub-queue.
     /// </summary>
     public async Task ReloadAsync()
     {
-        _checked.Clear();
-        await OnCheckedChanged.InvokeAsync(_checked.ToArray());
+        Selection.Clear();
+        await NotifyAsync();
         await LoadAsync(null, true);
     }
 
@@ -168,18 +187,55 @@ else
         _disposed.Dispose();
     }
 
+    /// <summary>
+    /// The rows of the page shown that have a checkbox: what the select-all checkbox covers.
+    /// </summary>
+    private IEnumerable<long> CheckableOnPage =>
+        _messages.Where(HasCheckbox).Select(message => message.SequenceNumber);
+
+    private bool HasCheckbox(MessageSummary message)
+    {
+        return Selectable && (CanCheck?.Invoke(message) ?? true);
+    }
+
+    /// <summary>
+    /// Every message row can be clicked; the checked rows and the row of the message shown stand out.
+    /// </summary>
+    private string RowClass(MessageSummary message)
+    {
+        bool selected = message.SequenceNumber == Selected || Selection.IsChecked(message.SequenceNumber);
+        return selected ? "message-row selected-row" : "message-row";
+    }
+
     private Task ToggleAsync(long sequenceNumber, bool isChecked)
     {
-        if (isChecked)
+        Selection.Toggle(sequenceNumber, isChecked);
+        return NotifyAsync();
+    }
+
+    private Task ToggleAllAsync(bool isChecked)
+    {
+        Selection.SetAll(CheckableOnPage, isChecked);
+        return NotifyAsync();
+    }
+
+    /// <summary>
+    /// A click on a row opens its message and leaves it as the only checked row.
+    /// </summary>
+    private Task OpenOnlyAsync(MessageSummary? message)
+    {
+        if (message is null)
         {
-            _checked.Add(sequenceNumber);
-        }
-        else
-        {
-            _checked.Remove(sequenceNumber);
+            return Task.CompletedTask;
         }
 
-        return OnCheckedChanged.InvokeAsync(_checked.ToArray());
+        Selection.OpenOnly(message.SequenceNumber, HasCheckbox(message));
+        return NotifyAsync();
+    }
+
+    private Task NotifyAsync()
+    {
+        return OnSelectionChanged.InvokeAsync();
     }
 
     private Task PeekFromStartAsync()
@@ -236,6 +292,7 @@ else
 
             _next = _messages.Count > 0 ? _messages[^1].SequenceNumber + 1 : null;
             _peeked = true;
+            await OnRowsChanged.InvokeAsync(_messages.Count);
             if (fromStart)
             {
                 await OnPeekedFromStart.InvokeAsync();
@@ -257,11 +314,6 @@ else
                 StateHasChanged();
             }
         }
-    }
-
-    private Task SelectAsync(MessageSummary message)
-    {
-        return OnSelect.InvokeAsync(message);
     }
 
     private bool TryParseSequence(out long sequence)

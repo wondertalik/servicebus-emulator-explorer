@@ -53,6 +53,15 @@ public sealed class BrowserScript(IJSRuntime js, ILogger<BrowserScript> logger) 
     }
 
     /// <summary>
+    /// Listens for the keys that must not also scroll the page: Space on a focused message row opens it, and the
+    /// arrow keys, Home and End choose a tab of the message panel. False when the browser could not set it up.
+    /// </summary>
+    public Task<bool> ListenForKeysAsync()
+    {
+        return CallAsync("listenForKeys", false);
+    }
+
+    /// <summary>
     /// The window's width in rem; null when the browser could not tell it.
     /// </summary>
     public Task<double?> ViewportRemAsync()

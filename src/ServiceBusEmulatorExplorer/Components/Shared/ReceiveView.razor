@@ -8,11 +8,11 @@
     <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@(() => _showPanel = true)" Disabled="_busy">
         Receive messages
     </FluentButton>
-    <FluentButton OnClick="CompleteAsync" Disabled="@(_busy || _checked.Count == 0)">Complete (@_checked.Count)</FluentButton>
-    <FluentButton OnClick="AbandonAsync" Disabled="@(_busy || _checked.Count == 0)">Abandon (@_checked.Count)</FluentButton>
+    <FluentButton OnClick="CompleteAsync" Disabled="@(_busy || _selection.Checked.Count == 0)">Complete (@_selection.Checked.Count)</FluentButton>
+    <FluentButton OnClick="AbandonAsync" Disabled="@(_busy || _selection.Checked.Count == 0)">Abandon (@_selection.Checked.Count)</FluentButton>
     @if (SubQueue == SubQueueKind.Main)
     {
-        <FluentButton OnClick="OpenDeadLetter" Disabled="@(_busy || _checked.Count == 0)">Dead-letter (@_checked.Count)</FluentButton>
+        <FluentButton OnClick="OpenDeadLetter" Disabled="@(_busy || _selection.Checked.Count == 0)">Dead-letter (@_selection.Checked.Count)</FluentButton>
     }
     @if (_busy)
     {
@@ -46,7 +46,7 @@
     </FluentMessageBar>
 }
 
-<ReceivedGrid Rows="_rows" Checked="_checked" Selected="Selected" OnSelect="OnSelect" OnToggle="Toggle"/>
+<ReceivedGrid Rows="_rows" Selection="_selection" OnOpen="OpenOnlyAsync" OnToggle="ToggleAsync" OnToggleAll="ToggleAllAsync"/>
 
 @if (_showPanel)
 {
@@ -58,7 +58,7 @@
 
 @if (_confirmDeadLetter)
 {
-    <ConfirmDialog Title="@($"Dead-letter {Plural(_checked.Count)}?")" ConfirmText="Dead-letter" Busy="_busy"
+    <ConfirmDialog Title="@($"Dead-letter {ActionText.Plural(_selection.Checked.Count)}?")" ConfirmText="Dead-letter" Busy="_busy"
                    ConfirmDisabled="@(DeadLetterTextError is not null)" OnConfirm="DeadLetterAsync"
                    OnCancel="@(() => _confirmDeadLetter = false)">
         <p>
@@ -99,7 +99,7 @@
     private static readonly TimeSpan ExpiryMargin = TimeSpan.FromMilliseconds(100);
 
     private readonly CancellationTokenSource _leaving = new();
-    private readonly HashSet<long> _checked = [];
+    private readonly MessageSelection _selection = new();
     private IReceivedBatch? _batch;
     private IReadOnlyList<ReceivedMessage> _rows = [];
     private IReadOnlyList<SettleOutcome> _problems = [];
@@ -136,12 +136,11 @@
     public string? ForwardDeadLetteredMessagesTo { get; set; }
 
     /// <summary>
-    /// Sequence number of the received message shown in the detail panel.
+    /// Raised after a click on a row or a checkbox, and when the rows change, with the message to show, the
+    /// number of checked rows and the number of rows.
     /// </summary>
     [Parameter]
-    public long? Selected { get; set; }
-
-    [Parameter] public EventCallback<ReceivedMessage> OnSelect { get; set; }
+    public EventCallback<ReceivedListState> OnListStateChanged { get; set; }
 
     /// <summary>
     /// Raised after a receive or an action, so the page can count again.
@@ -187,8 +186,8 @@
             _info = received == 0
                 ? $"No messages received within {options.MaxWait.TotalSeconds:0} s."
                 : options.Mode == ReceiveKind.ReceiveAndDelete
-                    ? $"Received and removed {Plural(received)}. They exist only on this page now."
-                    : $"Received {Plural(received)}.";
+                    ? $"Received and removed {ActionText.Plural(received)}. They exist only on this page now."
+                    : $"Received {ActionText.Plural(received)}.";
         });
     }
 
@@ -213,17 +212,17 @@
 
     private async Task DeadLetterAsync()
     {
-        if (_batch is not { } batch || _checked.Count == 0 || DeadLetterTextError is not null)
+        if (_batch is not { } batch || _selection.Checked.Count == 0 || DeadLetterTextError is not null)
         {
             return;
         }
 
-        long[] selected = [.. _checked.Order()];
+        long[] selected = [.. _selection.Checked.Order()];
         string reason = _deadLetterReason;
         string? description = string.IsNullOrWhiteSpace(_deadLetterDescription) ? null : _deadLetterDescription;
         // The dialog has done its part; the toolbar shows the progress, as for the other actions.
         _confirmDeadLetter = false;
-        await RunAsync($"Dead-lettering {Plural(selected.Length)}", async cancellationToken =>
+        await RunAsync($"Dead-lettering {ActionText.Plural(selected.Length)}", async cancellationToken =>
         {
             HeldDeadLetterResult result =
                 await batch.DeadLetterAsync(selected, reason, description, cancellationToken);
@@ -238,13 +237,13 @@
     private Task SettleAsync(string working, string done, ReceivedStatus expected,
         Func<IReceivedBatch, IReadOnlyCollection<long>, CancellationToken, Task<IReadOnlyList<SettleOutcome>>> settle)
     {
-        if (_batch is not { } batch || _checked.Count == 0)
+        if (_batch is not { } batch || _selection.Checked.Count == 0)
         {
             return Task.CompletedTask;
         }
 
-        long[] selected = [.. _checked.Order()];
-        return RunAsync($"{working} {Plural(selected.Length)}", async cancellationToken =>
+        long[] selected = [.. _selection.Checked.Order()];
+        return RunAsync($"{working} {ActionText.Plural(selected.Length)}", async cancellationToken =>
         {
             IReadOnlyList<SettleOutcome> outcomes = await settle(batch, selected, cancellationToken);
             Report(done, expected, selected.Length, outcomes);
@@ -257,8 +256,8 @@
         _problems = [.. outcomes.Where(outcome => outcome.Status != expected)];
         _warning = succeeded != selected;
         _info = succeeded == selected
-            ? $"{done} {Plural(succeeded)}."
-            : $"{done} {succeeded} of {Plural(selected)}.";
+            ? $"{done} {ActionText.Plural(succeeded)}."
+            : $"{done} {succeeded} of {ActionText.Plural(selected)}.";
     }
 
     /// <summary>
@@ -309,6 +308,7 @@
         }
 
         TakeRows();
+        await NotifyAsync();
         await OnChanged.InvokeAsync();
     }
 
@@ -318,8 +318,8 @@
     private void TakeRows()
     {
         _rows = _batch?.Messages ?? [];
-        _checked.IntersectWith(_rows.Where(row => row.Status == ReceivedStatus.Locked).Select(row => row.SequenceNumber));
-        if (_confirmDeadLetter && _checked.Count == 0)
+        _selection.Retain(_rows.Select(row => row.SequenceNumber), Locked);
+        if (_confirmDeadLetter && _selection.Checked.Count == 0)
         {
             // Every ticked message lost its lock while the dialog was open: there is nothing left to confirm.
             _confirmDeadLetter = false;
@@ -365,11 +365,12 @@
                 // The view may have gone, or taken its rows again, while this was queued.
                 if (_gone || cancellationToken.IsCancellationRequested)
                 {
-                    return;
+                    return Task.CompletedTask;
                 }
 
                 TakeRows();
                 StateHasChanged();
+                return NotifyAsync();
             });
         }
         catch (OperationCanceledException)
@@ -380,21 +381,39 @@
         }
     }
 
-    private void Toggle((long SequenceNumber, bool IsChecked) change)
+    private IEnumerable<long> Locked =>
+        _rows.Where(row => row.Status == ReceivedStatus.Locked).Select(row => row.SequenceNumber);
+
+    /// <summary>
+    /// A click on a row opens its message and leaves it as the only checked row, if it is still locked.
+    /// </summary>
+    private Task OpenOnlyAsync(ReceivedMessage message)
     {
-        if (change.IsChecked)
-        {
-            _checked.Add(change.SequenceNumber);
-        }
-        else
-        {
-            _checked.Remove(change.SequenceNumber);
-        }
+        _selection.OpenOnly(message.SequenceNumber, message.Status == ReceivedStatus.Locked);
+        return NotifyAsync();
     }
 
-    private static string Plural(int count)
+    private Task ToggleAsync((long SequenceNumber, bool IsChecked) change)
     {
-        return count == 1 ? "1 message" : $"{count} messages";
+        _selection.Toggle(change.SequenceNumber, change.IsChecked);
+        return NotifyAsync();
+    }
+
+    private Task ToggleAllAsync(bool isChecked)
+    {
+        _selection.SetAll(Locked, isChecked);
+        return NotifyAsync();
+    }
+
+    /// <summary>
+    /// Tells the page which received message to show and how many rows are checked.
+    /// </summary>
+    private Task NotifyAsync()
+    {
+        ReceivedMessage? open = _selection.Open is { } sequenceNumber
+            ? _rows.FirstOrDefault(row => row.SequenceNumber == sequenceNumber)
+            : null;
+        return OnListStateChanged.InvokeAsync(new ReceivedListState(open, _selection.Checked.Count, _rows.Count));
     }
 
     /// <summary>
