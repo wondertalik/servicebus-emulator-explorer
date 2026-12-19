@@ -40,6 +40,7 @@ Paste this service into the compose file that already runs your emulator, then o
 - The image has its own health check: `docker compose ps` shows the explorer as `healthy` once it is up.
 - The explorer starts even when the emulator is not up yet. The badge in the header and `/health/ready` show whether it can reach the emulator.
 - The image is published for linux/amd64 and linux/arm64. The tag is the release version; `latest` and `X.Y` tags also exist.
+- To try what is on `main` before it is released, use the `preview` tag: it is rebuilt on every code change and may break. `preview-<short sha>` pins one such build; only the newest 10 are kept.
 
 ## Use it with Aspire
 

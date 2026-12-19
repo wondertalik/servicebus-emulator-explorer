@@ -69,6 +69,9 @@ scripts/format-csharp.sh -s examples/aspire/AspireExample.slnx            # form
   `pages.yml` (`pages-build`, `pages-deploy`) deploys the project page from `main`.
   `playground.yml` (`playground`, not a required check): scratch workflow for trying an Actions step on a
   `playground/**` branch or by `workflow_dispatch`; read-only, no secrets.
+  `preview-image.yml` (`preview-image`, `preview-prune`, not required checks): pushes `preview` and
+  `preview-<short sha>` for every code change on `main`; weekly, `scripts/prune-preview-images.sh` deletes pinned
+  previews past the newest 10. `latest` and version tags stay release-only.
   `example-aspire.yml` (`example-aspire`, not a required check): builds and format-checks `examples/aspire`, only when
   it or what it builds with changes (`paths:`).
 - `site/`: the project page (GitHub Pages, `index.html` + `style.css`); `scripts/assemble-site.sh` builds the

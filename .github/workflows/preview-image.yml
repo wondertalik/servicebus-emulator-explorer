@@ -1,0 +1,123 @@
+name: preview-image
+
+# The preview channel: every code change on main is pushed as `preview` (moving) and `preview-<short sha>`
+# (pinned). Release tags and `latest` come only from release-please.yml.
+# Not a required check, so the path filter cannot leave it pending.
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "**.md"
+      - docs/**
+      - site/**
+      - examples/**
+  # Weekly: delete pinned preview images past the newest ones.
+  schedule:
+    - cron: "17 4 * * 1"
+  # By hand, from main only: build the preview again and prune.
+  workflow_dispatch:
+
+# Nothing by default; each job asks for what it needs.
+permissions: {}
+
+env:
+  IMAGE: ghcr.io/wondertalik/servicebus-emulator-explorer
+
+jobs:
+  preview-image:
+    name: preview-image
+    if: github.event_name != 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # Only the newest commit matters: a build in progress gives way to the next merge.
+    concurrency:
+      group: preview-image
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Pinned tag for this commit
+        id: pin
+        run: echo "tag=preview-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU (arm64 runtime stage)
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Raw tags never add `latest`; `latest=false` says so outright.
+      - name: Tags and OCI labels
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: |
+            latest=false
+          tags: |
+            type=raw,value=preview
+            type=raw,value=${{ steps.pin.outputs.tag }}
+          labels: |
+            org.opencontainers.image.title=servicebus-emulator-explorer
+            org.opencontainers.image.description=Web UI for the Azure Service Bus emulator
+            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.version=${{ steps.pin.outputs.tag }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Build and push linux/amd64 and linux/arm64
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: src/ServiceBusEmulatorExplorer/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  preview-prune:
+    name: preview-prune
+    if: github.event_name != 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: preview-prune
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Delete pinned preview images past the newest 10
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: scripts/prune-preview-images.sh --keep 10
