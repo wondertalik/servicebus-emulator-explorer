@@ -154,9 +154,74 @@ Every task ends with format, build and the unit tests (see "Working rules" in th
   - Files: `docs/features/message-explorer.md`, `docs/features/receive-mode.md`, `README.md`, `site/index.html`,
     `docs/images/*.png`
 
-- [x] **Task 11: Archive the board** (XS) — done 2026-12-18
+- [ ] **Task 11: Archive the board** (XS) — moved on 2026-12-18 and moved back on 2026-12-19: the board is archived
+  when the maintainer says the feature has shipped, not when the tasks are done
   - Does: moves `spec.md`, `plan.md` and `todo.md` to `tasks/archive/message-detail-panel/`.
   - Acceptance: `tasks/` holds only `archive/`; links in the moved files still resolve.
   - Verify: `ls tasks tasks/archive/message-detail-panel`
-  - Depends on: 10
+  - Depends on: 10, and the maintainer's word that the feature has shipped
   - Files: the three board files
+
+## Phase 5: After the reviews
+
+Work after task 10, from three reviews of the branch and from the maintainer's requests. One commit per line. The
+current behaviour is in `docs/features/message-explorer.md`; where a line changes what a task above says, it says so.
+
+### First review (2026-12-18)
+
+- [x] The address names the open message again after a switch back to a tab with one checked row (`659109a`)
+- [x] One list of system properties and one expiry rule for the tab and the JSON copy:
+      `Services/MessageSystemProperties.cs` (`2688ec5`)
+- [x] Space opens a focused row. Changes task 2: the grid's own handling opens a row on Enter, the key handler of
+      task 2 never knew the focused row in a browser and is gone, and Space is turned into a click by
+      `wwwroot/explorer.js`. Keys on the select-all checkbox stay on it (`37194b1`)
+- [x] "Copied" stays on the tab it was said on (`e5d3b23`)
+- [x] The arrow keys, Home and End choose a panel tab; only the chosen tab is a tab stop (`b11b103`)
+- [x] A received row opened without a checkbox is forgotten when its row is gone (`b800dc2`)
+- [x] The page owns one `MessageSelection` per tab and hands it to `MessageGrid`, as Receive mode does; `_checked` and
+      `_checkedMain` are gone (`c1cb521`)
+- [x] The words of an action's result are in `Services/ActionText.cs` (`8095daf`)
+- [x] A panel stored as collapsed is drawn collapsed from the first paint (`b379d05`)
+- [x] The checkbox column has one inset for header and rows instead of a 16px offset (`407fa35`)
+- [x] The feature page names 2.1.0 as the release (`de2088a`) — a reading of the commits on the branch; the
+      maintainer sets the real number at release
+
+### Maintainer's requests (2026-12-19)
+
+- [x] No panel and no divider under an empty list, and space above "No messages." Changes task 1: the panel shows
+      only while the shown list has rows (in Receive mode: received rows), while rows of an earlier page are checked,
+      or when the address names a message (`eb8134e`, `3bac99e`)
+
+### Second review (2026-12-19)
+
+- [x] The tab keys are handled in `wwwroot/explorer.js`, so Home and End no longer also scroll the page (`4b8f9a4`)
+- [x] The panel stays rendered and is hidden under an empty list, so it keeps its chosen tab and Fit (`5f68791`)
+- [x] The JSON copy fails for a value type it has no form for instead of writing `null` (`f9f471c`)
+- [x] Tests for the row counts and for the grid markup the stylesheet selects (`3d92067`)
+- [x] A held Space opens the row once (`56cae46`)
+- [x] `ReceivedSelection` is `ReceivedListState`, with the callback `OnListStateChanged` (`a45fa1c`)
+- [x] The explorer page asks for the key listener, not the layout (`d04cad9`)
+
+### Third review (2026-12-19)
+
+- [x] Both selections are cleared at once when the lists reload. `3e17002` had removed that clear as a double one,
+      which left removed rows checked on the second tab while the first one peeked (`8ea7e08`, with a test that fails
+      without it)
+- [x] The count-note test peeks a real empty page; two comments corrected (`dacce7b`)
+
+### Checkpoint 4
+- [x] `dotnet test ServiceBusEmulatorExplorer.slnx` passes (1161 tests, 2026-12-19); format check and
+      `scripts/inspect-code.sh` clean
+- [x] Checked in the browser on the sample `orders` queue: Space on a row, the tab keys, the collapsed first paint,
+      the checkbox alignment, the empty list in dark mode
+- [ ] Not checked in the browser: Space on a row after `56cae46`, the panel keeping its tab across an empty tab, the
+      empty-list text in Receive mode and on the topic page (the sample queues were empty and nothing was sent)
+- [ ] Reviewed by the maintainer
+
+## Open
+
+- [ ] A test for the keys in `wwwroot/explorer.js`. The repository has no way to run JavaScript tests; a test with
+      Node's own runner needs a step in `build-and-test.yml`, which is the maintainer's decision
+- [ ] The by-hand check of checkpoint 2 (a subscription, both tabs, both modes, the keyboard only)
+- [ ] The screenshots of task 10 show the page before `eb8134e`; they have rows, so the panel still looks the same,
+      but they were not retaken
