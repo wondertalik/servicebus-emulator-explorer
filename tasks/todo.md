@@ -228,14 +228,20 @@ current behaviour is in `docs/features/message-explorer.md`; where a line change
       `scripts/inspect-code.sh` clean
 - [x] Checked in the browser on the sample `orders` queue: Space on a row, the tab keys, the collapsed first paint,
       the checkbox alignment, the empty list in dark mode
-- [ ] Not checked in the browser: Space on a row after `56cae46`, the panel keeping its tab across an empty tab, the
-      empty-list text in Receive mode and on the topic page (the sample queues were empty and nothing was sent)
+- [x] Checked in the browser on 2026-12-19, on the queue `orders` (two messages) and the subscription `all` of
+      `events` (one message), in Peek mode and in Receive mode (PeekLock, released by Abandon): row click, checkbox,
+      select-all, the count note (queue only), Space on a row with the key held, the tab keys, Copy on both tabs,
+      the address after a tab switch, Back and Forward, two rows clicked in the same instant, the empty list in both
+      modes, a settled row. The test messages were sent with the maintainer's word and are still there
+- [ ] Not checked in the browser: the panel keeping its chosen tab across an empty tab, Enter on a row, a narrow
+      window
 - [ ] Reviewed by the maintainer
 
 ## Open
 
 - [x] A test for the keys in `wwwroot/explorer.js`: `tests/explorer-js/keys.test.mjs`, run by Node's own runner
       against a stand-in page, with a step in `build-and-test.yml` (approved by the maintainer on 2026-12-19)
-- [ ] The by-hand check of checkpoint 2 (a subscription, both tabs, both modes, the keyboard only)
+- [ ] The by-hand check of checkpoint 2: done by script for a queue and a subscription in both modes (checkpoint 4);
+      the Dead-letter tab had no messages, and of the keys only Space and the tab keys were tried
 - [ ] The screenshots of task 10 show the page before `eb8134e`; they have rows, so the panel still looks the same,
       but they were not retaken
