@@ -330,6 +330,7 @@ dotnet restore ServiceBusEmulatorExplorer.slnx --locked-mode
 scripts/format-csharp.sh && git diff --exit-code -- '*.cs' '*.razor'
 dotnet build ServiceBusEmulatorExplorer.slnx --configuration Release --no-restore
 scripts/inspect-code.sh
+node --test tests/explorer-js/keys.test.mjs
 dotnet test tests/ServiceBusEmulatorExplorer.UnitTests --configuration Release --no-build
 dotnet test tests/ServiceBusEmulatorExplorer.IntegrationTests --configuration Release --no-build
 ```
