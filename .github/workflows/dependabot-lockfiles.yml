@@ -1,0 +1,112 @@
+name: dependabot-lockfiles
+
+# Dependabot regenerates the lock file of a project that references the package directly, but not of the projects
+# that get it through a project reference, so the locked restore of build-test fails. This workflow regenerates every
+# lock file on a Dependabot pull request and pushes the difference back to its branch. Not a required check.
+on:
+  pull_request:
+    paths:
+      - Directory.Packages.props
+      - examples/aspire/Directory.Packages.props
+      - global.json
+
+# The push uses the release App's token (see the last steps), so the job's token stays read-only.
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-lockfiles-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
+
+jobs:
+  dependabot-lockfiles:
+    name: dependabot-lockfiles
+    # Only Dependabot's own pushes to its own branch: the push from this job has another actor, so it ends here.
+    if: >-
+      github.actor == 'dependabot[bot]'
+      && github.event.pull_request.user.login == 'dependabot[bot]'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # The branch head, not the merge commit, so the new commit goes on top of Dependabot's.
+      - name: Checkout the pull request branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Set up .NET (SDK from global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Regenerate the lock files
+        run: dotnet restore ServiceBusEmulatorExplorer.slnx --force-evaluate
+
+      # A failed restore writes no lock file, so the example cannot hold back the explorer's lock files.
+      - name: Regenerate the lock files of the Aspire example
+        continue-on-error: true
+        run: dotnet restore examples/aspire/AspireExample.slnx --force-evaluate
+
+      - name: Lock files that changed
+        id: diff
+        run: |
+          files=$(git status --porcelain -- ':(glob)**/packages.lock.json')
+          if [ -z "$files" ]; then
+            echo "Lock files are already up to date"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "$files"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # A push with the job's own token starts no workflows, so the required checks would never run on the new
+      # commit; the release App's token starts them. A Dependabot run reads Dependabot secrets only, so the App's
+      # private key is stored there as well, under the name the release workflow uses.
+      - name: GitHub App credentials are set
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          CLIENT_ID: ${{ vars.RELEASE_PLEASE_APP_CLIENT_ID }}
+          PRIVATE_KEY: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}
+        run: |
+          missing=false
+          if [ -z "$CLIENT_ID" ]; then
+            echo "::error::Variable RELEASE_PLEASE_APP_CLIENT_ID is empty in this run"
+            missing=true
+          fi
+          if [ -z "$PRIVATE_KEY" ]; then
+            echo "::error::Dependabot secret RELEASE_PLEASE_APP_PRIVATE_KEY is not set"
+            missing=true
+          fi
+          if [ "$missing" = true ]; then
+            echo "Run 'dotnet restore --force-evaluate' on the branch by hand, or set what is missing and re-run"
+            exit 1
+          fi
+
+      - name: GitHub App token
+        id: app-token
+        if: steps.diff.outputs.changed == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RELEASE_PLEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      # "[dependabot skip]" lets Dependabot keep rebasing the pull request over this commit.
+      - name: Commit and push the lock files
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          PUSH_TOKEN: ${{ steps.app-token.outputs.token }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- ':(glob)**/packages.lock.json'
+          git commit --message "deps: regenerate the lock files" --message "[dependabot skip]"
+          git push "https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${HEAD_REF}"

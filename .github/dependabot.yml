@@ -2,6 +2,8 @@ version: 2
 
 # Weekly; minor and patch updates of each ecosystem come as one grouped pull request.
 # Commit prefixes match the changelog sections in release-please-config.json.
+# Dependabot leaves the lock files of projects that get a package through a project reference as they were;
+# dependabot-lockfiles.yml regenerates them on the pull request.
 updates:
   - package-ecosystem: nuget
     directory: /
@@ -56,8 +58,8 @@ updates:
           - minor
           - patch
 
-  # global.json pins the SDK exactly. A pull request from here still needs the lock files regenerated
-  # (dotnet restore --force-evaluate) and the Dockerfile's SDK image raised to the same version.
+  # global.json pins the SDK exactly. dependabot-lockfiles.yml regenerates the lock files of a pull request from
+  # here; the Dockerfile's SDK image still has to be raised to the same version by hand.
   - package-ecosystem: dotnet-sdk
     directory: /
     schedule:
