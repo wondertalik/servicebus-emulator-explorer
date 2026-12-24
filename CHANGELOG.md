@@ -1,5 +1,29 @@
 # Changelog
 
+## [2.1.0](https://github.com/wondertalik/servicebus-emulator-explorer/compare/v2.0.0...v2.1.0) (2026-12-24)
+
+
+### Features
+
+* message panel under the list, with row click, select all and copy of the properties ([#38](https://github.com/wondertalik/servicebus-emulator-explorer/issues/38)) ([c46ba29](https://github.com/wondertalik/servicebus-emulator-explorer/commit/c46ba29b9c9fd7e2af452c7e92da930aeb9d8492))
+
+
+### Dependencies
+
+* bump ModelContextProtocol.AspNetCore from 2.4.1 to 2.5.0 ([#43](https://github.com/wondertalik/servicebus-emulator-explorer/issues/43)) ([92515ea](https://github.com/wondertalik/servicebus-emulator-explorer/commit/92515ea10d1e5a02b07cf1f16b3c529000dd0a67))
+
+
+### Continuous Integration
+
+* bump the actions-minor-and-patch group with 3 updates ([#42](https://github.com/wondertalik/servicebus-emulator-explorer/issues/42)) ([9b4e5aa](https://github.com/wondertalik/servicebus-emulator-explorer/commit/9b4e5aa5b33ec9065561ca05c68044e5358453d2))
+* preview image for every code change on main ([#40](https://github.com/wondertalik/servicebus-emulator-explorer/issues/40)) ([47c8ad8](https://github.com/wondertalik/servicebus-emulator-explorer/commit/47c8ad80fd479fabd219e4e63e745278187c38e2))
+* regenerate the lock files on Dependabot pull requests ([#45](https://github.com/wondertalik/servicebus-emulator-explorer/issues/45)) ([82672bb](https://github.com/wondertalik/servicebus-emulator-explorer/commit/82672bb970cd76f1bc3248872aca22461e54f0e3))
+
+
+### Tests
+
+* two integration tests no longer depend on the emulator's timing ([#41](https://github.com/wondertalik/servicebus-emulator-explorer/issues/41)) ([f3dcbb1](https://github.com/wondertalik/servicebus-emulator-explorer/commit/f3dcbb1783e49aa8ddfe44c01eda3dd7b68148d1))
+
 ## [2.0.0](https://github.com/wondertalik/servicebus-emulator-explorer/compare/v1.2.1...v2.0.0) (2026-12-13)
 
 
