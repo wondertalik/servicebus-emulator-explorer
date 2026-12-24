@@ -4,9 +4,9 @@
     "net11.0": {
       "Aspire.Azure.Messaging.ServiceBus": {
         "type": "Direct",
-        "requested": "[17.0.1, )",
-        "resolved": "17.0.1",
-        "contentHash": "X3BdehOcKR9myfL6zBkAc/0d7XxmUQHURIrAzNm+86B+ondPG259DRQ1sCv5HC1eI+HyB3O+bDpy50fFNJOuKA==",
+        "requested": "[17.0.2, )",
+        "resolved": "17.0.2",
+        "contentHash": "exm84xKqoKpGyjGCmuxa0Rfqj6W5MUPECs4i6Lz+oWNUOy1wLMKScayvVH9G9SvPD6UjpqJOV+bZXIWbq9N6jg==",
         "dependencies": {
           "AspNetCore.HealthChecks.AzureServiceBus": "9.0.0",
           "Azure.Core": "1.63.0",
