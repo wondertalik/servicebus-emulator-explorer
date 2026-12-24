@@ -76,7 +76,7 @@ scripts/format-csharp.sh -s examples/aspire/AspireExample.slnx            # form
   it or what it builds with changes (`paths:`).
   `dependabot-lockfiles.yml` (`dependabot-lockfiles`, not a required check): on a Dependabot pull request that changes
   package versions or `global.json`, regenerates every `packages.lock.json` and pushes the difference to its branch
-  with the Dependabot secret `DEPENDABOT_LOCKFILES_TOKEN`.
+  as the release App (its private key is also a Dependabot secret, `RELEASE_PLEASE_APP_PRIVATE_KEY`).
 - `site/`: the project page (GitHub Pages, `index.html` + `style.css`); `scripts/assemble-site.sh` builds the
   artifact folder and `scripts/preview-site.sh` previews it locally. Its quick start and MCP blocks mirror the
   README's compose snippet and `docs/mcp-server.md`, and its Aspire block `docs/aspire.md` (without the release marker
